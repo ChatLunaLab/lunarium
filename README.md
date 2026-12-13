@@ -1,8 +1,8 @@
 # [Lunarium](https://github.com/ChatLunaLab/lunarium)
 
-A collection of official plugins, platform adapters, and services for [ChatLuna](https://github.com/ChatLunaLab/chatluna).
+A collection of official and community-maintained plugins, platform adapters, and services for [ChatLuna](https://github.com/ChatLunaLab/chatluna).
 
-These packages are focused, self-contained extensions maintained in a single monorepo for easier discovery and maintenance. You can also treat this repository as a reference when building your own ChatLuna adapters, services, or plugins.
+These packages are focused, self-contained extensions co-maintained by the ChatLuna team and community in a single monorepo for easier discovery and maintenance. Contributions and new plugins are welcome, and you can also use this repository as a reference when building your own ChatLuna adapters, services, or plugins.
 
 ## Packages
 

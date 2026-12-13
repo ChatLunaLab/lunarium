@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Official plugins, platform adapters, and services for ChatLuna.",
+  "description": "Official and community-maintained plugins, platform adapters, and services for ChatLuna.",
   "license": "MIT",
   "packageManager": "yarn@4.18.1",
   "engines": {
