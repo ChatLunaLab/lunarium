@@ -3,9 +3,9 @@
 [![GitHub](https://img.shields.io/badge/GitHub-ChatLunaLab%2Flunarium-181717?style=flat-square&logo=github)](https://github.com/ChatLunaLab/lunarium)
 [![License](https://img.shields.io/github/license/ChatLunaLab/lunarium?style=flat-square)](./LICENSE)
 
-Official plugins, platform adapters, and services monorepo for [ChatLuna](https://github.com/ChatLunaLab/chatluna).
+Official plugins, platform adapters, and services for [ChatLuna](https://github.com/ChatLunaLab/chatluna).
 
-> Looking for standalone libraries and build tooling (`patchbay`, `qface`, `path-guard`, `yakumo-rolldown`)? See the sister repository [ChatLunaLab/lunaria](https://github.com/ChatLunaLab/lunaria).
+> Looking for shared libraries and build tooling (`patchbay`, `qface`, `path-guard`, `yakumo-rolldown`)? See the sister repository [ChatLunaLab/lunaria](https://github.com/ChatLunaLab/lunaria).
 
 ## Packages
 
