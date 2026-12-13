@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { Http } from '@satorijs/core'
-import type { WeChatBot } from './bot'
+import type { ClawBot } from './bot'
 import {
   type BaseInfo,
   Errcode,
@@ -11,7 +11,7 @@ import {
   type Response,
   type UpdatesResponse,
   type UploadUrlResponse,
-  type WeChatMessage
+  type ClawBotMessage
 } from './types'
 
 const APP_ID = 'bot'
@@ -28,29 +28,29 @@ const LONG_POLL_MAX_MS = 120_000
 const POLL_SLACK_MS = 5_000
 
 /** Thrown for `errcode: -14`; carries the reason the adapter card acts on. */
-export class WeChatSessionExpired extends Error {
+export class ClawBotSessionExpired extends Error {
   readonly reason = 'login-expired'
 
-  constructor(message = '微信登录已失效，请重新扫码') {
+  constructor(message = 'ClawBot登录已失效，请重新扫码') {
     super(message)
-    this.name = 'WeChatSessionExpired'
+    this.name = 'ClawBotSessionExpired'
   }
 }
 
 /** The channel's own API: one method per path, speaking the shapes in `types.ts`. */
-export class WeChatInternal {
+export class ClawBotInternal {
   private readonly http: Http
   /** The server tells us how long the next poll will wait. */
   private pollTimeout: number
 
-  constructor(private readonly bot: WeChatBot) {
+  constructor(private readonly bot: ClawBot) {
     // The host's client contributes its proxy, keep-alive and timeout settings.
     this.http = bot.ctx.http.extend({ ...bot.config })
     this.pollTimeout = bot.config.pollTimeout * 1000
   }
 
   /** One long poll: resolves when the channel has updates or its own wait runs out. */
-  async getUpdates(cursor: string, signal: AbortSignal): Promise<{ messages: WeChatMessage[]; cursor: string }> {
+  async getUpdates(cursor: string, signal: AbortSignal): Promise<{ messages: ClawBotMessage[]; cursor: string }> {
     const body = await this.post<UpdatesResponse>(
       'getupdates',
       { get_updates_buf: cursor },
@@ -135,7 +135,7 @@ export class WeChatInternal {
     )
     // The channel answers HTTP 200 either way, so the body's own code is the only real status; a success may omit it.
     const code = data.errcode ?? data.ret ?? Errcode.Ok
-    if (code === Errcode.SessionExpired) throw new WeChatSessionExpired()
+    if (code === Errcode.SessionExpired) throw new ClawBotSessionExpired()
     if (code !== Errcode.Ok) {
       throw new Error(`iLink ${path} 返回错误 ${code}：${data.errmsg ?? data.err_msg ?? '（没有说明）'}`)
     }

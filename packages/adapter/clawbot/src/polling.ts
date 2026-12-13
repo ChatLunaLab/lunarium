@@ -1,13 +1,13 @@
 import { Adapter, type Context } from '@satorijs/core'
 import { delay } from '@chatluna/utils'
-import type { WeChatBot } from './bot'
-import { WeChatSessionExpired } from './internal'
+import type { ClawBot } from './bot'
+import { ClawBotSessionExpired } from './internal'
 
 /** `Universal.Status.RECONNECT`; the enum is declared const, which this build cannot reference. */
 const RECONNECT = 4
 
 /** The channel answers long polls with its own wait, and with 5xx or a dropped socket in between. */
-export class WeChatPolling extends Adapter<Context, WeChatBot> {
+export class ClawBotPolling extends Adapter<Context, ClawBot> {
   static reusable = true
 
   private controller: AbortController | undefined
@@ -15,7 +15,7 @@ export class WeChatPolling extends Adapter<Context, WeChatBot> {
   /** The bot arrives as the mounting config, which is also what the framework forks this adapter with. */
   constructor(
     ctx: Context,
-    private readonly bot: WeChatBot
+    private readonly bot: ClawBot
   ) {
     super(ctx)
   }
@@ -51,7 +51,7 @@ export class WeChatPolling extends Adapter<Context, WeChatBot> {
         // A bot that is offline is either stopping or already gone; there is nothing left to report to.
         if (!bot.isActive) return
         // The token is dead and retrying cannot help: go offline with the reason the card acts on.
-        if (error instanceof WeChatSessionExpired) {
+        if (error instanceof ClawBotSessionExpired) {
           bot.logger.warn('iLink session expired: %s', message(error))
           return bot.offline(error)
         }

@@ -5,6 +5,8 @@
   "tabWidth": 2,
   "semi": false,
   "singleQuote": true,
+  "htmlWhitespaceSensitivity": "ignore",
   "arrowParens": "always",
-  "sortPackageJson": false
+  "sortPackageJson": false,
+  "ignorePatterns": [".patchbay"]
 }

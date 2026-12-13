@@ -1,0 +1,41 @@
+{
+  "name": "lunarium",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Official extensions, adapters, services, and utility packages monorepo for ChatLuna.",
+  "license": "MIT",
+  "packageManager": "yarn@4.18.1",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChatLunaLab/lunarium.git"
+  },
+  "workspaces": [
+    "packages/*/*"
+  ],
+  "scripts": {
+    "build": "yarn yakumo build",
+    "clean": "yarn yakumo clean",
+    "yakumo": "OXC_TRANSFORM_ALL=typescript node --expose-internals --import @cordisjs/unyaml --import @oxc-node/core/register node_modules/yakumo/lib/cli.js",
+    "typecheck": "tsc -b --pretty false",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "format": "oxfmt"
+  },
+  "devDependencies": {
+    "@cordisjs/unyaml": "3.0.0",
+    "@dingyi222666/yakumo-rolldown": "^1.0.1",
+    "@oxc-node/core": "1.0.1",
+    "@types/node": "^24.13.3",
+    "oxfmt": "^0.75.0",
+    "oxlint": "^1.90.0",
+    "rolldown": "1.2.16",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12",
+    "yakumo": "^3.2.1",
+    "yakumo-tsc": "^3.0.1"
+  }
+}

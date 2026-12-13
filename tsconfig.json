@@ -1,0 +1,14 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/adapter/clawbot"
+    },
+    {
+      "path": "packages/service/puppeteer"
+    },
+    {
+      "path": "packages/plugin/market-info"
+    }
+  ]
+}

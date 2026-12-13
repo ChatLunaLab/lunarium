@@ -30,13 +30,13 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/ChatLunaLab/chatluna-market-info.git",
-    "directory": "."
+    "url": "https://github.com/ChatLunaLab/lunarium.git",
+    "directory": "packages/plugin/market-info"
   },
   "bugs": {
-    "url": "https://github.com/ChatLunaLab/chatluna-market-info/issues"
+    "url": "https://github.com/ChatLunaLab/lunarium/issues"
   },
-  "homepage": "https://github.com/ChatLunaLab/chatluna-market-info#readme",
+  "homepage": "https://github.com/ChatLunaLab/lunarium/tree/main/packages/plugin/market-info#readme",
   "dependencies": {
     "@chatluna/market": "^2.0.0-alpha.0",
     "@chatluna/schema": "^2.0.0-alpha.0"
@@ -62,7 +62,6 @@
   "engines": {
     "node": ">=24.0.0"
   },
-  "packageManager": "yarn@4.18.1",
   "scripts": {
     "build": "yarn yakumo build",
     "clean": "yarn yakumo clean",

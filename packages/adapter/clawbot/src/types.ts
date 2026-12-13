@@ -66,7 +66,7 @@ export interface ImageItem {
 export interface VoiceItem {
   media?: CDNMedia
   encode_type?: number
-  /** WeChat's own transcript, which is what a text model can use. */
+  /** ClawBot's own transcript, which is what a text model can use. */
   text?: string
 }
 
@@ -103,7 +103,7 @@ export interface MessageItem {
   ref_msg?: RefMessage
 }
 
-export interface WeChatMessage {
+export interface ClawBotMessage {
   seq?: number
   /**
    * A uint64 sent as a JSON number, which `JSON.parse` rounds. Ids come from the fields that
@@ -131,7 +131,7 @@ export interface Response {
 }
 
 export interface UpdatesResponse extends Response {
-  msgs?: WeChatMessage[]
+  msgs?: ClawBotMessage[]
   get_updates_buf?: string
   longpolling_timeout_ms?: number
 }

@@ -1,7 +1,7 @@
 {
-  "name": "@chatluna/platform-wechat",
-  "version": "2.0.0-alpha.0",
-  "description": "Satori adapter for personal WeChat (ClawBot over the iLink HTTP API): direct-message bot driven by a getupdates long poll",
+  "name": "chatluna-plugin-adapter-clawbot",
+  "version": "1.0.0",
+  "description": "Satori adapter for ClawBot over the iLink HTTP API: direct-message bot driven by a getupdates long poll",
   "type": "module",
   "license": "AGPL-3.0-only",
   "main": "lib/index.js",
@@ -17,31 +17,49 @@
     "lib",
     "README.md"
   ],
+  "keywords": [
+    "chatluna-plugin",
+    "chatluna-adapter",
+    "chatluna",
+    "adapter",
+    "clawbot",
+    "ilink"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChatLunaLab/lunarium.git",
+    "directory": "packages/adapter/clawbot"
+  },
+  "bugs": {
+    "url": "https://github.com/ChatLunaLab/lunarium/issues"
+  },
+  "homepage": "https://github.com/ChatLunaLab/lunarium/tree/main/packages/adapter/clawbot#readme",
   "engines": {
     "node": ">=24.0.0"
   },
   "scripts": {
     "build": "tsc -b",
-    "clean": "tsc -b --clean"
+    "clean": "tsc -b --clean",
+    "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
-    "chatluna": "workspace:^",
-    "cordis": "4.0.0-rc.12"
+    "chatluna": "^2.0.0-alpha.0",
+    "cordis": "^4.0.0-rc.12"
   },
   "dependencies": {
-    "@chatluna/schema": "workspace:*",
-    "@chatluna/utils": "workspace:*",
-    "@satorijs/core": "~4.6.1",
-    "schemastery": "3.18.0"
+    "@chatluna/schema": "^2.0.0-alpha.0",
+    "@chatluna/utils": "^2.0.0-alpha.0",
+    "@satorijs/core": "^4.6.1",
+    "schemastery": "^3.18.0"
+  },
+  "devDependencies": {
+    "chatluna": "^2.0.0-alpha.0",
+    "cordis": "^4.0.0-rc.12"
   },
   "cordis": {
     "description": {
-      "en": "Personal WeChat bot over the iLink API: direct messages in and out, token from the scan login",
-      "zh": "个人微信机器人（iLink API）：收发私聊消息，token 来自扫码登录"
+      "en": "ClawBot adapter over the iLink API: direct messages in and out, token from QR sign-in",
+      "zh": "ClawBot 机器人适配器（iLink API）：收发私聊消息，token 来自扫码登录"
     }
-  },
-  "devDependencies": {
-    "chatluna": "workspace:^",
-    "cordis": "4.0.0-rc.12"
   }
 }

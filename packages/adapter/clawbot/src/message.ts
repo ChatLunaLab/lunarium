@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { type Context, h, MessageEncoder, type Universal } from '@satorijs/core'
-import { isWeChatBot, type WeChatBot } from './bot'
+import { isClawBot, type ClawBot } from './bot'
 import { type CDNMedia, ItemType, MediaType, type MessageItem } from './types'
 
 /** Inline markup the channel cannot carry: its text items are plain, so these flatten to their text. */
@@ -15,9 +15,9 @@ const FILE_TIMEOUT_MS = 30_000
  * order: buffered text goes out before the media that follows it.
  *
  * The bot type stays at the base class because the framework types this slot against `Bot`; the
- * `wechat` accessor narrows it back to the adapter this encoder is written for.
+ * `clawbot` accessor narrows it back to the adapter this encoder is written for.
  */
-export class WeChatMessageEncoder extends MessageEncoder<Context> {
+export class ClawBotMessageEncoder extends MessageEncoder<Context> {
   private pending = ''
 
   async visit(element: h): Promise<void> {
@@ -70,15 +70,15 @@ export class WeChatMessageEncoder extends MessageEncoder<Context> {
     await this.sendItem({ type: ItemType.Text, text_item: { text: content } }, content)
   }
 
-  private get wechat(): WeChatBot {
+  private get clawbot(): ClawBot {
     const bot = this.bot
-    if (!isWeChatBot(bot)) throw new Error('微信消息编码器只能用于 WeChatBot')
+    if (!isClawBot(bot)) throw new Error('ClawBot 消息编码器只能用于 ClawBot')
     return bot
   }
 
   private async sendMedia(element: h, itemType: number, mediaType: number): Promise<void> {
     await this.flush()
-    const source = await readSource(this.wechat, element)
+    const source = await readSource(this.clawbot, element)
     const uploaded = await this.upload(mediaType, source.data)
     await this.sendItem(mediaItem(itemType, uploaded, element, source.filename), '')
   }
@@ -87,7 +87,7 @@ export class WeChatMessageEncoder extends MessageEncoder<Context> {
   private async upload(mediaType: number, data: Buffer): Promise<{ media: CDNMedia; sealed: number; raw: number }> {
     const key = randomBytes(16)
     const sealed = encryptEcb(key, data)
-    const url = await this.wechat.internal.getUploadUrl(
+    const url = await this.clawbot.internal.getUploadUrl(
       {
         filekey: randomBytes(16).toString('hex'),
         mediaType,
@@ -121,10 +121,10 @@ export class WeChatMessageEncoder extends MessageEncoder<Context> {
   }
 
   private async sendItem(item: MessageItem, content: string): Promise<void> {
-    const bot = this.wechat
+    const bot = this.clawbot
     const contextToken = bot.contextToken(this.channelId)
     if (contextToken === undefined) {
-      throw new Error(`微信用户 ${this.channelId} 还没有给机器人发过消息，暂时无法主动发送`)
+      throw new Error(`ClawBot用户 ${this.channelId} 还没有给机器人发过消息，暂时无法主动发送`)
     }
     const id = randomUUID()
     await bot.internal.sendMessage(this.channelId, contextToken, item, id)
@@ -156,7 +156,7 @@ function mediaItem(
  * The element schema allows a URL, a `data:` URI, a `file://` URL or a path; an upload needs bytes.
  * A remote `src` goes through the host's http service, so its proxy and timeout settings apply.
  */
-async function readSource(bot: WeChatBot, element: h): Promise<{ data: Buffer; filename: string }> {
+async function readSource(bot: ClawBot, element: h): Promise<{ data: Buffer; filename: string }> {
   const src = element.attrs['src']
   if (typeof src !== 'string' || src === '') throw new Error('媒体元素没有 src')
   if (src.startsWith('data:')) {

@@ -4,22 +4,22 @@ import { resolveChatlunaDataDir } from '@chatluna/utils'
 import { isRecord } from './read'
 
 /** What a restart must remember: the long-poll cursor and the newest `context_token` per user. */
-export interface WeChatRuntimeState {
+export interface ClawBotRuntimeState {
   cursor: string
   /** Sending needs the token the channel issued with that user's latest message. */
   contexts: Record<string, string>
 }
 
-export function emptyState(): WeChatRuntimeState {
+export function emptyState(): ClawBotRuntimeState {
   return { cursor: '', contexts: {} }
 }
 
 export function stateFile(selfId: string): string {
-  return join(resolveChatlunaDataDir(), 'adapter-wechat', encodeURIComponent(selfId), 'state.json')
+  return join(resolveChatlunaDataDir(), 'adapter-clawbot', encodeURIComponent(selfId), 'state.json')
 }
 
 /** A truncated or foreign file must not stop the bot: it resumes from the beginning and learns tokens again. */
-export function readState(file: string): WeChatRuntimeState {
+export function readState(file: string): ClawBotRuntimeState {
   let parsed: unknown
   try {
     parsed = JSON.parse(readFileSync(file, 'utf8'))
@@ -36,7 +36,7 @@ export function readState(file: string): WeChatRuntimeState {
   return { cursor, contexts }
 }
 
-export function writeState(file: string, state: WeChatRuntimeState): void {
+export function writeState(file: string, state: ClawBotRuntimeState): void {
   mkdirSync(dirname(file), { recursive: true })
   const temporary = `${file}.tmp`
   writeFileSync(temporary, JSON.stringify(state), { mode: 0o600 })

@@ -1,28 +1,28 @@
 import { createDecipheriv, createHash } from 'node:crypto'
 import { h, type Universal } from '@satorijs/core'
-import type { WeChatBot } from './bot'
+import type { ClawBot } from './bot'
 import { CDN } from './internal'
 import { objectAt, readNumber, readString } from './read'
-import { ItemType, type MessageItem, type WeChatMessage } from './types'
+import { ItemType, type MessageItem, type ClawBotMessage } from './types'
 
 /**
  * `message_id` is a uint64 sent as a JSON number, which `JSON.parse` rounds, so ids come from
  * the fields that survive: the client id, the sequence, or a hash of the message itself.
  */
-export function idOf(raw: WeChatMessage): string {
+export function idOf(raw: ClawBotMessage): string {
   if (raw.client_id !== undefined && raw.client_id !== '') return raw.client_id
-  if (raw.seq !== undefined) return `wechat-${raw.seq}`
-  return `wechat-${createHash('sha256').update(JSON.stringify(raw)).digest('hex').slice(0, 16)}`
+  if (raw.seq !== undefined) return `clawbot-${raw.seq}`
+  return `clawbot-${createHash('sha256').update(JSON.stringify(raw)).digest('hex').slice(0, 16)}`
 }
 
 /** Turn one channel message into the session event a Satori host understands. */
-export async function decodeMessage(bot: WeChatBot, data: WeChatMessage, message: Universal.Message): Promise<void> {
+export async function decodeMessage(bot: ClawBot, data: ClawBotMessage, message: Universal.Message): Promise<void> {
   message.id = idOf(data)
   message.elements = await decodeItems(bot, data.item_list ?? [])
   message.content = message.elements.join('')
 }
 
-async function decodeItems(bot: WeChatBot, items: readonly MessageItem[]): Promise<h[]> {
+async function decodeItems(bot: ClawBot, items: readonly MessageItem[]): Promise<h[]> {
   const elements: h[] = []
   for (const item of items) {
     // A reply carries the quoted message's server id and its summary, which is all a quote needs.
@@ -37,7 +37,7 @@ async function decodeItems(bot: WeChatBot, items: readonly MessageItem[]): Promi
   return elements
 }
 
-async function decodeItem(bot: WeChatBot, item: MessageItem): Promise<h[]> {
+async function decodeItem(bot: ClawBot, item: MessageItem): Promise<h[]> {
   switch (readNumber(item, 'type')) {
     case ItemType.Text: {
       const text = readString(objectAt(item, 'text_item'), 'text')
@@ -49,7 +49,7 @@ async function decodeItem(bot: WeChatBot, item: MessageItem): Promise<h[]> {
       return [h('img', { src: dataUri(imageType(data), data) })]
     }
     case ItemType.Voice: {
-      // WeChat transcribes voice itself; the transcript is what a text model can use.
+      // ClawBot transcribes voice itself; the transcript is what a text model can use.
       const transcript = readString(objectAt(item, 'voice_item'), 'text')
       if (transcript !== undefined) return [h.text(transcript)]
       const data = await download(bot, item, 'voice_item')
@@ -74,7 +74,7 @@ async function decodeItem(bot: WeChatBot, item: MessageItem): Promise<h[]> {
 }
 
 /** A media download is a plain GET of a complete URL, or of the CDN with the received param. */
-async function download(bot: WeChatBot, item: MessageItem, container: string): Promise<Buffer | undefined> {
+async function download(bot: ClawBot, item: MessageItem, container: string): Promise<Buffer | undefined> {
   // The reference sits in the container's own `media`; the item carries only its copy of the key.
   const media = objectAt(objectAt(item, container), 'media')
   if (media === undefined) {

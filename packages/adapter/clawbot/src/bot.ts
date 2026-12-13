@@ -1,11 +1,11 @@
 import { Schema } from '@chatluna/schema'
 import { Bot, type Context, HTTP, type Http, type Universal } from '@satorijs/core'
 import { decodeMessage } from './decode'
-import { WeChatInternal } from './internal'
-import { WeChatMessageEncoder } from './message'
-import { WeChatPolling } from './polling'
+import { ClawBotInternal } from './internal'
+import { ClawBotMessageEncoder } from './message'
+import { ClawBotPolling } from './polling'
 import { readState, stateFile, writeState } from './state'
-import { MessageKind, MessageState, type WeChatMessage } from './types'
+import { MessageKind, MessageState, type ClawBotMessage } from './types'
 import zh from './locales/zh.yml'
 import en from './locales/en.yml'
 
@@ -13,7 +13,7 @@ const DEFAULT_ENDPOINT = 'https://ilinkai.weixin.qq.com'
 /** `Universal.Channel.Type.DIRECT`; the enum is declared const, which this build cannot reference. */
 const DIRECT = 1
 
-export interface WeChatConfig extends Http.Config {
+export interface ClawBotConfig extends Http.Config {
   selfId: string
   token: string
   /** How long one `getupdates` long poll may wait, in seconds. */
@@ -22,10 +22,10 @@ export interface WeChatConfig extends Http.Config {
   retryInterval: number
 }
 
-export class WeChatBot extends Bot<Context, WeChatConfig> {
-  static override readonly name = 'chatluna-platform-wechat'
+export class ClawBot extends Bot<Context, ClawBotConfig> {
+  static override readonly name = 'chatluna-plugin-adapter-clawbot'
   static override readonly inject = ['satori', 'http']
-  static readonly Config: Schema<WeChatConfig> = Schema.intersect([
+  static readonly Config: Schema<ClawBotConfig> = Schema.intersect([
     Schema.object({
       selfId: Schema.string().required(),
       token: Schema.string().role('secret').required(),
@@ -37,9 +37,9 @@ export class WeChatBot extends Bot<Context, WeChatConfig> {
     HTTP.Config
   ])
 
-  static override MessageEncoder = WeChatMessageEncoder
+  static override MessageEncoder = ClawBotMessageEncoder
 
-  override readonly internal: WeChatInternal
+  override readonly internal: ClawBotInternal
   /** Sending needs the token the channel issued with that user's latest message. */
   readonly contexts = new Map<string, string>()
   /** The `getupdates` cursor; a restart resumes from here without another scan. */
@@ -47,22 +47,22 @@ export class WeChatBot extends Bot<Context, WeChatConfig> {
 
   private readonly file: string
 
-  constructor(ctx: Context, config: WeChatConfig) {
-    super(ctx, config, 'wechat')
-    this.internal = new WeChatInternal(this)
+  constructor(ctx: Context, config: ClawBotConfig) {
+    super(ctx, config, 'clawbot')
+    this.internal = new ClawBotInternal(this)
     this.file = stateFile(config.selfId)
     const state = readState(this.file)
     this.cursor = state.cursor
     for (const [user, token] of Object.entries(state.contexts)) this.contexts.set(user, token)
-    this.user = { id: config.selfId, name: '微信' }
-    ctx.plugin(WeChatPolling, this)
+    this.user = { id: config.selfId, name: 'ClawBot' }
+    ctx.plugin(ClawBotPolling, this)
   }
 
   /** The poll loop starts the bot: only a successful `getupdates` proves the token works. */
   async initialize(callback: (bot: this) => Promise<void>): Promise<void> {
     await this.internal.notify('notifystart')
     await callback(this)
-    this.logger.debug('listening updates %c', 'wechat:' + this.selfId)
+    this.logger.debug('listening updates %c', 'clawbot:' + this.selfId)
     this.online()
   }
 
@@ -70,7 +70,7 @@ export class WeChatBot extends Bot<Context, WeChatConfig> {
     return this.contexts.get(userId)
   }
 
-  async handleMessage(data: WeChatMessage): Promise<void> {
+  async handleMessage(data: ClawBotMessage): Promise<void> {
     // ClawBot is direct-message only: a non-empty group id is not this bot's conversation. Direct messages may carry
     // `group_id: ""` and omit `message_type`, so only the bot's own echoes are dropped by kind.
     if (data.group_id) return
@@ -117,6 +117,6 @@ export class WeChatBot extends Bot<Context, WeChatConfig> {
 }
 
 /** The encoder is typed against the base class, so it narrows the bot back before using the adapter. */
-export function isWeChatBot(bot: Bot<Context>): bot is WeChatBot {
-  return bot.platform === 'wechat' && typeof Reflect.get(bot, 'contextToken') === 'function'
+export function isClawBot(bot: Bot<Context>): bot is ClawBot {
+  return bot.platform === 'clawbot' && typeof Reflect.get(bot, 'contextToken') === 'function'
 }

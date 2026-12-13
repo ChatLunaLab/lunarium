@@ -6,13 +6,5 @@
   },
   "include": [
     "src"
-  ],
-  "references": [
-    {
-      "path": "../../core/schema"
-    },
-    {
-      "path": "../../core/utils"
-    }
   ]
 }
