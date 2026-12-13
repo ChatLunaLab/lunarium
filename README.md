@@ -1,49 +1,38 @@
-# Lunarium
+# [Lunarium](https://github.com/ChatLunaLab/lunarium)
 
-[![GitHub](https://img.shields.io/badge/GitHub-ChatLunaLab%2Flunarium-181717?style=flat-square&logo=github)](https://github.com/ChatLunaLab/lunarium)
-[![License](https://img.shields.io/github/license/ChatLunaLab/lunarium?style=flat-square)](./LICENSE)
+A collection of official plugins, platform adapters, and services for [ChatLuna](https://github.com/ChatLunaLab/chatluna).
 
-Official plugins, platform adapters, and services for [ChatLuna](https://github.com/ChatLunaLab/chatluna).
-
-> Looking for shared libraries and build tooling (`patchbay`, `qface`, `path-guard`, `yakumo-rolldown`)? See the sister repository [ChatLunaLab/lunaria](https://github.com/ChatLunaLab/lunaria).
+These packages are focused, self-contained extensions maintained in a single monorepo for easier discovery and maintenance. You can also treat this repository as a reference when building your own ChatLuna adapters, services, or plugins.
 
 ## Packages
 
-### Adapters (`packages/adapter/*`)
+### Adapters
 
-| Package | Version | License | Description |
-| --- | --- | --- | --- |
-| [`chatluna-plugin-adapter-clawbot`](./packages/adapter/clawbot) | [![npm](https://img.shields.io/npm/v/chatluna-plugin-adapter-clawbot?style=flat-square)](https://www.npmjs.com/package/chatluna-plugin-adapter-clawbot) | AGPL-3.0 | Satori adapter for ClawBot over the iLink HTTP API |
+- [ClawBot (`chatluna-plugin-adapter-clawbot`)](./packages/adapter/clawbot) — Satori adapter for ClawBot over the iLink HTTP API
 
-### Services (`packages/service/*`)
+### Services
 
-| Package | Version | License | Description |
-| --- | --- | --- | --- |
-| [`chatluna-plugin-puppeteer`](./packages/service/puppeteer) | [![npm](https://img.shields.io/npm/v/chatluna-plugin-puppeteer?style=flat-square)](https://www.npmjs.com/package/chatluna-plugin-puppeteer) | MIT | Puppeteer browser, HTML, SVG, and Canvas services for ChatLuna |
+- [Puppeteer (`chatluna-plugin-puppeteer`)](./packages/service/puppeteer) — Browser, HTML, SVG, and Canvas rendering services
 
-### Plugins (`packages/plugin/*`)
+### Plugins
 
-| Package | Version | License | Description |
-| --- | --- | --- | --- |
-| [`chatluna-plugin-market-info`](./packages/plugin/market-info) | [![npm](https://img.shields.io/npm/v/chatluna-plugin-market-info?style=flat-square)](https://www.npmjs.com/package/chatluna-plugin-market-info) | MIT | Query ChatLuna plugin market information and subscribe to updates |
+- [Market Info (`chatluna-plugin-market-info`)](./packages/plugin/market-info) — Query ChatLuna plugin market information and subscribe to updates
 
-## Directory Structure
+## History
 
-Packages are organized by category under `packages/<category>/<name>`:
+Most packages here originated either from the [ChatLuna](https://github.com/ChatLunaLab/chatluna) core repository or from earlier standalone repositories (`chatluna-puppeteer`, `chatluna-market-info`). They were consolidated into Lunarium with their commit history preserved so users can install only the capabilities they need.
 
-- `packages/adapter/*` — Chat platform adapters
-- `packages/service/*` — Shared runtime services (browser rendering, TTS, etc.)
-- `packages/plugin/*` — Feature plugins and commands
-- `packages/provider/*` — Model and media providers (reserved)
-- `packages/tool/*` — Agent tools and utilities (reserved)
-
-## Development
-
-```sh
-yarn install
-yarn typecheck && yarn lint && yarn build
-```
+For shared libraries and build tooling, see [Lunaria](https://github.com/ChatLunaLab/lunaria).
 
 ## License
 
-Unless otherwise noted in an individual package's `package.json`, packages in this repository are licensed under [MIT](./LICENSE).
+Unless otherwise specified in an individual package's `package.json`, packages in this repository are released under the [MIT](./LICENSE) license.
+
+```
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
