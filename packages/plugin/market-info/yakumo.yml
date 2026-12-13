@@ -1,0 +1,10 @@
+- name: yakumo
+  config:
+    pipeline:
+      build:
+        - tsc
+        - rolldown
+      clean:
+        - tsc --clean
+- name: '@dingyi222666/yakumo-rolldown'
+- name: yakumo-tsc

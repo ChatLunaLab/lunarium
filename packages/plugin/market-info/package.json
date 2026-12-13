@@ -1,0 +1,81 @@
+{
+  "name": "chatluna-plugin-market-info",
+  "description": "ChatLuna 插件市场信息查询与订阅",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib"
+  ],
+  "license": "MIT",
+  "keywords": [
+    "chatluna-plugin",
+    "chatbot",
+    "chatluna",
+    "market",
+    "info",
+    "subscribe",
+    "registry"
+  ],
+  "contributors": [
+    "dingyi222666 <dingyi222666@foxmail.com>"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChatLunaLab/chatluna-market-info.git",
+    "directory": "."
+  },
+  "bugs": {
+    "url": "https://github.com/ChatLunaLab/chatluna-market-info/issues"
+  },
+  "homepage": "https://github.com/ChatLunaLab/chatluna-market-info#readme",
+  "dependencies": {
+    "@chatluna/market": "^2.0.0-alpha.0",
+    "@chatluna/schema": "^2.0.0-alpha.0"
+  },
+  "devDependencies": {
+    "@dingyi222666/yakumo-rolldown": "^1.0.1",
+    "@oxc-node/core": "1.0.3",
+    "@satorijs/core": "^4.6.1",
+    "@types/node": "^24.13.3",
+    "cordis": "^4.0.0-rc.12",
+    "koishi": "npm:@koishijs/core@^4.18.11",
+    "oxfmt": "^0.75.0",
+    "oxlint": "^1.90.0",
+    "rolldown": "1.2.16",
+    "typescript": "^7.0.2",
+    "yakumo": "^3.2.1",
+    "yakumo-tsc": "^3.0.1"
+  },
+  "peerDependencies": {
+    "chatluna": "^2.0.0-alpha.0",
+    "cordis": "^4.0.0-rc.12"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "packageManager": "yarn@4.18.1",
+  "scripts": {
+    "build": "yarn yakumo build",
+    "clean": "yarn yakumo clean",
+    "yakumo": "OXC_TRANSFORM_ALL=typescript node --expose-internals --import @cordisjs/unyaml --import @oxc-node/core/register node_modules/yakumo/lib/cli.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "format": "oxfmt"
+  },
+  "cordis": {
+    "description": {
+      "zh": "查询插件市场信息，并订阅插件更新推送。",
+      "en": "Query plugin market information and subscribe to plugin update notifications."
+    }
+  }
+}
