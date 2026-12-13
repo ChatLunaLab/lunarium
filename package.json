@@ -1,9 +1,9 @@
 {
-  "name": "lunarium",
+  "name": "@chatluna/lunarium",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Official extensions, adapters, services, and utility packages monorepo for ChatLuna.",
+  "description": "Official plugins, platform adapters, and services monorepo for ChatLuna.",
   "license": "MIT",
   "packageManager": "yarn@4.18.1",
   "engines": {
