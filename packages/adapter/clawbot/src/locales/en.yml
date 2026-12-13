@@ -1,0 +1,9 @@
+_config:
+  $label: Connection settings
+  selfId: { $label: Bot account, $desc: iLink bot ID (ilink_bot_id) obtained from QR sign-in. }
+  token:
+    $label: Bot token
+    $desc: The iLink bot_token. Store plaintext in the credential store and only a reference in the configuration.
+  baseUrl: { $label: Server address, $desc: iLink service address. QR sign-in may return a different host. }
+  pollTimeout: { $label: Long polling timeout, $desc: Maximum wait for a new message (seconds). }
+  retryInterval: { $label: Retry interval, $desc: Wait before retrying a failed long poll (seconds). }

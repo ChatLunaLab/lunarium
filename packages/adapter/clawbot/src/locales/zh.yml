@@ -1,0 +1,7 @@
+_config:
+  $label: 连接设置
+  selfId: { $label: 机器人账号, $desc: 扫码登录得到的机器人 id（ilink_bot_id）。 }
+  token: { $label: 机器人令牌, $desc: iLink 的 bot_token；明文只进凭据库，配置里留引用。 }
+  baseUrl: { $label: 服务器地址, $desc: iLink 接口地址；扫码登录可能返回另一个主机。 }
+  pollTimeout: { $label: 长轮询超时, $desc: 等待新消息的最长时间（单位：秒）。 }
+  retryInterval: { $label: 重试间隔, $desc: 长轮询失败后的重试间隔（单位：秒）。 }

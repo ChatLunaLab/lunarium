@@ -1,0 +1,47 @@
+{
+  "name": "@chatluna/platform-wechat",
+  "version": "2.0.0-alpha.0",
+  "description": "Satori adapter for personal WeChat (ClawBot over the iLink HTTP API): direct-message bot driven by a getupdates long poll",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "tsc -b --clean"
+  },
+  "peerDependencies": {
+    "chatluna": "workspace:^",
+    "cordis": "4.0.0-rc.12"
+  },
+  "dependencies": {
+    "@chatluna/schema": "workspace:*",
+    "@chatluna/utils": "workspace:*",
+    "@satorijs/core": "~4.6.1",
+    "schemastery": "3.18.0"
+  },
+  "cordis": {
+    "description": {
+      "en": "Personal WeChat bot over the iLink API: direct messages in and out, token from the scan login",
+      "zh": "个人微信机器人（iLink API）：收发私聊消息，token 来自扫码登录"
+    }
+  },
+  "devDependencies": {
+    "chatluna": "workspace:^",
+    "cordis": "4.0.0-rc.12"
+  }
+}
