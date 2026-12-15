@@ -1,0 +1,42 @@
+_config:
+  rules:
+    $label: 审核与处理规则
+    $desc: 按机器人分别配置好友申请、群邀请与入群申请的处理方式；具体机器人的规则优先于「任意机器人」兜底规则。
+    bot:
+      $label: 机器人
+      $desc: 选择接收请求的机器人，或选「任意机器人」作为默认兜底。
+    kinds:
+      $label: 适用申请类型
+      $desc: 勾选此规则处理的平台请求类型。
+      friend: 好友申请
+      guild-invite: 群邀请
+      guild-member: 入群申请
+    action:
+      $label: 处理方式
+      $desc: 唤醒审核会话交由 AI 判断，或按规则直接同意、拒绝、忽略。
+      agent: 唤醒 AI 会话审核
+      approve: 直接同意
+      reject: 直接拒绝
+      ignore: 忽略
+    destination:
+      $label: 审核会话
+      $desc: 当处理方式为「唤醒 AI 会话审核」时生效；可直接选「所有者私聊」、该机器人的已知会话，或手动填写路由键。
+    comment:
+      $label: 附带备注 / 理由
+      $desc: 当处理方式为「直接同意」或「直接拒绝」时附带的好友备注或拒绝理由。
+    matchComment:
+      $label: 验证信息匹配（可选）
+      $desc: 仅当申请验证信息包含该关键词或匹配 /正则/ 时触发；留空匹配所有请求。
+  notifyOnFailure:
+    $label: 唤醒失败时推送通知
+    $desc: 当唤醒审核会话失败（机器人离线、未配置所有者、路由静默或出错）时，向 ChatLuna 通知中心推送告警。
+tools:
+  handle_request:
+    description: 按内部 requestId 批准或拒绝一条待处理的平台请求（好友申请、群邀请或入群申请）。
+    args:
+      requestId: 平台请求通知中给出的短内部请求 ID。
+      approve: 批准（true）或拒绝（false）。
+      comment: 可选备注（同意好友时用作备注，拒绝时用作理由）。
+messages:
+  wakeFailedTitle: 平台请求唤醒失败
+  wakeFailedBody: '机器人 {bot} 的请求 {requestId}（{kind}）未被审核：唤醒 {destination} 失败（{reason}）。'

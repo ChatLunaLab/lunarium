@@ -1,0 +1,50 @@
+{
+  "name": "chatluna-plugin-multibot-pack",
+  "version": "0.1.0",
+  "description": "Multi-bot operations pack: shared memory & impressions for failover continuity, WebUI management console, and per-bot platform request review.",
+  "type": "module",
+  "license": "MIT",
+  "files": [
+    "README.md"
+  ],
+  "keywords": [
+    "chatluna-plugin",
+    "chatluna",
+    "multibot",
+    "failover",
+    "shared-memory",
+    "platform-requests",
+    "pack",
+    "bundle"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChatLunaLab/lunarium.git",
+    "directory": "packages/pack/multibot"
+  },
+  "bugs": {
+    "url": "https://github.com/ChatLunaLab/lunarium/issues"
+  },
+  "homepage": "https://github.com/ChatLunaLab/lunarium/tree/main/packages/pack/multibot#readme",
+  "peerDependencies": {
+    "chatluna": "^2.0.0-alpha.0",
+    "cordis": "^4.0.0-rc.12"
+  },
+  "cordis": {
+    "exports": {
+      ".": null
+    },
+    "description": {
+      "zh": "一键安装多机器人运维套件：包含多 Bot 共享记忆与人物印象、网页管理面板，以及支持按机器人配置与动态下拉选择器的平台请求审核。",
+      "en": "All-in-one multi-bot operations pack: shared memory & character impressions for failover continuity, WebUI console, and per-bot platform request review."
+    }
+  },
+  "chatluna": {
+    "category": "service",
+    "bundle": [
+      { "name": "chatluna-plugin-shared-memory", "version": "^0.1.0" },
+      { "name": "chatluna-plugin-shared-memory-webui", "version": "^0.1.0" },
+      { "name": "chatluna-plugin-platform-requests", "version": "^0.1.0" }
+    ]
+  }
+}

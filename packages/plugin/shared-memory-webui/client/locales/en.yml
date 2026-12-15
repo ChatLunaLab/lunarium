@@ -1,0 +1,75 @@
+title: Shared Memory
+subtitle: Configure explicit multi-bot sharing groups, cross-account user bindings, and conflict-previewed data adoption
+tabs:
+  groups: Sharing Groups
+  bindings: User Bindings
+  adoption: Data Adoption
+common:
+  noPermission: You do not have permission to view shared memory settings.
+  noDatabase: Database service is unavailable; only read-only config entries are shown.
+  impactNotice: All member bots in a sharing group read and write the same shared memory or impressions. Editing or clearing shared data affects every member bot.
+  configSource: Config
+  dbSource: Database
+  enabled: Enabled
+  disabled: Disabled
+  online: Online
+  offline: Offline
+  save: Save
+  cancel: Cancel
+  edit: Edit
+  delete: Delete
+  create: Create
+  saved: Saved
+  deleted: Deleted
+groups:
+  add: New sharing group
+  empty: No sharing groups configured yet. Bots outside any group remain strictly isolated.
+  dialogCreate: Create bot sharing group
+  dialogEdit: Edit bot sharing group
+  id: Group ID
+  name: Display name
+  bots: Member bots
+  preset: Shared preset ID (optional)
+  scopeMode: Scope mode
+  explicit: Explicit targets only
+  allMatched: Auto-align matching chats
+  targets: Target chats (one per line, guild:onebot:12345 or direct:onebot:99999)
+  shares: Shared data types
+  shareMemory: Conversation memories
+  shareCharacterMemory: Character chat memory
+  shareImpression: Impressions & favor
+  failoverDelivery: Allow sibling delivery failover (optional)
+  deleteConfirm: Delete sharing group "{name}"? Stored memories are kept, but member bots will revert to isolated scopes.
+bindings:
+  add: New user binding
+  empty: No cross-account user bindings configured. Separate per-bot openids stay isolated until explicitly mapped; nicknames are never guessed.
+  dialogCreate: Create cross-account user binding
+  dialogEdit: Edit cross-account user binding
+  id: Binding ID
+  label: Display label
+  canonicalPlatform: Canonical platform
+  canonicalUserId: Canonical user ID
+  accounts: Linked accounts (one per line, platform:userId or platform:selfId:userId)
+adoption:
+  title: Conflict preview & legacy data adoption
+  desc: Preview existing per-bot memories and conflicts before explicitly choosing a source bot and merge strategy. Never overwrites silently.
+  group: Sharing group
+  kind: Chat kind
+  guild: Group
+  direct: Direct message
+  platform: Platform
+  targetId: Guild / User ID
+  preset: Preset ID (leave empty for group preset or *)
+  preview: Preview conflicts
+  conflictWarn: Conflicts or multi-bot legacy data detected. Review the breakdown below before selecting a merge strategy.
+  noConflict: No conflicts detected. Ready to adopt.
+  sourceBot: Source bot
+  strategy: Merge strategy
+  keepTarget: Keep target (skip conflicts)
+  keepSource: Source overwrites conflicts
+  replace: Replace target completely
+  removeSource: Remove source entries after migration
+  apply: Adopt data
+  done: Adopted — memories created {created}, overwritten {overwritten}, skipped {skipped}; character chat memory {chatState}.
+  chatMigrated: migrated
+  chatUnchanged: unchanged

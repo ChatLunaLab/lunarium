@@ -24,6 +24,15 @@
     },
     {
       "path": "packages/plugin/currency-checkin"
+    },
+    {
+      "path": "packages/service/shared-memory"
+    },
+    {
+      "path": "packages/plugin/shared-memory-webui"
+    },
+    {
+      "path": "packages/plugin/platform-requests"
     }
   ]
 }

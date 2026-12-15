@@ -1,0 +1,101 @@
+{
+  "name": "chatluna-plugin-shared-memory-webui",
+  "version": "0.1.0",
+  "description": "WebUI management console for multi-bot shared memory groups, cross-account user bindings, and conflict-previewed data adoption.",
+  "type": "module",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json",
+    "./client": {
+      "types": "./client/index.ts",
+      "default": "./client/index.ts"
+    }
+  },
+  "files": [
+    "lib",
+    "dist",
+    "client",
+    "src",
+    "README.md"
+  ],
+  "keywords": [
+    "chatluna-plugin",
+    "chatluna",
+    "memory",
+    "multibot",
+    "webui"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChatLunaLab/lunarium.git",
+    "directory": "packages/plugin/shared-memory-webui"
+  },
+  "bugs": {
+    "url": "https://github.com/ChatLunaLab/lunarium/issues"
+  },
+  "homepage": "https://github.com/ChatLunaLab/lunarium/tree/main/packages/plugin/shared-memory-webui#readme",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "yarn yakumo build",
+    "clean": "yarn yakumo clean",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src client"
+  },
+  "dependencies": {
+    "schemastery": "^3.18.0"
+  },
+  "peerDependencies": {
+    "@chatluna/satori": "^2.0.0-alpha.0",
+    "@chatluna/server": "^2.0.0-alpha.0",
+    "@chatluna/ui-server": "^2.0.0-alpha.0",
+    "chatluna": "^2.0.0-alpha.0",
+    "chatluna-plugin-shared-memory": "^0.1.0",
+    "cordis": "^4.0.0-rc.12"
+  },
+  "devDependencies": {
+    "@chatluna/memory": "workspace:*",
+    "@chatluna/permission": "workspace:*",
+    "@chatluna/preset": "workspace:*",
+    "@chatluna/satori": "workspace:*",
+    "@chatluna/schema": "workspace:*",
+    "@chatluna/server": "workspace:*",
+    "@chatluna/ui-client": "workspace:*",
+    "@chatluna/ui-kit": "workspace:*",
+    "@chatluna/ui-server": "workspace:*",
+    "@tabler/icons-react": "^3.31.0",
+    "@types/node": "^24.13.3",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "chatluna-plugin-shared-memory": "workspace:^",
+    "cordis": "^4.0.0-rc.12",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "react-router": "^7.6.0"
+  },
+  "cordis": {
+    "description": {
+      "zh": "多机器人共享记忆管理面板：管理共享组、跨账号用户映射、查看共享影响范围，并可视化预览冲突与接入存量数据。",
+      "en": "Shared memory WebUI console: manage bot sharing groups, cross-account user bindings, impact indicators, and conflict-previewed data adoption."
+    },
+    "service": {
+      "required": [
+        "chatluna_shared_memory",
+        "chatluna_webui",
+        "permissions",
+        "satori"
+      ],
+      "optional": [
+        "presets",
+        "database"
+      ]
+    }
+  }
+}

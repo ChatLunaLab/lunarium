@@ -1,0 +1,67 @@
+_config:
+  groups:
+    $label: Bot sharing groups
+    $desc: Explicitly configure bots serving the same character to share conversation memories, character chat memory, and impressions. Bots outside any group remain strictly isolated.
+    id:
+      $label: Group ID
+      $desc: Unique stable identifier used to derive the shared storage key.
+    name:
+      $label: Name
+      $desc: Human-readable display name for this sharing group.
+    enabled:
+      $label: Enabled
+    bots:
+      $label: Member bots
+      $desc: Select participating bot accounts (platform:selfId).
+    preset:
+      $label: Shared preset ID (optional)
+      $desc: Optional canonical preset key when member bots share one persona; leave empty to use each route's own preset.
+    scopeMode:
+      $label: Scope mode
+      $desc: '"Explicit targets" shares only listed guilds/DMs; "All matched" aligns any matching guild or user across member bots.'
+      explicit: Explicit targets
+      all-matched: All matched
+    targets:
+      $label: Target chats
+      $desc: Used when scope mode is "Explicit targets".
+      kind:
+        $label: Kind
+        guild: Group
+        direct: Direct message
+      platform:
+        $label: Platform
+      id:
+        $label: Guild / User ID
+    shares:
+      $label: Shared data types
+      memory:
+        $label: Share conversation memories
+      characterMemory:
+        $label: Share character chat memory
+      impression:
+        $label: Share impressions & profiles
+    failoverDelivery:
+      $label: Enable sibling delivery failover (optional)
+      $desc: When a target bot is offline, allow an online same-platform sibling in the group to deliver outbound messages. Off by default.
+  userBindings:
+    $label: Cross-account / cross-platform user bindings
+    $desc: Explicitly map multiple accounts belonging to the same person (e.g. per-bot openids). Never guessed by nickname.
+    id:
+      $label: Binding ID
+    label:
+      $label: Display label
+    canonicalPlatform:
+      $label: Canonical platform
+      $desc: Platform key used to store the shared profile (e.g. onebot or shared).
+    canonicalUserId:
+      $label: Canonical user ID
+      $desc: Canonical user identifier for the shared profile.
+    accounts:
+      $label: Linked accounts
+      platform:
+        $label: Platform
+      selfId:
+        $label: Bot selfId (optional)
+        $desc: Set when different bots on the same platform receive distinct app-scoped user openids.
+      userId:
+        $label: User ID / openid

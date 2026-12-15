@@ -1,0 +1,42 @@
+_config:
+  rules:
+    $label: Request handling rules
+    $desc: Configure how each bot handles friend requests, group invitations, and join applications. Bot-specific rules take priority over "Any bot" fallback rules.
+    bot:
+      $label: Bot
+      $desc: Select the receiving bot, or "*" for any bot as a fallback rule.
+    kinds:
+      $label: Request types
+      $desc: Select which platform request types this rule applies to.
+      friend: Friend requests
+      guild-invite: Group invitations
+      guild-member: Group join applications
+    action:
+      $label: Action
+      $desc: Wake an AI review session, or immediately approve, reject, or ignore matching requests.
+      agent: Wake AI review session
+      approve: Auto-approve
+      reject: Auto-reject
+      ignore: Ignore
+    destination:
+      $label: Review session
+      $desc: Used when action is "Wake AI review session". Pick "Owner DM", a known session of the bot, or enter a route key manually.
+    comment:
+      $label: Remark / reason
+      $desc: Optional friend remark or rejection reason for auto-approve / auto-reject rules.
+    matchComment:
+      $label: Verification comment filter (optional)
+      $desc: Match only when the applicant's comment contains this text or matches /regex/. Leave empty to match all.
+  notifyOnFailure:
+    $label: Notify on wake failure
+    $desc: Push alerts to ChatLuna Notify when waking the review conversation fails (offline bot, missing owner, silent route, or error).
+tools:
+  handle_request:
+    description: Approve or reject a pending platform request (friend request, group invite, or group join application) by its internal requestId.
+    args:
+      requestId: Short opaque internal request ID from the request notice.
+      approve: Whether to approve (true) or reject (false) the request.
+      comment: Optional remark (for friend approvals) or rejection reason.
+messages:
+  wakeFailedTitle: Platform request wake failed
+  wakeFailedBody: 'Request {requestId} ({kind}) on {bot} was not reviewed: waking {destination} failed ({reason}).'

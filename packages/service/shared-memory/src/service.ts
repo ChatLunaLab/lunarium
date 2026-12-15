@@ -1,0 +1,206 @@
+import { Context, Service } from 'cordis'
+import type { RouteIdentity } from '@chatluna/satori'
+import type {} from '@chatluna/chat-observer'
+import type {} from '@cordisjs/plugin-database'
+import type { Config } from './config'
+import {
+  bindingFromRow,
+  BINDINGS_TABLE,
+  extendSharedMemoryTables,
+  groupFromRow,
+  GROUPS_TABLE,
+  rowFromBinding,
+  rowFromGroup
+} from './database'
+import { registerSharedMemoryHooks } from './hooks'
+import { adoptBindingData, adoptGroupChatData, previewBindingAdoption, previewGroupAdoption } from './migrate'
+import { impactOfIdentity, resolveCanonicalUser } from './resolver'
+import type {
+  AdoptBindingInput,
+  AdoptBindingResult,
+  AdoptChatInput,
+  AdoptChatResult,
+  AdoptionPreview,
+  PersonBindingPreview,
+  SharingGroup,
+  SharingImpact,
+  SharingTarget,
+  UserIdentityBinding
+} from './types'
+
+export default class SharedMemoryService extends Service {
+  private readonly configGroups: readonly SharingGroup[]
+  private readonly configBindings: readonly UserIdentityBinding[]
+  private dbGroups: SharingGroup[] = []
+  private dbBindings: UserIdentityBinding[] = []
+
+  constructor(ctx: Context, config: Config) {
+    super(ctx, 'chatluna_shared_memory')
+    this.configGroups = (config.groups ?? []).map((group) => ({ ...group, source: 'config' }))
+    this.configBindings = (config.userBindings ?? []).map((binding) => ({ ...binding, source: 'config' }))
+    extendSharedMemoryTables(ctx)
+    registerSharedMemoryHooks(ctx, {
+      groups: () => this.listGroups(),
+      userBindings: () => this.listUserBindings(),
+      resolveIdentity: (conversationKey) => this.resolveIdentity(conversationKey)
+    })
+  }
+
+  async [Service.init](): Promise<void> {
+    await this.reloadFromDatabase()
+  }
+
+  async reloadFromDatabase(): Promise<void> {
+    const db = this.ctx.get('database')
+    if (!db) return
+    const [groupRows, bindingRows] = await Promise.all([
+      db.get(GROUPS_TABLE, {}).catch(() => []),
+      db.get(BINDINGS_TABLE, {}).catch(() => [])
+    ])
+    this.dbGroups = groupRows.map(groupFromRow)
+    this.dbBindings = bindingRows.map(bindingFromRow)
+    this.ctx.emit('shared-memory/change')
+  }
+
+  /** Merged groups: database-managed groups take precedence over same-id config groups. */
+  listGroups(): readonly SharingGroup[] {
+    const byId = new Map<string, SharingGroup>()
+    for (const group of this.configGroups) byId.set(group.id, group)
+    for (const group of this.dbGroups) byId.set(group.id, group)
+    return [...byId.values()]
+  }
+
+  getGroup(id: string): SharingGroup | undefined {
+    return this.listGroups().find((group) => group.id === id)
+  }
+
+  async saveGroup(group: SharingGroup): Promise<SharingGroup> {
+    const db = this.ctx.get('database')
+    if (!db) throw new Error('database service is unavailable; cannot save sharing group')
+    const normalized: SharingGroup = {
+      ...group,
+      id: group.id.trim(),
+      name: group.name.trim(),
+      bots: [...new Set(group.bots.map((item) => item.trim()).filter(Boolean))],
+      preset: group.preset?.trim() || undefined,
+      source: 'database'
+    }
+    if (!normalized.id) throw new Error('Sharing group id is required.')
+    await db.upsert(GROUPS_TABLE, [rowFromGroup(normalized)])
+    this.dbGroups = [...this.dbGroups.filter((item) => item.id !== normalized.id), normalized]
+    this.ctx.emit('shared-memory/change')
+    return normalized
+  }
+
+  async deleteGroup(id: string): Promise<boolean> {
+    const db = this.ctx.get('database')
+    if (!db) throw new Error('database service is unavailable; cannot delete sharing group')
+    const existed = this.dbGroups.some((item) => item.id === id)
+    if (!existed) return false
+    await db.remove(GROUPS_TABLE, { id })
+    this.dbGroups = this.dbGroups.filter((item) => item.id !== id)
+    this.ctx.emit('shared-memory/change')
+    return true
+  }
+
+  /** Merged cross-account user identity bindings: database bindings override same-id config bindings. */
+  listUserBindings(): readonly UserIdentityBinding[] {
+    const byId = new Map<string, UserIdentityBinding>()
+    for (const binding of this.configBindings) byId.set(binding.id, binding)
+    for (const binding of this.dbBindings) byId.set(binding.id, binding)
+    return [...byId.values()]
+  }
+
+  getUserBinding(id: string): UserIdentityBinding | undefined {
+    return this.listUserBindings().find((item) => item.id === id)
+  }
+
+  async saveUserBinding(binding: UserIdentityBinding): Promise<UserIdentityBinding> {
+    const db = this.ctx.get('database')
+    if (!db) throw new Error('database service is unavailable; cannot save user binding')
+    const normalized: UserIdentityBinding = {
+      ...binding,
+      id: binding.id.trim(),
+      label: binding.label?.trim() || undefined,
+      canonicalPlatform: binding.canonicalPlatform.trim(),
+      canonicalUserId: binding.canonicalUserId.trim(),
+      accounts: binding.accounts
+        .map((account) => ({
+          platform: account.platform.trim(),
+          selfId: account.selfId?.trim() || undefined,
+          userId: account.userId.trim()
+        }))
+        .filter((account) => account.platform !== '' && account.userId !== ''),
+      source: 'database'
+    }
+    if (!normalized.id || !normalized.canonicalPlatform || !normalized.canonicalUserId) {
+      throw new Error('User binding requires id, canonicalPlatform, and canonicalUserId.')
+    }
+    await db.upsert(BINDINGS_TABLE, [rowFromBinding(normalized)])
+    this.dbBindings = [...this.dbBindings.filter((item) => item.id !== normalized.id), normalized]
+    this.ctx.emit('shared-memory/change')
+    return normalized
+  }
+
+  async deleteUserBinding(id: string): Promise<boolean> {
+    const db = this.ctx.get('database')
+    if (!db) throw new Error('database service is unavailable; cannot delete user binding')
+    const existed = this.dbBindings.some((item) => item.id === id)
+    if (!existed) return false
+    await db.remove(BINDINGS_TABLE, { id })
+    this.dbBindings = this.dbBindings.filter((item) => item.id !== id)
+    this.ctx.emit('shared-memory/change')
+    return true
+  }
+
+  resolveUser(platform: string, userId: string, selfId?: string) {
+    return resolveCanonicalUser(this.listUserBindings(), platform, userId, selfId)
+  }
+
+  /** Inspect whether editing or clearing a conversation affects sibling bots in a sharing group. */
+  impactOf(target: RouteIdentity | string): SharingImpact | undefined {
+    const identity = typeof target === 'string' ? this.resolveIdentity(target) : target
+    if (!identity) return undefined
+    return impactOfIdentity(this.listGroups(), identity, this.listUserBindings())
+  }
+
+  previewAdoption(groupId: string, target: SharingTarget, presetId?: string): Promise<AdoptionPreview> {
+    const group = this.getGroup(groupId)
+    if (!group) return Promise.reject(new Error(`Sharing group ${groupId} not found.`))
+    return previewGroupAdoption(this.ctx, group, target, presetId)
+  }
+
+  adoptChatData(input: AdoptChatInput): Promise<AdoptChatResult> {
+    const group = this.getGroup(input.groupId)
+    if (!group) return Promise.reject(new Error(`Sharing group ${input.groupId} not found.`))
+    return adoptGroupChatData(this.ctx, group, input)
+  }
+
+  previewBindingAdoption(bindingId: string, presetId: string): Promise<PersonBindingPreview> {
+    const binding = this.getUserBinding(bindingId)
+    if (!binding) return Promise.reject(new Error(`User binding ${bindingId} not found.`))
+    return previewBindingAdoption(this.ctx, binding, presetId)
+  }
+
+  adoptBindingData(input: AdoptBindingInput): Promise<AdoptBindingResult> {
+    const binding = this.getUserBinding(input.bindingId)
+    if (!binding) return Promise.reject(new Error(`User binding ${input.bindingId} not found.`))
+    return adoptBindingData(this.ctx, binding, input)
+  }
+
+  private resolveIdentity(conversationKey: string): RouteIdentity | undefined {
+    return this.ctx.get('chat_observer')?.identityOfConversation(conversationKey)
+  }
+
+  static override name = 'chatluna-shared-memory'
+  static inject = { required: ['satori'], optional: ['memory', 'character', 'chat', 'chat_observer', 'database', 'model'] }
+}
+
+declare module 'cordis' {
+  interface Context {
+    chatluna_shared_memory: SharedMemoryService
+  }
+  interface Events<C = any> {
+    'shared-memory/change'(): void
+  }
+}

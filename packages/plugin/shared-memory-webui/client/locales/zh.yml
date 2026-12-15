@@ -1,0 +1,75 @@
+title: 多机共享记忆
+subtitle: 显式配置多机器人共享组、跨账号用户映射与存量数据无损接入
+tabs:
+  groups: 共享组
+  bindings: 跨账号用户映射
+  adoption: 存量数据接入
+common:
+  noPermission: 你没有查看共享记忆配置的权限。
+  noDatabase: 未检测到数据库服务，当前仅可查看配置文件中定义的只读条目。
+  impactNotice: 共享组内的所有成员机器人共同读写同一份记忆或人物印象；编辑或清空共享数据会影响同组全部成员。
+  configSource: 配置文件
+  dbSource: 数据库
+  enabled: 已启用
+  disabled: 已停用
+  online: 在线
+  offline: 离线
+  save: 保存
+  cancel: 取消
+  edit: 编辑
+  delete: 删除
+  create: 新建
+  saved: 已保存
+  deleted: 已删除
+groups:
+  add: 新建共享组
+  empty: 尚未配置任何共享组。未加入共享组的机器人会保持完全隔离。
+  dialogCreate: 新建机器人共享组
+  dialogEdit: 编辑机器人共享组
+  id: 共享组 ID
+  name: 显示名称
+  bots: 成员机器人
+  preset: 统一预设 ID（可选）
+  scopeMode: 范围模式
+  explicit: 仅指定目标
+  allMatched: 自动对齐同目标
+  targets: 目标群 / 私聊（每行一条：guild:onebot:12345 或 direct:onebot:99999）
+  shares: 共享数据类型
+  shareMemory: 会话长期记忆
+  shareCharacterMemory: 角色聊天记忆
+  shareImpression: 人物印象与好感
+  failoverDelivery: 允许同组在线备用号代发（可选）
+  deleteConfirm: 确认删除共享组「{name}」？不会删除已有记忆，但各机器人将恢复独立读写。
+bindings:
+  add: 新建用户映射
+  empty: 尚未配置跨账号用户映射。不同机器人拿到的独立 openid 只有在显式映射后才会共享印象与档案，系统绝不按昵称猜测。
+  dialogCreate: 新建跨账号用户映射
+  dialogEdit: 编辑跨账号用户映射
+  id: 映射 ID
+  label: 备注名
+  canonicalPlatform: 归档平台键
+  canonicalUserId: 归档用户 ID
+  accounts: 关联账号（每行一条：platform:userId 或 platform:selfId:userId）
+adoption:
+  title: 存量数据冲突预览与接入
+  desc: 先预览各成员机器人在目标会话中的存量记忆与冲突情况，再明确选择来源机器人与合并策略执行接入，绝不静默覆盖。
+  group: 选择共享组
+  kind: 会话类型
+  guild: 群聊
+  direct: 私聊
+  platform: 平台
+  targetId: 群号 / 用户 ID
+  preset: 预设 ID（留空使用共享组预设或 *）
+  preview: 预览冲突
+  conflictWarn: 检测到多个机器人或共享目标中均存在数据，请核对下方明细后选择合并策略。
+  noConflict: 未检测到数据冲突，可直接接入。
+  sourceBot: 来源机器人
+  strategy: 合并策略
+  keepTarget: 保留目标已有（冲突项跳过）
+  keepSource: 来源覆盖冲突项
+  replace: 清空目标后以来源替换
+  removeSource: 迁移完成后删除源范围条目
+  apply: 执行接入
+  done: 接入完成：长期记忆新增 {created}、覆盖 {overwritten}、跳过 {skipped}；角色记忆{chatState}。
+  chatMigrated: 已迁移
+  chatUnchanged: 未变更

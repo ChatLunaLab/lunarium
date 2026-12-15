@@ -1,0 +1,113 @@
+{
+  "name": "chatluna-plugin-platform-requests",
+  "version": "0.1.0",
+  "description": "Handle Satori friend requests, group invitations, and join applications with per-bot rules, dynamic pickers, instant actions, and AI review.",
+  "type": "module",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "README.md"
+  ],
+  "keywords": [
+    "chatluna-plugin",
+    "chatluna",
+    "platform",
+    "requests",
+    "verifier"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChatLunaLab/lunarium.git",
+    "directory": "packages/plugin/platform-requests"
+  },
+  "bugs": {
+    "url": "https://github.com/ChatLunaLab/lunarium/issues"
+  },
+  "homepage": "https://github.com/ChatLunaLab/lunarium/tree/main/packages/plugin/platform-requests#readme",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "yarn yakumo build",
+    "clean": "yarn yakumo clean",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src tests",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "schemastery": "^3.18.0"
+  },
+  "peerDependencies": {
+    "@chatluna/chat": "^2.0.0-alpha.0",
+    "@chatluna/notify": "^2.0.0-alpha.0",
+    "@chatluna/permission": "^2.0.0-alpha.0",
+    "@chatluna/routing": "^2.0.0-alpha.0",
+    "@chatluna/satori": "^2.0.0-alpha.0",
+    "@chatluna/schema": "^2.0.0-alpha.0",
+    "@chatluna/tool": "^2.0.0-alpha.0",
+    "@chatluna/ui-schema-registry": "^2.0.0-alpha.0",
+    "chatluna": "^2.0.0-alpha.0",
+    "cordis": "^4.0.0-rc.12"
+  },
+  "peerDependenciesMeta": {
+    "@chatluna/chat": {
+      "optional": true
+    },
+    "@chatluna/notify": {
+      "optional": true
+    },
+    "@chatluna/permission": {
+      "optional": true
+    },
+    "@chatluna/routing": {
+      "optional": true
+    },
+    "@chatluna/tool": {
+      "optional": true
+    },
+    "@chatluna/ui-schema-registry": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@chatluna/chat": "workspace:*",
+    "@chatluna/notify": "workspace:*",
+    "@chatluna/permission": "workspace:*",
+    "@chatluna/routing": "workspace:*",
+    "@chatluna/satori": "workspace:*",
+    "@chatluna/schema": "workspace:*",
+    "@chatluna/tool": "workspace:*",
+    "@chatluna/ui-schema-registry": "workspace:*",
+    "@satorijs/core": "^4.6.1",
+    "@types/node": "^24.13.3",
+    "cordis": "^4.0.0-rc.12"
+  },
+  "cordis": {
+    "description": {
+      "zh": "平台请求审核：按机器人配置规则，用下拉候选项选定审核会话或所有者私聊，支持 AI 审核与规则自动处理好友/邀群/入群申请。",
+      "en": "Platform request review: per-bot rules with dynamic bot & session pickers (including owner DM), AI review via handle_request, and instant approve/reject/ignore actions."
+    },
+    "service": {
+      "required": [
+        "satori"
+      ],
+      "optional": [
+        "chat",
+        "tools",
+        "schemas",
+        "permissions",
+        "routing",
+        "chatluna_notify"
+      ]
+    }
+  }
+}

@@ -1,0 +1,124 @@
+{
+  "name": "chatluna-plugin-shared-memory",
+  "version": "0.1.0",
+  "description": "Explicit multi-bot shared memory and character impressions with failover continuity, cross-account identity binding, and conflict-previewed data adoption.",
+  "type": "module",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "README.md"
+  ],
+  "keywords": [
+    "chatluna-plugin",
+    "chatluna",
+    "memory",
+    "character",
+    "multibot",
+    "failover"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChatLunaLab/lunarium.git",
+    "directory": "packages/service/shared-memory"
+  },
+  "bugs": {
+    "url": "https://github.com/ChatLunaLab/lunarium/issues"
+  },
+  "homepage": "https://github.com/ChatLunaLab/lunarium/tree/main/packages/service/shared-memory#readme",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "yarn yakumo build",
+    "clean": "yarn yakumo clean",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src tests",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "schemastery": "^3.18.0"
+  },
+  "peerDependencies": {
+    "@chatluna/chat": "^2.0.0-alpha.0",
+    "@chatluna/chat-observer": "^2.0.0-alpha.0",
+    "@chatluna/engine-character": "^2.0.0-alpha.0",
+    "@chatluna/memory": "^2.0.0-alpha.0",
+    "@chatluna/satori": "^2.0.0-alpha.0",
+    "@chatluna/schema": "^2.0.0-alpha.0",
+    "@chatluna/ui-schema-registry": "^2.0.0-alpha.0",
+    "@cordisjs/plugin-database": "^4.2.0",
+    "chatluna": "^2.0.0-alpha.0",
+    "cordis": "^4.0.0-rc.12",
+    "koishi": "*"
+  },
+  "peerDependenciesMeta": {
+    "@chatluna/chat": {
+      "optional": true
+    },
+    "@chatluna/chat-observer": {
+      "optional": true
+    },
+    "@chatluna/engine-character": {
+      "optional": true
+    },
+    "@chatluna/memory": {
+      "optional": true
+    },
+    "@chatluna/ui-schema-registry": {
+      "optional": true
+    },
+    "@cordisjs/plugin-database": {
+      "optional": true
+    },
+    "koishi": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@chatluna/chat": "workspace:*",
+    "@chatluna/chat-observer": "workspace:*",
+    "@chatluna/engine-character": "workspace:*",
+    "@chatluna/memory": "workspace:*",
+    "@chatluna/satori": "workspace:*",
+    "@chatluna/schema": "workspace:*",
+    "@chatluna/ui-schema-registry": "workspace:*",
+    "@cordisjs/plugin-database": "^4.2.0",
+    "@satorijs/core": "^4.6.1",
+    "@types/node": "^24.13.3",
+    "cordis": "^4.0.0-rc.12",
+    "koishi": "npm:@koishijs/core@^4.18.11"
+  },
+  "cordis": {
+    "description": {
+      "zh": "多机器人共享记忆与人物印象：显式配置共享组与跨账号用户映射，备用号接管时保留会话记忆、角色聊天记忆与人物档案，并提供存量数据冲突预览与无损接入。",
+      "en": "Multi-bot shared memory & impressions: explicit bot sharing groups, cross-account user bindings, failover continuity, and conflict-previewed data adoption."
+    },
+    "service": {
+      "implements": [
+        "chatluna_shared_memory"
+      ],
+      "required": [
+        "satori"
+      ],
+      "optional": [
+        "memory",
+        "character",
+        "chat",
+        "chat_observer",
+        "schemas",
+        "database",
+        "model",
+        "koishi"
+      ]
+    }
+  }
+}
