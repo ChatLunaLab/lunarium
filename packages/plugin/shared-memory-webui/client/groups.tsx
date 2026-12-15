@@ -44,13 +44,15 @@ import {
   IconListCheck,
   IconPlus,
   IconTrash,
+  IconUser,
   IconUsersGroup,
   IconWorld,
   IconX
 } from '@tabler/icons-react'
-import type { SharingGroup, SharingTarget, SharingTargetKind } from 'chatluna-plugin-shared-memory'
+import type { SharingGroup, SharingTarget } from 'chatluna-plugin-shared-memory'
 import type { SharedMemorySnapshot } from '../src/types'
 import { BotAvatar, BotAvatarStack, slugifyId, stickyToolbarClass } from './common'
+import { DirectoryPickerDialog, EntityChip, type PickedEntity } from './picker'
 
 type StatusFilter = 'all' | 'enabled' | 'disabled'
 const STATUS_FILTERS: readonly StatusFilter[] = ['all', 'enabled', 'disabled']
@@ -261,16 +263,13 @@ function GroupDialog({
   const t = useTranslate('shared-memory')
   const scopeId = React.useId()
   const [name, setName] = React.useState(initial.name)
-  const [id, setId] = React.useState(initial.id)
-  const [idTouched, setIdTouched] = React.useState(!isNew)
   const [bots, setBots] = React.useState<string[]>([...initial.bots])
+  const [customBotOpen, setCustomBotOpen] = React.useState(false)
   const [customBot, setCustomBot] = React.useState('')
   const [preset, setPreset] = React.useState(initial.preset ?? '')
   const [scopeMode, setScopeMode] = React.useState<'explicit' | 'all-matched'>(initial.scopeMode)
   const [targets, setTargets] = React.useState<SharingTarget[]>([...initial.targets])
-  const [newKind, setNewKind] = React.useState<SharingTargetKind>('guild')
-  const [newPlatform, setNewPlatform] = React.useState(snapshot.bots[0]?.platform ?? '')
-  const [newTargetId, setNewTargetId] = React.useState('')
+  const [picking, setPicking] = React.useState<'guild' | 'user'>()
   const [memory, setMemory] = React.useState(initial.shares.memory)
   const [characterMemory, setCharacterMemory] = React.useState(initial.shares.characterMemory)
   const [impression, setImpression] = React.useState(initial.shares.impression)
@@ -289,24 +288,25 @@ function GroupDialog({
     setCustomBot('')
   }
 
-  const addTarget = () => {
-    const platform = newPlatform.trim()
-    const targetId = newTargetId.trim()
-    if (!platform || !targetId) return
-    const duplicate = targets.some(
-      (item) => item.kind === newKind && item.platform === platform && item.id === targetId
-    )
-    if (!duplicate) setTargets((prev) => [...prev, { kind: newKind, platform, id: targetId }])
-    setNewTargetId('')
-  }
-
   const removeTarget = (index: number) => {
     setTargets((prev) => prev.filter((_, idx) => idx !== index))
   }
 
+  const applyPickedTargets = (kind: 'guild' | 'user', picked: PickedEntity[]) => {
+    const targetKind = kind === 'guild' ? 'guild' : 'direct'
+    const otherTargets = targets.filter((item) => item.kind !== targetKind)
+    const nextTargets: SharingTarget[] = picked.map((item) => ({
+      kind: targetKind,
+      platform: item.platform,
+      id: item.id
+    }))
+    setTargets([...otherTargets, ...nextTargets])
+    setPicking(undefined)
+  }
+
   const save = async () => {
     const finalName = name.trim()
-    const finalId = id.trim() || slugifyId(finalName, 'group')
+    const finalId = isNew ? slugifyId(finalName, 'group') : initial.id
     if (!finalId) return
     setSaving(true)
     try {
@@ -346,6 +346,11 @@ function GroupDialog({
 
   const knownKeys = new Set(snapshot.bots.map((item) => item.key))
   const extraBotKeys = bots.filter((key) => !knownKeys.has(key))
+  const pickerBots = React.useMemo(() => {
+    const selected = snapshot.bots.filter((item) => bots.includes(item.key))
+    return selected.length > 0 ? selected : snapshot.bots
+  }, [snapshot.bots, bots])
+
   const presetLabel =
     preset === ''
       ? t('groups.presetNone')
@@ -368,42 +373,16 @@ function GroupDialog({
           </DialogHeader>
 
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field className="gap-1.5">
-                <FieldLabel>{t('groups.name')}</FieldLabel>
-                <Input
-                  className="h-(--control-height-sm) rounded-md"
-                  disabled={readOnly}
-                  value={name}
-                  onChange={(event) => {
-                    const next = event.target.value
-                    setName(next)
-                    if (isNew && !idTouched) {
-                      const slug = next
-                        .trim()
-                        .toLowerCase()
-                        .replace(/[^a-z0-9]+/g, '-')
-                        .replace(/^-+|-+$/g, '')
-                      setId(slug)
-                    }
-                  }}
-                  placeholder={t('groups.namePlaceholder')}
-                />
-              </Field>
-              <Field className="gap-1.5">
-                <FieldLabel>{t('groups.id')}</FieldLabel>
-                <Input
-                  disabled={!isNew || readOnly}
-                  value={id}
-                  onChange={(event) => {
-                    setIdTouched(true)
-                    setId(event.target.value)
-                  }}
-                  placeholder={t('groups.idPlaceholder')}
-                  className="h-(--control-height-sm) rounded-md font-mono text-xs"
-                />
-              </Field>
-            </div>
+            <Field className="gap-1.5">
+              <FieldLabel>{t('groups.name')}</FieldLabel>
+              <Input
+                className="h-(--control-height-sm) rounded-md"
+                disabled={readOnly}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder={t('groups.namePlaceholder')}
+              />
+            </Field>
 
             <Field className="gap-1.5">
               <FieldLabel>{t('groups.bots')}</FieldLabel>
@@ -464,25 +443,36 @@ function GroupDialog({
                 </div>
               )}
 
-              {!readOnly && (
-                <div className="flex items-center gap-2">
-                  <Input
-                    value={customBot}
-                    onChange={(event) => setCustomBot(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault()
-                        addCustomBot()
-                      }
-                    }}
-                    placeholder={t('groups.customBotPlaceholder')}
-                    className="h-(--control-height-sm) rounded-md font-mono text-xs"
-                  />
-                  <Button type="button" size="sm" variant="outline" onClick={addCustomBot}>
-                    {t('common.add')}
-                  </Button>
-                </div>
-              )}
+              {!readOnly &&
+                (customBotOpen || snapshot.bots.length === 0 ? (
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={customBot}
+                      onChange={(event) => setCustomBot(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          addCustomBot()
+                        }
+                      }}
+                      placeholder={t('groups.customBotPlaceholder')}
+                      className="h-(--control-height-sm) rounded-md font-mono text-xs"
+                    />
+                    <Button type="button" size="sm" variant="outline" onClick={addCustomBot}>
+                      {t('common.add')}
+                    </Button>
+                  </div>
+                ) : (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setCustomBotOpen(true)}
+                      className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                    >
+                      {t('groups.addOfflineBot')}
+                    </button>
+                  </div>
+                ))}
             </Field>
 
             <div className="grid gap-3 sm:grid-cols-2">
@@ -541,77 +531,36 @@ function GroupDialog({
 
             {scopeMode === 'explicit' && (
               <Field className="gap-1.5">
-                <FieldLabel>{t('groups.targets')}</FieldLabel>
-                {targets.length > 0 && (
-                  <div className="divide-y overflow-hidden rounded-lg border">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <FieldLabel>{t('groups.targets')}</FieldLabel>
+                  {!readOnly && (
+                    <div className="flex items-center gap-1.5">
+                      <Button type="button" size="xs" variant="outline" onClick={() => setPicking('guild')}>
+                        <IconUsersGroup className="size-3.5" />
+                        {t('picker.pickGuilds')}
+                      </Button>
+                      <Button type="button" size="xs" variant="outline" onClick={() => setPicking('user')}>
+                        <IconUser className="size-3.5" />
+                        {t('picker.pickUsers')}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+                {targets.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5 rounded-lg border p-2.5">
                     {targets.map((target, index) => (
-                      <div
+                      <EntityChip
                         key={`${target.kind}:${target.platform}:${target.id}`}
-                        className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs"
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <Badge variant="outline" className="text-[11px]">
-                            {t(`common.${target.kind}`)}
-                          </Badge>
-                          <span className="truncate font-mono">
-                            {target.platform} · {target.id}
-                          </span>
-                        </div>
-                        {!readOnly && (
-                          <Button
-                            type="button"
-                            size="icon-xs"
-                            variant="ghost"
-                            aria-label={t('common.remove')}
-                            onClick={() => removeTarget(index)}
-                          >
-                            <IconX className="size-3.5" />
-                          </Button>
-                        )}
-                      </div>
+                        kind={target.kind === 'guild' ? 'guild' : 'user'}
+                        platform={target.platform}
+                        id={target.id}
+                        bots={snapshot.bots}
+                        onRemove={readOnly ? undefined : () => removeTarget(index)}
+                      />
                     ))}
                   </div>
-                )}
-                {!readOnly && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Select
-                      value={newKind}
-                      onValueChange={(value) => {
-                        if (value === 'guild' || value === 'direct') setNewKind(value)
-                      }}
-                    >
-                      <SelectTrigger size="sm" className="w-24">
-                        <SelectValue>{t(`common.${newKind}`)}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          <SelectItem value="guild">{t('common.guild')}</SelectItem>
-                          <SelectItem value="direct">{t('common.direct')}</SelectItem>
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                    <Input
-                      className="h-(--control-height-sm) w-24 rounded-md font-mono text-xs"
-                      value={newPlatform}
-                      onChange={(event) => setNewPlatform(event.target.value)}
-                      placeholder="qq"
-                    />
-                    <Input
-                      className="h-(--control-height-sm) min-w-36 flex-1 rounded-md font-mono text-xs"
-                      value={newTargetId}
-                      onChange={(event) => setNewTargetId(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
-                          event.preventDefault()
-                          addTarget()
-                        }
-                      }}
-                      placeholder={t(newKind === 'guild' ? 'groups.guildIdPlaceholder' : 'groups.userIdPlaceholder')}
-                    />
-                    <Button type="button" size="sm" variant="outline" onClick={addTarget}>
-                      {t('common.add')}
-                    </Button>
-                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">{t('groups.targetsEmpty')}</p>
                 )}
               </Field>
             )}
@@ -673,7 +622,7 @@ function GroupDialog({
                 <Button
                   type="button"
                   size="sm"
-                  disabled={saving || (name.trim() === '' && id.trim() === '')}
+                  disabled={saving || name.trim() === ''}
                   onClick={() => void save()}
                 >
                   {t('common.save')}
@@ -683,6 +632,20 @@ function GroupDialog({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {picking && (
+        <DirectoryPickerDialog
+          kind={picking}
+          mode="multiple"
+          title={t(picking === 'guild' ? 'picker.pickGuilds' : 'picker.pickUsers')}
+          bots={pickerBots}
+          initial={targets
+            .filter((item) => item.kind === (picking === 'guild' ? 'guild' : 'direct'))
+            .map((item) => ({ kind: picking, platform: item.platform, id: item.id }))}
+          onConfirm={(picked) => applyPickedTargets(picking, picked)}
+          onClose={() => setPicking(undefined)}
+        />
+      )}
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>

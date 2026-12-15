@@ -18,7 +18,6 @@ import {
   FieldDescription,
   FieldLabel,
   FieldTitle,
-  Input,
   Section,
   Select,
   SelectContent,
@@ -32,11 +31,13 @@ import {
   ToggleGroupItem
 } from '@chatluna/ui-kit'
 import { apiErrorMessage, callAction, toast, useTranslate } from '@chatluna/ui-client/client'
-import { IconCircleCheck, IconMessage, IconUsersGroup } from '@tabler/icons-react'
+import { IconCircleCheck, IconRefresh, IconUser, IconUsersGroup } from '@tabler/icons-react'
 import type { MemoryMigrationStrategy } from '@chatluna/memory'
-import type { AdoptionPreview, SharingTargetKind } from 'chatluna-plugin-shared-memory'
-import type { SharedMemorySnapshot } from '../src/types'
+import type { AdoptionPreview, SharingTarget } from 'chatluna-plugin-shared-memory'
+import type { BotOptionView, SharedMemorySnapshot } from '../src/types'
 import { BotAvatar } from './common'
+import { useDirectoryProfile } from './directory'
+import { DirectoryPickerDialog, EntityAvatar, EntityChip, type PickedEntity } from './picker'
 
 const AUTO_PRESET = '__auto__'
 const STRATEGIES: readonly MemoryMigrationStrategy[] = [
@@ -49,9 +50,8 @@ export function AdoptionTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
   const t = useTranslate('shared-memory')
   const strategyId = React.useId()
   const [groupId, setGroupId] = React.useState(snapshot.groups[0]?.id ?? '')
-  const [kind, setKind] = React.useState<SharingTargetKind>('guild')
-  const [platform, setPlatform] = React.useState(snapshot.bots[0]?.platform ?? '')
-  const [targetId, setTargetId] = React.useState('')
+  const [target, setTarget] = React.useState<SharingTarget>()
+  const [picking, setPicking] = React.useState<'guild' | 'user'>()
   const [presetId, setPresetId] = React.useState('')
   const [preview, setPreview] = React.useState<AdoptionPreview>()
   const [sourceBot, setSourceBot] = React.useState('')
@@ -70,15 +70,22 @@ export function AdoptionTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
 
   const activeGroup = snapshot.groups.find((item) => item.id === groupId) ?? snapshot.groups[0]
   const resolvedGroupId = activeGroup?.id ?? ''
+  const groupBots = React.useMemo(() => {
+    if (!activeGroup) return snapshot.bots
+    const matched = snapshot.bots.filter((item) => activeGroup.bots.includes(item.key))
+    return matched.length > 0 ? matched : snapshot.bots
+  }, [activeGroup, snapshot.bots])
 
-  const runPreview = async () => {
-    if (!resolvedGroupId) return
+  const runPreview = async (overrideTarget?: SharingTarget, overridePreset?: string) => {
+    const nextTarget = overrideTarget ?? target
+    const nextPreset = overridePreset !== undefined ? overridePreset : presetId
+    if (!resolvedGroupId || !nextTarget) return
     setBusy(true)
     try {
       const data = await callAction('shared-memory.adoption.preview', {
         groupId: resolvedGroupId,
-        target: { kind, platform: platform.trim(), id: targetId.trim() },
-        presetId: presetId || undefined
+        target: nextTarget,
+        presetId: nextPreset || undefined
       })
       setPreview(data)
       if (!data.members.some((item) => item.bot === sourceBot) && data.members[0]) {
@@ -89,6 +96,23 @@ export function AdoptionTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
     } finally {
       setBusy(false)
     }
+  }
+
+  const pickTarget = (next: SharingTarget) => {
+    setTarget(next)
+    setPreview(undefined)
+    void runPreview(next)
+  }
+
+  const handlePicked = (kind: 'guild' | 'user', picked: PickedEntity[]) => {
+    setPicking(undefined)
+    const first = picked[0]
+    if (!first) return
+    pickTarget({
+      kind: kind === 'guild' ? 'guild' : 'direct',
+      platform: first.platform,
+      id: first.id
+    })
   }
 
   const runApply = async () => {
@@ -139,6 +163,7 @@ export function AdoptionTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
                 onValueChange={(value) => {
                   if (value === null) return
                   setGroupId(value)
+                  setTarget(undefined)
                   setPreview(undefined)
                 }}
               >
@@ -163,8 +188,9 @@ export function AdoptionTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
                 value={presetId || AUTO_PRESET}
                 onValueChange={(value) => {
                   if (value === null) return
-                  setPresetId(value === AUTO_PRESET ? '' : value)
-                  setPreview(undefined)
+                  const nextPreset = value === AUTO_PRESET ? '' : value
+                  setPresetId(nextPreset)
+                  if (target) void runPreview(target, nextPreset)
                 }}
               >
                 <SelectTrigger size="sm" className="w-full">
@@ -184,86 +210,69 @@ export function AdoptionTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
             </Field>
           </div>
 
+          <Field className="gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <FieldLabel>{t('adoption.targetChat')}</FieldLabel>
+              <div className="flex items-center gap-1.5">
+                <Button type="button" size="xs" variant="outline" onClick={() => setPicking('guild')}>
+                  <IconUsersGroup className="size-3.5" />
+                  {t('picker.pickGuild')}
+                </Button>
+                <Button type="button" size="xs" variant="outline" onClick={() => setPicking('user')}>
+                  <IconUser className="size-3.5" />
+                  {t('picker.pickUser')}
+                </Button>
+                {target && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => void runPreview()}
+                  >
+                    <IconRefresh className="size-3.5" />
+                    {t('adoption.preview')}
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {target ? (
+              <div className="flex flex-wrap items-center gap-1.5 rounded-lg border p-2.5">
+                <EntityChip
+                  kind={target.kind === 'guild' ? 'guild' : 'user'}
+                  platform={target.platform}
+                  id={target.id}
+                  bots={groupBots}
+                  onRemove={() => {
+                    setTarget(undefined)
+                    setPreview(undefined)
+                  }}
+                />
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">{t('adoption.targetEmpty')}</p>
+            )}
+          </Field>
+
           {activeGroup && activeGroup.targets.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-xs text-muted-foreground">{t('adoption.quickPick')}</span>
               {activeGroup.targets.map((item) => (
-                <Button
+                <QuickTargetButton
                   key={`${item.kind}:${item.platform}:${item.id}`}
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  onClick={() => {
-                    setKind(item.kind)
-                    setPlatform(item.platform)
-                    setTargetId(item.id)
-                    setPreview(undefined)
-                  }}
-                >
-                  {t(`common.${item.kind}`)} · {item.id}
-                </Button>
+                  target={item}
+                  bots={groupBots}
+                  active={
+                    target?.kind === item.kind &&
+                    target?.platform === item.platform &&
+                    target?.id === item.id
+                  }
+                  onSelect={() => pickTarget(item)}
+                />
               ))}
             </div>
           )}
-
-          <div className="flex flex-wrap items-end gap-3">
-            <Field className="gap-1.5">
-              <FieldLabel>{t('adoption.kind')}</FieldLabel>
-              <ToggleGroup
-                variant="outline"
-                size="sm"
-                spacing={0}
-                value={[kind]}
-                onValueChange={(next) => {
-                  if (next.includes('guild') && kind !== 'guild') setKind('guild')
-                  else if (next.includes('direct') && kind !== 'direct') setKind('direct')
-                }}
-              >
-                <ToggleGroupItem value="guild" className="gap-1.5 px-2.5">
-                  <IconUsersGroup className="size-3.5" />
-                  {t('common.guild')}
-                </ToggleGroupItem>
-                <ToggleGroupItem value="direct" className="gap-1.5 px-2.5">
-                  <IconMessage className="size-3.5" />
-                  {t('common.direct')}
-                </ToggleGroupItem>
-              </ToggleGroup>
-            </Field>
-
-            <Field className="w-24 gap-1.5">
-              <FieldLabel>{t('common.platform')}</FieldLabel>
-              <Input
-                className="h-(--control-height-sm) rounded-md font-mono text-xs"
-                value={platform}
-                onChange={(event) => setPlatform(event.target.value)}
-                placeholder="qq"
-              />
-            </Field>
-
-            <Field className="min-w-40 flex-1 gap-1.5">
-              <FieldLabel>{t(kind === 'guild' ? 'adoption.guildId' : 'adoption.userId')}</FieldLabel>
-              <Input
-                className="h-(--control-height-sm) rounded-md font-mono text-xs"
-                value={targetId}
-                onChange={(event) => setTargetId(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && platform.trim() !== '' && targetId.trim() !== '') {
-                    event.preventDefault()
-                    void runPreview()
-                  }
-                }}
-                placeholder="123456"
-              />
-            </Field>
-
-            <Button
-              size="sm"
-              disabled={busy || !resolvedGroupId || platform.trim() === '' || targetId.trim() === ''}
-              onClick={() => void runPreview()}
-            >
-              {t('adoption.preview')}
-            </Button>
-          </div>
         </div>
       </Section>
 
@@ -386,6 +395,22 @@ export function AdoptionTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
         </Section>
       )}
 
+      {picking && (
+        <DirectoryPickerDialog
+          kind={picking}
+          mode="single"
+          title={t(picking === 'guild' ? 'picker.pickGuild' : 'picker.pickUser')}
+          bots={groupBots}
+          initial={
+            target && target.kind === (picking === 'guild' ? 'guild' : 'direct')
+              ? [{ kind: picking, platform: target.platform, id: target.id }]
+              : []
+          }
+          onConfirm={(picked) => handlePicked(picking, picked)}
+          onClose={() => setPicking(undefined)}
+        />
+      )}
+
       <AlertDialog open={confirmApply} onOpenChange={setConfirmApply}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -401,5 +426,32 @@ export function AdoptionTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  )
+}
+
+function QuickTargetButton({
+  target,
+  bots,
+  active,
+  onSelect
+}: {
+  target: SharingTarget
+  bots: readonly BotOptionView[]
+  active: boolean
+  onSelect(): void
+}) {
+  const kind = target.kind === 'guild' ? 'guild' : 'user'
+  const profile = useDirectoryProfile(kind, target.platform, target.id, bots)
+  return (
+    <Button
+      type="button"
+      size="xs"
+      variant={active ? 'secondary' : 'outline'}
+      className="gap-1.5"
+      onClick={onSelect}
+    >
+      <EntityAvatar kind={kind} avatar={profile?.avatar} name={profile?.name} size={14} />
+      <span className="max-w-36 truncate">{profile?.name || target.id}</span>
+    </Button>
   )
 }

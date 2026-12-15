@@ -48,13 +48,15 @@ groups:
   idPlaceholder: 自动生成
   bots: 成员机器人
   noOnlineBots: 当前暂无在线机器人，可手动添加。
-  customBotPlaceholder: 手动添加（如 onebot:123456）
+  addOfflineBot: 手动添加离线机器人
+  customBotPlaceholder: 平台:机器人ID（如 onebot:123456）
   preset: 统一预设
   presetNone: 不限预设
   scopeMode: 生效范围
   explicit: 指定会话
   allMatched: 全部会话
   targets: 指定会话
+  targetsEmpty: 尚未选择群聊或私聊。
   guildIdPlaceholder: 群号
   userIdPlaceholder: 用户 ID
   shares: 共享内容
@@ -71,21 +73,35 @@ bindings:
   add: 添加关联
   emptyTitle: 暂无账号关联
   emptyHint: 同一用户在不同机器人下 ID 不同时，可在这里手动关联。
-  accountSummary: '已关联 {count} 个账号：{list}'
+  accountCount: '已关联 {count} 个账号'
   dialogCreate: 添加账号关联
   dialogEdit: 编辑账号关联
   dialogView: 查看账号关联
   label: 备注名
   labelPlaceholder: 例如：小明
-  id: 标识
-  canonicalPlatform: 主平台
-  canonicalUserId: 主用户 ID
+  primary: 主账号
+  primaryEmpty: 点击右上角选择主账号。
   accounts: 关联账号
-  accountUserPlaceholder: 用户 ID / openid
-  accountBotPlaceholder: 机器人 ID
-  accountsHint: 机器人 ID 留空表示该平台下所有机器人通用。
+  accountsEmpty: 点击右上角选择同一用户的其他账号。
   deleteTitle: '删除账号关联「{name}」？'
   deleteBody: 删除后，这些账号将不再共用同一份人物印象。
+picker:
+  pickGuilds: 选择群聊
+  pickGuild: 选择群聊
+  pickUsers: 选择用户
+  pickUser: 选择用户
+  pickPrimary: 选择主账号
+  changeUser: 更换用户
+  friends: 好友
+  members: 群成员
+  searchGuilds: 搜索群名称或群号
+  searchUsers: 搜索昵称或用户 ID
+  backToGuilds: 返回群列表
+  noBots: 当前暂无在线机器人，可展开下方手动输入。
+  empty: 暂无匹配条目。
+  manualToggle: 列表中找不到？手动输入 ID
+  bindToBot: '仅限机器人「{bot}」下的该账号'
+  confirm: '确定（{count}）'
 adoption:
   noGroupsTitle: 还没有共享组
   noGroupsHint: 先在「共享组」中创建一个共享组，再将已有记忆迁移进去。
@@ -94,11 +110,10 @@ adoption:
   group: 共享组
   preset: 预设
   presetAuto: 跟随共享组
-  quickPick: 快速填入：
-  kind: 类型
-  guildId: 群号
-  userId: 用户 ID
-  preview: 检查数据
+  quickPick: 共享组会话：
+  targetChat: 目标会话
+  targetEmpty: 选择要检查和迁移记忆的群聊或私聊。
+  preview: 重新检查
   conflictWarn: 发现多个机器人或目标共享区已有数据，请先选择来源机器人与合并方式。
   noConflict: 未发现冲突，可直接迁移。
   memoryCount: '长期记忆 {count} 条'

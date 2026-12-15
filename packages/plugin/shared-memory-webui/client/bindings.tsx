@@ -19,17 +19,18 @@ import {
   DialogTitle,
   EmptyState,
   Field,
-  FieldDescription,
   FieldLabel,
   Input,
   matchesQuery,
   SearchBox
 } from '@chatluna/ui-kit'
 import { apiErrorMessage, callAction, toast, useTranslate } from '@chatluna/ui-client/client'
-import { IconLink, IconPlus, IconTrash, IconX } from '@tabler/icons-react'
+import { IconLink, IconPlus, IconTrash, IconUser } from '@tabler/icons-react'
 import type { LinkedAccount, UserIdentityBinding } from 'chatluna-plugin-shared-memory'
-import type { SharedMemorySnapshot } from '../src/types'
+import type { BotOptionView, SharedMemorySnapshot } from '../src/types'
 import { slugifyId, stickyToolbarClass } from './common'
+import { useDirectoryProfile } from './directory'
+import { DirectoryPickerDialog, EntityAvatar, EntityChip, type PickedEntity } from './picker'
 
 function formatAccount(account: LinkedAccount): string {
   return account.selfId
@@ -46,7 +47,7 @@ export function BindingsTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
   const emptyBinding = (): UserIdentityBinding => ({
     id: '',
     label: '',
-    canonicalPlatform: snapshot.bots[0]?.platform ?? '',
+    canonicalPlatform: '',
     canonicalUserId: '',
     accounts: []
   })
@@ -103,37 +104,12 @@ export function BindingsTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
       ) : (
         <div className="divide-y overflow-hidden rounded-lg border">
           {visible.map((binding) => (
-            <button
+            <BindingRow
               key={binding.id}
-              type="button"
-              onClick={() => setEditing({ binding, isNew: false })}
-              className="flex w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left transition-colors outline-none hover:bg-muted/45 focus-visible:bg-muted/50"
-            >
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                <IconLink className="size-3.5" />
-              </span>
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="truncate text-[13px] font-medium text-foreground">
-                    {binding.label || binding.id}
-                  </span>
-                  <span className="truncate font-mono text-xs text-muted-foreground">
-                    {binding.canonicalPlatform}:{binding.canonicalUserId}
-                  </span>
-                </div>
-                <p className="truncate text-xs text-muted-foreground">
-                  {t('bindings.accountSummary', {
-                    count: binding.accounts.length,
-                    list: binding.accounts.map(formatAccount).join('、')
-                  })}
-                </p>
-              </div>
-              {binding.source === 'config' && (
-                <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
-                  {t('common.configSource')}
-                </span>
-              )}
-            </button>
+              binding={binding}
+              bots={snapshot.bots}
+              onOpen={() => setEditing({ binding, isNew: false })}
+            />
           ))}
         </div>
       )}
@@ -143,7 +119,7 @@ export function BindingsTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
           initial={editing.binding}
           isNew={editing.isNew}
           readOnly={!editable || (!editing.isNew && editing.binding.source === 'config')}
-          defaultPlatform={snapshot.bots[0]?.platform ?? ''}
+          bots={snapshot.bots}
           onClose={() => setEditing(undefined)}
         />
       )}
@@ -151,42 +127,93 @@ export function BindingsTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
   )
 }
 
+function BindingRow({
+  binding,
+  bots,
+  onOpen
+}: {
+  binding: UserIdentityBinding
+  bots: readonly BotOptionView[]
+  onOpen(): void
+}) {
+  const t = useTranslate('shared-memory')
+  const profile = useDirectoryProfile('user', binding.canonicalPlatform, binding.canonicalUserId, bots)
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left transition-colors outline-none hover:bg-muted/45 focus-visible:bg-muted/50"
+    >
+      {profile?.avatar ? (
+        <EntityAvatar kind="user" avatar={profile.avatar} name={binding.label || profile.name} size={28} />
+      ) : (
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+          <IconLink className="size-3.5" />
+        </span>
+      )}
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-[13px] font-medium text-foreground">
+            {binding.label || profile?.name || binding.id}
+          </span>
+          <span className="truncate font-mono text-xs text-muted-foreground">
+            {binding.canonicalPlatform}:{binding.canonicalUserId}
+          </span>
+        </div>
+        <p className="truncate text-xs text-muted-foreground">
+          {t('bindings.accountCount', { count: binding.accounts.length })}
+        </p>
+      </div>
+      {binding.source === 'config' && (
+        <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
+          {t('common.configSource')}
+        </span>
+      )}
+    </button>
+  )
+}
+
 function BindingDialog({
   initial,
   isNew,
   readOnly,
-  defaultPlatform,
+  bots,
   onClose
 }: {
   initial: UserIdentityBinding
   isNew: boolean
   readOnly: boolean
-  defaultPlatform: string
+  bots: readonly BotOptionView[]
   onClose(): void
 }) {
   const t = useTranslate('shared-memory')
   const [label, setLabel] = React.useState(initial.label ?? '')
-  const [id, setId] = React.useState(initial.id)
   const [canonicalPlatform, setCanonicalPlatform] = React.useState(initial.canonicalPlatform)
   const [canonicalUserId, setCanonicalUserId] = React.useState(initial.canonicalUserId)
   const [accounts, setAccounts] = React.useState<LinkedAccount[]>([...initial.accounts])
-  const [accPlatform, setAccPlatform] = React.useState(defaultPlatform)
-  const [accUserId, setAccUserId] = React.useState('')
-  const [accSelfId, setAccSelfId] = React.useState('')
+  const [picking, setPicking] = React.useState<'primary' | 'accounts'>()
   const [saving, setSaving] = React.useState(false)
   const [confirmDelete, setConfirmDelete] = React.useState(false)
 
-  const addAccount = () => {
-    const platform = accPlatform.trim()
-    const userId = accUserId.trim()
-    const selfId = accSelfId.trim() || undefined
-    if (!platform || !userId) return
-    const exists = accounts.some(
-      (item) => item.platform === platform && item.userId === userId && item.selfId === selfId
+  const handlePrimaryPicked = (picked: PickedEntity[]) => {
+    const first = picked[0]
+    if (first) {
+      setCanonicalPlatform(first.platform)
+      setCanonicalUserId(first.id)
+      if (!label.trim() && first.name) setLabel(first.name)
+    }
+    setPicking(undefined)
+  }
+
+  const handleAccountsPicked = (picked: PickedEntity[]) => {
+    setAccounts(
+      picked.map((item) => ({
+        platform: item.platform,
+        userId: item.id,
+        ...(item.selfId ? { selfId: item.selfId } : {})
+      }))
     )
-    if (!exists) setAccounts((prev) => [...prev, { platform, userId, ...(selfId ? { selfId } : {}) }])
-    setAccUserId('')
-    setAccSelfId('')
+    setPicking(undefined)
   }
 
   const removeAccount = (index: number) => {
@@ -194,7 +221,7 @@ function BindingDialog({
   }
 
   const save = async () => {
-    const finalId = id.trim() || slugifyId(label || canonicalUserId, 'user')
+    const finalId = isNew ? slugifyId(label || canonicalUserId, 'user') : initial.id
     setSaving(true)
     try {
       await callAction('shared-memory.binding.save', {
@@ -244,109 +271,77 @@ function BindingDialog({
           </DialogHeader>
 
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field className="gap-1.5">
-                <FieldLabel>{t('bindings.label')}</FieldLabel>
-                <Input
-                  className="h-(--control-height-sm) rounded-md"
-                  disabled={readOnly}
-                  value={label}
-                  onChange={(event) => setLabel(event.target.value)}
-                  placeholder={t('bindings.labelPlaceholder')}
-                />
-              </Field>
-              <Field className="gap-1.5">
-                <FieldLabel>{t('bindings.id')}</FieldLabel>
-                <Input
-                  disabled={!isNew || readOnly}
-                  value={id}
-                  onChange={(event) => setId(event.target.value)}
-                  placeholder={t('groups.idPlaceholder')}
-                  className="h-(--control-height-sm) rounded-md font-mono text-xs"
-                />
-              </Field>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field className="gap-1.5">
-                <FieldLabel>{t('bindings.canonicalPlatform')}</FieldLabel>
-                <Input
-                  disabled={readOnly}
-                  value={canonicalPlatform}
-                  onChange={(event) => setCanonicalPlatform(event.target.value)}
-                  placeholder="qq"
-                  className="h-(--control-height-sm) rounded-md font-mono text-xs"
-                />
-              </Field>
-              <Field className="gap-1.5">
-                <FieldLabel>{t('bindings.canonicalUserId')}</FieldLabel>
-                <Input
-                  disabled={readOnly}
-                  value={canonicalUserId}
-                  onChange={(event) => setCanonicalUserId(event.target.value)}
-                  placeholder="10001"
-                  className="h-(--control-height-sm) rounded-md font-mono text-xs"
-                />
-              </Field>
-            </div>
+            <Field className="gap-1.5">
+              <FieldLabel>{t('bindings.label')}</FieldLabel>
+              <Input
+                className="h-(--control-height-sm) rounded-md"
+                disabled={readOnly}
+                value={label}
+                onChange={(event) => setLabel(event.target.value)}
+                placeholder={t('bindings.labelPlaceholder')}
+              />
+            </Field>
 
             <Field className="gap-1.5">
-              <FieldLabel>{t('bindings.accounts')}</FieldLabel>
-              {accounts.length > 0 && (
-                <div className="divide-y overflow-hidden rounded-lg border">
+              <div className="flex items-center justify-between gap-2">
+                <FieldLabel>{t('bindings.primary')}</FieldLabel>
+                {!readOnly && (
+                  <Button type="button" size="xs" variant="outline" onClick={() => setPicking('primary')}>
+                    <IconUser className="size-3.5" />
+                    {t(canonicalUserId ? 'picker.changeUser' : 'picker.pickUser')}
+                  </Button>
+                )}
+              </div>
+              {canonicalPlatform && canonicalUserId ? (
+                <div className="flex flex-wrap gap-1.5 rounded-lg border p-2.5">
+                  <EntityChip
+                    kind="user"
+                    platform={canonicalPlatform}
+                    id={canonicalUserId}
+                    bots={bots}
+                    onRemove={
+                      readOnly
+                        ? undefined
+                        : () => {
+                            setCanonicalPlatform('')
+                            setCanonicalUserId('')
+                          }
+                    }
+                  />
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">{t('bindings.primaryEmpty')}</p>
+              )}
+            </Field>
+
+            <Field className="gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <FieldLabel>{t('bindings.accounts')}</FieldLabel>
+                {!readOnly && (
+                  <Button type="button" size="xs" variant="outline" onClick={() => setPicking('accounts')}>
+                    <IconUser className="size-3.5" />
+                    {t('picker.pickUsers')}
+                  </Button>
+                )}
+              </div>
+              {accounts.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5 rounded-lg border p-2.5">
                   {accounts.map((account, index) => (
-                    <div
+                    <EntityChip
                       key={formatAccount(account)}
-                      className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs"
-                    >
-                      <span className="truncate font-mono">{formatAccount(account)}</span>
-                      {!readOnly && (
-                        <Button
-                          type="button"
-                          size="icon-xs"
-                          variant="ghost"
-                          aria-label={t('common.remove')}
-                          onClick={() => removeAccount(index)}
-                        >
-                          <IconX className="size-3.5" />
-                        </Button>
-                      )}
-                    </div>
+                      kind="user"
+                      platform={account.platform}
+                      id={account.userId}
+                      selfId={account.selfId}
+                      bots={bots}
+                      showBot
+                      onRemove={readOnly ? undefined : () => removeAccount(index)}
+                    />
                   ))}
                 </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">{t('bindings.accountsEmpty')}</p>
               )}
-              {!readOnly && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Input
-                    className="h-(--control-height-sm) w-20 rounded-md font-mono text-xs"
-                    value={accPlatform}
-                    onChange={(event) => setAccPlatform(event.target.value)}
-                    placeholder={t('common.platform')}
-                  />
-                  <Input
-                    className="h-(--control-height-sm) min-w-32 flex-1 rounded-md font-mono text-xs"
-                    value={accUserId}
-                    onChange={(event) => setAccUserId(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault()
-                        addAccount()
-                      }
-                    }}
-                    placeholder={t('bindings.accountUserPlaceholder')}
-                  />
-                  <Input
-                    className="h-(--control-height-sm) w-28 rounded-md font-mono text-xs"
-                    value={accSelfId}
-                    onChange={(event) => setAccSelfId(event.target.value)}
-                    placeholder={t('bindings.accountBotPlaceholder')}
-                  />
-                  <Button type="button" size="sm" variant="outline" onClick={addAccount}>
-                    {t('common.add')}
-                  </Button>
-                </div>
-              )}
-              <FieldDescription>{t('bindings.accountsHint')}</FieldDescription>
             </Field>
           </div>
 
@@ -384,6 +379,40 @@ function BindingDialog({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {picking === 'primary' && (
+        <DirectoryPickerDialog
+          kind="user"
+          mode="single"
+          title={t('picker.pickPrimary')}
+          bots={bots}
+          initial={
+            canonicalPlatform && canonicalUserId
+              ? [{ kind: 'user', platform: canonicalPlatform, id: canonicalUserId }]
+              : []
+          }
+          onConfirm={handlePrimaryPicked}
+          onClose={() => setPicking(undefined)}
+        />
+      )}
+
+      {picking === 'accounts' && (
+        <DirectoryPickerDialog
+          kind="user"
+          mode="multiple"
+          title={t('picker.pickUsers')}
+          bots={bots}
+          includeSelfId
+          initial={accounts.map((item) => ({
+            kind: 'user',
+            platform: item.platform,
+            id: item.userId,
+            ...(item.selfId ? { selfId: item.selfId } : {})
+          }))}
+          onConfirm={handleAccountsPicked}
+          onClose={() => setPicking(undefined)}
+        />
+      )}
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>

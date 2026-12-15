@@ -48,13 +48,15 @@ groups:
   idPlaceholder: Auto-generated
   bots: Member bots
   noOnlineBots: No online bots detected; add one manually below.
-  customBotPlaceholder: Add manually (e.g. onebot:123456)
+  addOfflineBot: Add offline bot manually
+  customBotPlaceholder: platform:botId (e.g. onebot:123456)
   preset: Preset
   presetNone: Any preset
   scopeMode: Scope
   explicit: Specific chats
   allMatched: All chats
   targets: Target chats
+  targetsEmpty: No groups or users selected yet.
   guildIdPlaceholder: Group ID
   userIdPlaceholder: User ID
   shares: Shared data
@@ -71,21 +73,35 @@ bindings:
   add: Add link
   emptyTitle: No linked accounts
   emptyHint: Link per-bot user IDs that belong to the same person.
-  accountSummary: '{count} accounts: {list}'
+  accountCount: '{count} linked accounts'
   dialogCreate: Link user accounts
   dialogEdit: Edit linked accounts
   dialogView: View linked accounts
   label: Label
   labelPlaceholder: e.g. Alice
-  id: ID
-  canonicalPlatform: Primary platform
-  canonicalUserId: Primary user ID
+  primary: Primary account
+  primaryEmpty: Pick the primary user account.
   accounts: Linked accounts
-  accountUserPlaceholder: User ID / openid
-  accountBotPlaceholder: Bot ID
-  accountsHint: Leave bot ID empty to match any bot on that platform.
+  accountsEmpty: Pick additional accounts belonging to the same user.
   deleteTitle: 'Delete linked account "{name}"?'
   deleteBody: These accounts will stop sharing the same impression profile.
+picker:
+  pickGuilds: Pick groups
+  pickGuild: Pick group
+  pickUsers: Pick users
+  pickUser: Pick user
+  pickPrimary: Pick primary account
+  changeUser: Change
+  friends: Friends
+  members: Group members
+  searchGuilds: Search group name or ID
+  searchUsers: Search name or user ID
+  backToGuilds: Back to groups
+  noBots: No online bots available; enter an ID manually below.
+  empty: No matching entries.
+  manualToggle: Not listed? Enter ID manually
+  bindToBot: 'Match only under bot "{bot}"'
+  confirm: 'Confirm ({count})'
 adoption:
   noGroupsTitle: No sharing groups yet
   noGroupsHint: Create a sharing group first before migrating existing memories.
@@ -94,11 +110,10 @@ adoption:
   group: Sharing group
   preset: Preset
   presetAuto: Follow group setting
-  quickPick: 'Quick fill:'
-  kind: Type
-  guildId: Group ID
-  userId: User ID
-  preview: Check data
+  quickPick: 'Group chats:'
+  targetChat: Target chat
+  targetEmpty: Pick a group or DM user to inspect and migrate.
+  preview: Refresh
   conflictWarn: Multiple bots or the shared scope already have data. Review and pick a merge mode.
   noConflict: No conflicts found. Ready to migrate.
   memoryCount: '{count} memories'
