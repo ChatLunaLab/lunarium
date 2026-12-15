@@ -1,6 +1,6 @@
 {
   "name": "chatluna-plugin-currency-pack",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Currency system pack: ledger, check-in, WebUI and optional real-money top-ups.",
   "type": "module",
   "license": "MIT",
@@ -32,8 +32,8 @@
       ".": null
     },
     "description": {
-      "zh": "货币系统插件包：账本、签到、WebUI，以及可选的真实充值。",
-      "en": "Currency system pack: ledger, check-in, WebUI and optional real-money top-ups."
+      "zh": "一键安装货币系统：包含余额与指令计费、每日签到、网页管理面板，以及可选的充值模块。",
+      "en": "All-in-one currency pack: balances & command pricing, daily check-in, WebUI panel, and optional top-up modules."
     }
   },
   "chatluna": {

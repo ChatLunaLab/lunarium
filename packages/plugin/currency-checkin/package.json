@@ -1,6 +1,6 @@
 {
   "name": "chatluna-plugin-currency-checkin",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Daily check-in rewards with streak bonuses for ChatLuna currency.",
   "type": "module",
   "license": "MIT",
@@ -62,8 +62,8 @@
   },
   "cordis": {
     "description": {
-      "zh": "货币每日签到插件：支持随机区间奖励、连续签到加成与按群隔离。",
-      "en": "Daily check-in plugin for ChatLuna currency with random reward ranges, streak bonuses, and per-group scope."
+      "zh": "每日签到领奖励：支持随机金额、连续签到加成与按群独立统计。",
+      "en": "Daily check-in rewards: random reward ranges, streak bonuses, and per-group scope."
     },
     "service": {
       "required": [

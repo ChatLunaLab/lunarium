@@ -1,6 +1,6 @@
 {
   "name": "chatluna-plugin-currency-webui",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "WebUI management console for ChatLuna currency balances, command pricing, ledger entries, and top-up orders.",
   "type": "module",
   "license": "MIT",
@@ -88,8 +88,8 @@
   },
   "cordis": {
     "description": {
-      "zh": "货币系统 WebUI：经济概览、账户余额、指令定价、流水审计与充值订单管理。",
-      "en": "Currency WebUI: economy overview, account balances, command pricing, ledger audit, and top-up order management."
+      "zh": "货币管理面板：在网页端查看余额、配置指令价格、核对账单流水与管理充值订单。",
+      "en": "Currency management panel: view balances, configure command prices, inspect ledger history, and manage top-up orders."
     },
     "service": {
       "required": [

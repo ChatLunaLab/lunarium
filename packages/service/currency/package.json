@@ -1,7 +1,7 @@
 {
   "name": "chatluna-plugin-currency",
-  "version": "0.1.0",
-  "description": "Two-phase currency ledger, currency groups, scopes, atomic transfer/exchange, and per-command pricing for ChatLuna.",
+  "version": "0.1.1",
+  "description": "Core currency and points system: user balances, per-command pricing with automatic refund on failure, multi-currency and per-group scopes, and user transfers.",
   "type": "module",
   "license": "MIT",
   "main": "lib/index.js",
@@ -67,8 +67,8 @@
   },
   "cordis": {
     "description": {
-      "zh": "二阶段货币账本服务：余额、冻结/结算/退款、货币组与作用域、原子转账/交割及任意指令定价。",
-      "en": "Two-phase currency ledger service: balances, hold/settle/refund, currency groups and scopes, atomic transfer/exchange, and per-command pricing."
+      "zh": "基础货币与积分系统：管理用户余额，支持给任意指令定价（失败自动退款）、多币种分群隔离与用户转账。",
+      "en": "Core currency and points system: user balances, per-command pricing with automatic refund on failure, multi-currency/per-group scopes, and transfers."
     },
     "service": {
       "implements": [

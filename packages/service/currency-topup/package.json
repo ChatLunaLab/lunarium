@@ -1,6 +1,6 @@
 {
   "name": "chatluna-plugin-currency-topup",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Real-money top-up orders, provider registration, public webhook routing, reconciliation, and top-up events for ChatLuna currency.",
   "type": "module",
   "license": "MIT",
@@ -63,8 +63,8 @@
   },
   "cordis": {
     "description": {
-      "zh": "货币充值服务：支付渠道注册、订单持久化、公开 webhook 路由、对账恢复与充值事件。",
-      "en": "Currency top-up service: payment provider registry, persistent orders, public webhook routing, reconciliation, and top-up events."
+      "zh": "货币充值服务：对接支付渠道、管理充值订单并自动到账。",
+      "en": "Currency top-up service: connect payment providers, manage top-up orders, and credit balances automatically."
     },
     "service": {
       "implements": [
