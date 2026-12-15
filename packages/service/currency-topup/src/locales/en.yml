@@ -1,0 +1,5 @@
+currency-topup:
+  no-user: 'No user is associated with this session.'
+  empty-products: 'No top-up products are currently configured.'
+  list-header: 'Available products (run chatluna.currency.topup <sku> to order):'
+  created: 'Top-up order created: {order}'

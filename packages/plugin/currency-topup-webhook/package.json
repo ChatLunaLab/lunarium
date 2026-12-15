@@ -1,0 +1,70 @@
+{
+  "name": "chatluna-plugin-currency-topup-webhook",
+  "version": "0.1.0",
+  "description": "Generic HMAC-SHA256 signed webhook top-up provider for ChatLuna currency.",
+  "type": "module",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "README.md"
+  ],
+  "keywords": [
+    "chatluna-plugin",
+    "chatluna",
+    "currency",
+    "topup",
+    "webhook"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChatLunaLab/lunarium.git",
+    "directory": "packages/plugin/currency-topup-webhook"
+  },
+  "bugs": {
+    "url": "https://github.com/ChatLunaLab/lunarium/issues"
+  },
+  "homepage": "https://github.com/ChatLunaLab/lunarium/tree/main/packages/plugin/currency-topup-webhook#readme",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "yarn yakumo build",
+    "clean": "yarn yakumo clean",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src tests",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "schemastery": "^3.18.0"
+  },
+  "peerDependencies": {
+    "chatluna": "^2.0.0-alpha.0",
+    "chatluna-plugin-currency-topup": "^0.1.0",
+    "cordis": "^4.0.0-rc.12"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.3",
+    "chatluna-plugin-currency-topup": "workspace:^",
+    "cordis": "^4.0.0-rc.12"
+  },
+  "cordis": {
+    "description": {
+      "zh": "通用 HMAC-SHA256 签名充值 webhook 渠道。",
+      "en": "Generic HMAC-SHA256 signed webhook top-up provider."
+    },
+    "service": {
+      "required": [
+        "chatluna_currency_topup"
+      ]
+    }
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "name": "chatluna-plugin-currency",
+  "version": "0.1.0",
+  "description": "Two-phase currency ledger, currency groups, scopes, atomic transfer/exchange, and per-command pricing for ChatLuna.",
+  "type": "module",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "README.md"
+  ],
+  "keywords": [
+    "chatluna-plugin",
+    "chatluna",
+    "currency",
+    "ledger",
+    "economy"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChatLunaLab/lunarium.git",
+    "directory": "packages/service/currency"
+  },
+  "bugs": {
+    "url": "https://github.com/ChatLunaLab/lunarium/issues"
+  },
+  "homepage": "https://github.com/ChatLunaLab/lunarium/tree/main/packages/service/currency#readme",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "yarn yakumo build",
+    "clean": "yarn yakumo clean",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src tests",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "schemastery": "^3.18.0"
+  },
+  "peerDependencies": {
+    "@cordisjs/plugin-database": "^4.2.0",
+    "chatluna": "^2.0.0-alpha.0",
+    "cordis": "^4.0.0-rc.12",
+    "koishi": "*"
+  },
+  "peerDependenciesMeta": {
+    "koishi": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@cordisjs/plugin-database": "^4.2.0",
+    "@cordisjs/plugin-timer": "^1.1.4",
+    "@satorijs/core": "^4.6.1",
+    "@types/node": "^24.13.3",
+    "cordis": "^4.0.0-rc.12",
+    "koishi": "npm:@koishijs/core@^4.18.11"
+  },
+  "cordis": {
+    "description": {
+      "zh": "二阶段货币账本服务：余额、冻结/结算/退款、货币组与作用域、原子转账/交割及任意指令定价。",
+      "en": "Two-phase currency ledger service: balances, hold/settle/refund, currency groups and scopes, atomic transfer/exchange, and per-command pricing."
+    },
+    "service": {
+      "implements": [
+        "chatluna_currency"
+      ],
+      "required": [
+        "model",
+        "database",
+        "timer"
+      ],
+      "optional": [
+        "koishi"
+      ]
+    }
+  }
+}

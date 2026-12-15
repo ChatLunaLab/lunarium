@@ -1,0 +1,107 @@
+{
+  "name": "chatluna-plugin-currency-webui",
+  "version": "0.1.0",
+  "description": "WebUI management console for ChatLuna currency balances, command pricing, ledger entries, and top-up orders.",
+  "type": "module",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json",
+    "./client": {
+      "types": "./client/index.ts",
+      "default": "./client/index.ts"
+    }
+  },
+  "files": [
+    "lib",
+    "dist",
+    "client",
+    "src",
+    "README.md"
+  ],
+  "keywords": [
+    "chatluna-plugin",
+    "chatluna",
+    "currency",
+    "webui"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChatLunaLab/lunarium.git",
+    "directory": "packages/plugin/currency-webui"
+  },
+  "bugs": {
+    "url": "https://github.com/ChatLunaLab/lunarium/issues"
+  },
+  "homepage": "https://github.com/ChatLunaLab/lunarium/tree/main/packages/plugin/currency-webui#readme",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "yarn yakumo build",
+    "clean": "yarn yakumo clean",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src client"
+  },
+  "dependencies": {
+    "schemastery": "^3.18.0"
+  },
+  "peerDependencies": {
+    "@chatluna/server": "^2.0.0-alpha.0",
+    "@chatluna/ui-server": "^2.0.0-alpha.0",
+    "chatluna": "^2.0.0-alpha.0",
+    "chatluna-plugin-currency": "^0.1.0",
+    "chatluna-plugin-currency-topup": "^0.1.0",
+    "cordis": "^4.0.0-rc.12"
+  },
+  "peerDependenciesMeta": {
+    "chatluna-plugin-currency-topup": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@chatluna/permission": "workspace:*",
+    "@chatluna/runtime-config": "workspace:*",
+    "@chatluna/schema": "workspace:*",
+    "@chatluna/server": "workspace:*",
+    "@chatluna/ui-catalog": "workspace:*",
+    "@chatluna/ui-client": "workspace:*",
+    "@chatluna/ui-kit": "workspace:*",
+    "@chatluna/ui-server": "workspace:*",
+    "@cordisjs/plugin-database": "^4.2.0",
+    "@tabler/icons-react": "^3.31.0",
+    "@types/node": "^24.13.3",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "chatluna-plugin-currency": "workspace:^",
+    "chatluna-plugin-currency-topup": "workspace:^",
+    "cordis": "^4.0.0-rc.12",
+    "koishi": "npm:@koishijs/core@^4.18.11",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "react-router": "^7.6.0"
+  },
+  "cordis": {
+    "description": {
+      "zh": "货币系统 WebUI：经济概览、账户余额、指令定价、流水审计与充值订单管理。",
+      "en": "Currency WebUI: economy overview, account balances, command pricing, ledger audit, and top-up order management."
+    },
+    "service": {
+      "required": [
+        "chatluna_currency",
+        "chatluna_webui",
+        "chatluna_config",
+        "koishi",
+        "permissions"
+      ],
+      "optional": [
+        "chatluna_currency_topup"
+      ]
+    }
+  }
+}

@@ -1,0 +1,5 @@
+currency-topup:
+  no-user: '当前会话没有关联用户，无法创建充值订单。'
+  empty-products: '当前没有可购买的充值商品。'
+  list-header: '可用充值商品（使用 chatluna.currency.topup <sku> 下单）：'
+  created: '已创建充值订单：{order}'

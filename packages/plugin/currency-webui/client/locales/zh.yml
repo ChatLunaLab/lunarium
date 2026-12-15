@@ -1,0 +1,137 @@
+title: 货币
+tabs:
+  accounts: 余额与用户
+  entries: 变动记录
+  topup: 充值
+common:
+  noPermission: 你没有查看货币管理的权限。
+  global: 全部群通用
+  refresh: 刷新
+  cancel: 取消
+  confirm: 确定
+  save: 保存
+  edit: 修改
+  delete: 删除
+  add: 添加
+  cardView: 卡片视图
+  listView: 列表视图
+  all: 全部
+  currency: 币种
+  scope: 适用范围
+  reason: 备注说明
+  reasonPlaceholder: 比如：活动奖励、手动补发、误扣退回
+  account: 用户账号
+  accountPlaceholder: 例如 user:123456
+  amount: 数量
+  saved: 已保存
+  saveFailed: 保存失败
+  actionFailed: 操作失败
+header:
+  adjust: 调整余额
+  settings: 设置
+settings:
+  title: 货币设置
+  description: 设置默认币种、名称显示、是否按群分开算钱，以及用户转账规则。
+  defaultCurrency: 默认币种
+  defaultCurrencyDesc: 没单独指定币种时默认用这个（填英文代码，如 gold 或 default）。
+  namesTitle: 货币名称
+  namesDesc: 给币种代码起个顺口的名字，发消息和后台都会显示这个名字。
+  codePlaceholder: 代码（如 gold）
+  labelPlaceholder: 显示名（如 金币）
+  addCurrency: 新增币种
+  scopeTitle: 余额范围
+  scopeDesc: 决定用户在不同群里是不是共用同一份余额。
+  scopeGlobal: 全局通用（所有群共用同一份）
+  scopeGuild: 按群分开（每个群各自独立）
+  transferTitle: 允许用户互相转账
+  transferDesc: 开启后，用户可以用「转账」指令把钱转给别人。
+  transferTax: 转账手续费（%）
+  transferTaxDesc: 0 表示免手续费；填 5 表示收 5% 手续费。
+accounts:
+  totalBalance: 总余额
+  holdersCount: '{count} 人持有'
+  recent7d: 近 7 天收支
+  recent7dDetail: '发出 +{inflow} / 消耗 -{outflow}'
+  searchPlaceholder: 搜索用户昵称或账号…
+  empty: 还没有任何用户有余额
+  emptyDesc: 你可以点右上角「调整余额」给用户发第一笔钱。
+  noBalance: 暂无余额
+  grant: 加钱
+  deduct: 扣钱
+  set: 改余额
+  viewHistory: 看记录
+  adjustTitle: 调整用户余额
+  grantTitle: 给用户加钱
+  deductTitle: 扣除用户余额
+  setTitle: 直接修改余额
+  newBalance: 改为多少
+  grantSuccess: 已给用户加钱
+  deductSuccess: 已扣除余额
+  setSuccess: 余额已修改
+entries:
+  searchPlaceholder: 按用户账号筛选…
+  statusAll: 全部
+  statusSettled: 已完成
+  statusHeld: 处理中
+  statusRefunded: 已退回
+  empty: 还没有变动记录
+  undo: 撤销
+  refund: 退回
+  undoTitle: 撤销这笔变动？
+  undoDesc: 会按相反金额补记一笔把钱退回去，原来这条记录会保留。
+  undoSuccess: 已撤销并退回余额
+  refundTitle: 退回这笔冻结金额？
+  refundDesc: 这笔金额还在处理中，退回后钱会立刻回到用户余额。
+  refundSuccess: 已退回余额
+  source:
+    adminWebui: 后台手动调整
+    reverse: 管理员撤销
+    transfer: 用户转账
+    checkin: 每日签到
+    exchange: 兑换
+    command: '使用指令 {name}'
+    topup: 充值到账
+    gain: 系统发放
+    hold: 消费扣款
+  prevPage: 上一页
+  nextPage: 下一页
+  pageInfo: '第 {page} / {totalPages} 页（共 {total} 条）'
+topup:
+  productsTitle: 充值商品
+  ordersTitle: 充值订单
+  addProduct: 新增商品
+  editProduct: 编辑商品
+  deleteProduct: 删除商品
+  emptyProducts: 还没有配置充值商品
+  emptyOrders: 还没有充值订单
+  sku: 商品编号（SKU）
+  skuPlaceholder: 如 pack100
+  productTitle: 商品名称
+  productTitlePlaceholder: 如 100 金币包
+  fiat: 法币
+  priceYuan: 价格（元）
+  priceCentHint: 底层按最小单位（分）保存
+  grantCurrency: 发放币种
+  grantAmount: 发放数量
+  grantScope: 发放范围（留空全局）
+  productSaved: 商品已保存
+  productDeleted: 商品已删除
+  statusAll: 全部
+  statusPending: 待支付
+  statusPaid: 已支付未到账
+  statusCredited: 已到账
+  statusExpired: 已过期
+  statusRejected: 异常待处理
+  retry: 重试到账
+  resolve: 手动补发
+  resolveTitle: 手动处理订单
+  resolveDesc: 补全用户信息和发放数量后，系统会立刻把货币发到账户里。
+  resolveSuccess: 订单已补发到账
+  retrySuccess: 已重新尝试到账
+  orderNote: 处理备注
+dashboard:
+  title: 货币
+  about: 查看各币种总余额与近期变动。
+  totalBalance: 全部余额
+  pendingHolds: 处理中
+  empty: 暂无余额数据

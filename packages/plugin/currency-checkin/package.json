@@ -1,0 +1,77 @@
+{
+  "name": "chatluna-plugin-currency-checkin",
+  "version": "0.1.0",
+  "description": "Daily check-in rewards with streak bonuses for ChatLuna currency.",
+  "type": "module",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "README.md"
+  ],
+  "keywords": [
+    "chatluna-plugin",
+    "chatluna",
+    "currency",
+    "checkin"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChatLunaLab/lunarium.git",
+    "directory": "packages/plugin/currency-checkin"
+  },
+  "bugs": {
+    "url": "https://github.com/ChatLunaLab/lunarium/issues"
+  },
+  "homepage": "https://github.com/ChatLunaLab/lunarium/tree/main/packages/plugin/currency-checkin#readme",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "yarn yakumo build",
+    "clean": "yarn yakumo clean",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src tests",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "schemastery": "^3.18.0"
+  },
+  "peerDependencies": {
+    "@cordisjs/plugin-database": "^4.2.0",
+    "chatluna": "^2.0.0-alpha.0",
+    "chatluna-plugin-currency": "^0.1.0",
+    "cordis": "^4.0.0-rc.12",
+    "koishi": "*"
+  },
+  "devDependencies": {
+    "@cordisjs/plugin-database": "^4.2.0",
+    "@cordisjs/plugin-timer": "^1.1.4",
+    "@types/node": "^24.13.3",
+    "chatluna-plugin-currency": "workspace:^",
+    "cordis": "^4.0.0-rc.12",
+    "koishi": "npm:@koishijs/core@^4.18.11"
+  },
+  "cordis": {
+    "description": {
+      "zh": "货币每日签到插件：支持随机区间奖励、连续签到加成与按群隔离。",
+      "en": "Daily check-in plugin for ChatLuna currency with random reward ranges, streak bonuses, and per-group scope."
+    },
+    "service": {
+      "required": [
+        "chatluna_currency",
+        "model",
+        "database",
+        "koishi"
+      ]
+    }
+  }
+}

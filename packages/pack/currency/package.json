@@ -1,0 +1,49 @@
+{
+  "name": "chatluna-plugin-currency-pack",
+  "version": "0.1.0",
+  "description": "Currency system pack: ledger, check-in, WebUI and optional real-money top-ups.",
+  "type": "module",
+  "license": "MIT",
+  "files": [
+    "README.md"
+  ],
+  "keywords": [
+    "chatluna-plugin",
+    "chatluna",
+    "currency",
+    "pack",
+    "bundle"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChatLunaLab/lunarium.git",
+    "directory": "packages/pack/currency"
+  },
+  "bugs": {
+    "url": "https://github.com/ChatLunaLab/lunarium/issues"
+  },
+  "homepage": "https://github.com/ChatLunaLab/lunarium/tree/main/packages/pack/currency#readme",
+  "peerDependencies": {
+    "chatluna": "^2.0.0-alpha.0",
+    "cordis": "^4.0.0-rc.12"
+  },
+  "cordis": {
+    "exports": {
+      ".": null
+    },
+    "description": {
+      "zh": "货币系统插件包：账本、签到、WebUI，以及可选的真实充值。",
+      "en": "Currency system pack: ledger, check-in, WebUI and optional real-money top-ups."
+    }
+  },
+  "chatluna": {
+    "category": "service",
+    "bundle": [
+      { "name": "chatluna-plugin-currency", "version": "^0.1.0", "required": true },
+      { "name": "chatluna-plugin-currency-checkin", "version": "^0.1.0" },
+      { "name": "chatluna-plugin-currency-webui", "version": "^0.1.0" },
+      { "name": "chatluna-plugin-currency-topup", "version": "^0.1.0", "optional": true },
+      { "name": "chatluna-plugin-currency-topup-webhook", "version": "^0.1.0", "optional": true, "disabled": true }
+    ]
+  }
+}

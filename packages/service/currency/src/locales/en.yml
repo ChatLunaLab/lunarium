@@ -1,0 +1,12 @@
+currency:
+  insufficient: 'Not enough balance: need {amount} {currency}, currently have {balance} {currency}.'
+  help-price: 'Cost: {amount} {currency}'
+  no-user: 'No user account found for this chat.'
+  invalid-args: 'Invalid arguments. Please check and try again.'
+  balance: '{currency} balance: {balance}'
+  balance-empty: 'You have no balance yet.'
+  pay-self: 'You cannot transfer to yourself.'
+  pay-success: 'Transferred {amount} {currency} to {target}.'
+  grant-success: 'Added {amount} {currency} to {target}. New balance: {balance}.'
+  deduct-success: 'Deducted {amount} {currency} from {target}. New balance: {balance}.'
+  set-success: 'Set {target} {currency} balance to {balance}.'

@@ -1,0 +1,8 @@
+commands:
+  chatluna.currency.checkin:
+    description: Daily check-in for currency rewards
+    messages:
+      no-user: Could not identify the current user.
+      already: 'You already checked in today. Streak: {streak} days ({total} total). Balance: {balance} {currency}.'
+      success: 'Checked in! Earned {reward} {currency}. Streak: {streak} days. Balance: {balance} {currency}.'
+      success-bonus: 'Checked in! Earned {reward} {currency} ({base} base + {bonus} streak bonus). Streak: {streak} days. Balance: {balance} {currency}.'

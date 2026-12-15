@@ -1,0 +1,85 @@
+{
+  "name": "chatluna-plugin-currency-topup",
+  "version": "0.1.0",
+  "description": "Real-money top-up orders, provider registration, public webhook routing, reconciliation, and top-up events for ChatLuna currency.",
+  "type": "module",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "README.md"
+  ],
+  "keywords": [
+    "chatluna-plugin",
+    "chatluna",
+    "currency",
+    "topup",
+    "payment"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChatLunaLab/lunarium.git",
+    "directory": "packages/service/currency-topup"
+  },
+  "bugs": {
+    "url": "https://github.com/ChatLunaLab/lunarium/issues"
+  },
+  "homepage": "https://github.com/ChatLunaLab/lunarium/tree/main/packages/service/currency-topup#readme",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "yarn yakumo build",
+    "clean": "yarn yakumo clean",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src tests",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "schemastery": "^3.18.0"
+  },
+  "peerDependencies": {
+    "@cordisjs/plugin-database": "^4.2.0",
+    "chatluna": "^2.0.0-alpha.0",
+    "chatluna-plugin-currency": "^0.1.0",
+    "cordis": "^4.0.0-rc.12"
+  },
+  "devDependencies": {
+    "@cordisjs/plugin-database": "^4.2.0",
+    "@cordisjs/plugin-server": "^1.7.0",
+    "@cordisjs/plugin-timer": "^1.1.4",
+    "@types/node": "^24.13.3",
+    "chatluna-plugin-currency": "workspace:^",
+    "cordis": "^4.0.0-rc.12",
+    "koishi": "npm:@koishijs/core@^4.18.11"
+  },
+  "cordis": {
+    "description": {
+      "zh": "货币充值服务：支付渠道注册、订单持久化、公开 webhook 路由、对账恢复与充值事件。",
+      "en": "Currency top-up service: payment provider registry, persistent orders, public webhook routing, reconciliation, and top-up events."
+    },
+    "service": {
+      "implements": [
+        "chatluna_currency_topup"
+      ],
+      "required": [
+        "chatluna_currency",
+        "model",
+        "database",
+        "server"
+      ],
+      "optional": [
+        "koishi",
+        "timer"
+      ]
+    }
+  }
+}

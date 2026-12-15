@@ -1,0 +1,8 @@
+commands:
+  chatluna.currency.checkin:
+    description: 每日签到领奖励
+    messages:
+      no-user: 无法识别当前用户。
+      already: 今天已经签过到啦，已连续签到 {streak} 天（累计 {total} 天），当前余额 {balance} {currency}。
+      success: 签到成功！获得 {reward} {currency}，已连续签到 {streak} 天，当前余额 {balance} {currency}。
+      success-bonus: 签到成功！获得 {reward} {currency}（基础 {base} + 连续加成 {bonus}），已连续签到 {streak} 天，当前余额 {balance} {currency}。

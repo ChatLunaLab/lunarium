@@ -1,0 +1,137 @@
+title: Currency
+tabs:
+  accounts: Balances & Users
+  entries: History
+  topup: Top-up
+common:
+  noPermission: You do not have permission to view currency management.
+  global: Global
+  refresh: Refresh
+  cancel: Cancel
+  confirm: Confirm
+  save: Save
+  edit: Edit
+  delete: Delete
+  add: Add
+  cardView: Card view
+  listView: List view
+  all: All
+  currency: Currency
+  scope: Scope
+  reason: Note
+  reasonPlaceholder: e.g. Event reward, manual adjustment
+  account: User account
+  accountPlaceholder: e.g. user:123456
+  amount: Amount
+  saved: Saved
+  saveFailed: Save failed
+  actionFailed: Action failed
+header:
+  adjust: Adjust Balance
+  settings: Settings
+settings:
+  title: Currency Settings
+  description: Configure default currency, display names, per-group isolation, and user transfers.
+  defaultCurrency: Default currency
+  defaultCurrencyDesc: Currency code used when none is specified (e.g. gold or default).
+  namesTitle: Currency names
+  namesDesc: Friendly display names shown in chat and the dashboard.
+  codePlaceholder: Code (e.g. gold)
+  labelPlaceholder: Name (e.g. Gold)
+  addCurrency: Add currency
+  scopeTitle: Balance scope
+  scopeDesc: Choose whether balances are shared across all groups or separated per group.
+  scopeGlobal: Shared across all groups
+  scopeGuild: Separate per group
+  transferTitle: Allow user transfers
+  transferDesc: Let users send currency to each other via command.
+  transferTax: Transfer fee (%)
+  transferTaxDesc: 0 for no fee; enter 5 for a 5% fee.
+accounts:
+  totalBalance: Total balance
+  holdersCount: '{count} holders'
+  recent7d: Last 7 days
+  recent7dDetail: '+{inflow} in / -{outflow} out'
+  searchPlaceholder: Search users by name or ID…
+  empty: No user balances yet
+  emptyDesc: Click "Adjust Balance" above to grant the first balance.
+  noBalance: No balance
+  grant: Add
+  deduct: Deduct
+  set: Set
+  viewHistory: History
+  adjustTitle: Adjust User Balance
+  grantTitle: Add Balance
+  deductTitle: Deduct Balance
+  setTitle: Set Balance
+  newBalance: New balance
+  grantSuccess: Balance added
+  deductSuccess: Balance deducted
+  setSuccess: Balance updated
+entries:
+  searchPlaceholder: Filter by user account…
+  statusAll: All
+  statusSettled: Completed
+  statusHeld: Pending
+  statusRefunded: Refunded
+  empty: No history records yet
+  undo: Undo
+  refund: Refund
+  undoTitle: Undo this change?
+  undoDesc: Creates a reversing entry to restore the balance while keeping the original record.
+  undoSuccess: Change undone
+  refundTitle: Refund this pending hold?
+  refundDesc: Immediately returns the held amount to the user.
+  refundSuccess: Refunded
+  source:
+    adminWebui: Admin adjustment
+    reverse: Admin undo
+    transfer: User transfer
+    checkin: Daily check-in
+    exchange: Exchange
+    command: 'Command {name}'
+    topup: Top-up
+    gain: System grant
+    hold: Charge
+  prevPage: Previous
+  nextPage: Next
+  pageInfo: 'Page {page} / {totalPages} ({total} total)'
+topup:
+  productsTitle: Products
+  ordersTitle: Orders
+  addProduct: Add product
+  editProduct: Edit product
+  deleteProduct: Delete product
+  emptyProducts: No products configured yet
+  emptyOrders: No top-up orders yet
+  sku: SKU
+  skuPlaceholder: e.g. pack100
+  productTitle: Product title
+  productTitlePlaceholder: e.g. 100 Gold Pack
+  fiat: Fiat
+  priceYuan: Price
+  priceCentHint: Stored in minor units (cents)
+  grantCurrency: Currency to grant
+  grantAmount: Amount to grant
+  grantScope: Scope (blank for global)
+  productSaved: Product saved
+  productDeleted: Product deleted
+  statusAll: All
+  statusPending: Pending
+  statusPaid: Paid (uncredited)
+  statusCredited: Credited
+  statusExpired: Expired
+  statusRejected: Needs review
+  retry: Retry credit
+  resolve: Resolve manually
+  resolveTitle: Resolve Order
+  resolveDesc: Fill in the recipient and grant amount to credit immediately.
+  resolveSuccess: Order resolved
+  retrySuccess: Retry triggered
+  orderNote: Note
+dashboard:
+  title: Currency
+  about: Track total balances and recent activity.
+  totalBalance: Total balance
+  pendingHolds: Pending
+  empty: No balances yet

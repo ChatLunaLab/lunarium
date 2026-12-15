@@ -1,0 +1,12 @@
+currency:
+  insufficient: '余额不够：需要 {amount} {currency}，目前只有 {balance} {currency}。'
+  help-price: '每次消耗：{amount} {currency}'
+  no-user: '找不到你的账号信息，暂时没法查余额。'
+  invalid-args: '参数不太对，请检查后再试。'
+  balance: '当前 {currency} 余额：{balance}'
+  balance-empty: '你现在还没有任何余额。'
+  pay-self: '不能给自己转账哦。'
+  pay-success: '已转给 {target} {amount} {currency}。'
+  grant-success: '已给 {target} 加了 {amount} {currency}，现在余额：{balance}。'
+  deduct-success: '已从 {target} 扣了 {amount} {currency}，现在余额：{balance}。'
+  set-success: '已把 {target} 的 {currency} 余额改为 {balance}。'

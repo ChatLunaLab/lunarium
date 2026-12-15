@@ -9,6 +9,21 @@
     },
     {
       "path": "packages/plugin/market-info"
+    },
+    {
+      "path": "packages/service/currency"
+    },
+    {
+      "path": "packages/service/currency-topup"
+    },
+    {
+      "path": "packages/plugin/currency-topup-webhook"
+    },
+    {
+      "path": "packages/plugin/currency-webui"
+    },
+    {
+      "path": "packages/plugin/currency-checkin"
     }
   ]
 }
