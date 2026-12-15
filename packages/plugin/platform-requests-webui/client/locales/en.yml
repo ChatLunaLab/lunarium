@@ -1,57 +1,76 @@
 navGroup: Multi-Bot
 title: Friend & Group Requests
-subtitle: Review incoming friend requests, group invitations, and join applications with per-bot routing rules
 tabs:
-  pending: Pending Requests
+  pending: Pending
   rules: Rules
 common:
-  noPermission: You do not have permission to view platform requests.
-  noDatabase: Database service is unavailable; only read-only config rules are shown.
-  anyBot: Any bot (fallback)
-  ownerDest: Owner DM (auto-resolved from permissions)
+  all: All
+  clear: Clear
+  noMatch: No matching entries
+  noPermission: You do not have permission to view this page.
+  noDatabase: Database unavailable; showing read-only config rules.
+  anyBot: All bots
+  ownerDest: Owner DM
   online: Online
   offline: Offline
   configSource: Config
-  dbSource: Database
+  optional: Optional
   save: Save
   cancel: Cancel
-  edit: Edit
+  close: Close
   delete: Delete
   saved: Saved
   deleted: Deleted
   more: View
 kinds:
-  friend: Friend request
-  guild-invite: Group invitation
-  guild-member: Join application
+  friend: Friend
+  guild-invite: Group invite
+  guild-member: Join request
 actions:
-  agent: Wake AI review session
-  approve: Auto-approve
-  reject: Auto-reject
-  ignore: Ignore
-pending:
-  empty: No pending requests right now.
-  receivingBot: Receiving bot
-  applicant: Applicant
-  guild: Group
-  comment: Verification message (untrusted external input)
-  emptyComment: (empty)
-  notePlaceholder: Optional remark (for approval) or rejection reason
+  agent: Review
   approve: Approve
   reject: Reject
-  approved: Request approved
-  rejected: Request rejected
-  dashboardTitle: '{bot} received a {kind} from {who}'
+  ignore: Ignore
+  agentHint: Forward the request to a chat session for review.
+  approveHint: Approve matching requests automatically.
+  rejectHint: Reject matching requests automatically.
+  ignoreHint: Take no action when matching requests arrive.
+pending:
+  search: Search applicant, group, or message
+  filter: Type
+  emptyTitle: No pending requests
+  emptyHint: Incoming friend requests, group invitations, and join requests appear here.
+  sentence:
+    friend: '{who} sent a friend request'
+    guild-invite: '{who} invited the bot to group {guild}'
+    guild-member: '{who} requested to join group {guild}'
+  notePlaceholder: Optional remark or rejection reason
+  approve: Approve
+  reject: Reject
+  approved: Approved
+  rejected: Rejected
 rules:
-  add: New rule
-  empty: No handling rules yet. Add a rule in 3 steps — pick a bot, select request types, and choose a review session or auto action.
-  dialogCreate: Create handling rule
-  dialogEdit: Edit handling rule
+  search: Search bot, destination, or filter
+  filter: Action
+  add: Add rule
+  emptyTitle: No rules yet
+  emptyHint: Add rules to auto-handle or route requests per bot.
+  allKinds: All request types
+  routeTo: Route to {dest}
+  matchTag: Matches "{pattern}"
+  dialogCreate: Add rule
+  dialogEdit: Edit rule
+  dialogView: View rule
+  readOnlyHint: Defined in config file; view only here.
   bot: Bot
   kinds: Request types
   action: Action
-  destination: Review session
-  destinationManual: Or enter a route key manually (e.g. satori:onebot:botId:user::ownerId)
-  comment: Remark or rejection reason (optional)
-  matchComment: Verification message filter or /regex/ (optional)
-  deleteConfirm: Delete this rule?
+  destination: Review destination
+  destinationCustom: Custom route key…
+  approveComment: Remark on approval
+  rejectComment: Rejection reason
+  matchComment: Message filter
+  matchCommentPlaceholder: Keyword or /regex/ (leave empty for any)
+  matchCommentHint: Apply this rule only when the verification message matches.
+  deleteTitle: Delete this rule?
+  deleteBody: The rule stops taking effect immediately.

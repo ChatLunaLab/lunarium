@@ -15,6 +15,7 @@ export interface BotOptionView {
   readonly platform: string
   readonly selfId: string
   readonly name: string
+  readonly avatar?: string | undefined
   readonly online: boolean
 }
 

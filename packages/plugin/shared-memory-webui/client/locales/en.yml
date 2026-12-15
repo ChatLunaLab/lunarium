@@ -1,76 +1,130 @@
 navGroup: Multi-Bot
 title: Shared Memory
-subtitle: Share memories and character impressions across bots so backup accounts take over seamlessly
 tabs:
-  groups: Sharing Groups
+  groups: Groups
   bindings: Linked Accounts
-  adoption: Migrate Data
+  adoption: Migrate
 common:
-  noPermission: You do not have permission to view shared memory settings.
-  noDatabase: Database service is unavailable; only read-only config entries are shown.
-  impactNotice: All bots in a sharing group read and write the same memories and impressions. Editing or clearing them affects every member bot.
+  clear: Clear
+  noMatch: No matching entries
+  noPermission: You do not have permission to view this page.
+  noDatabase: Database unavailable; showing read-only config entries.
+  readOnlyHint: Defined in config file; view only here.
   configSource: Config
-  dbSource: Database
   enabled: Enabled
   disabled: Disabled
   online: Online
   offline: Offline
+  guild: Group
+  direct: DM
+  platform: Platform
+  add: Add
+  remove: Remove
   save: Save
   cancel: Cancel
-  edit: Edit
+  close: Close
   delete: Delete
-  create: Add
   saved: Saved
   deleted: Deleted
 groups:
-  add: New sharing group
-  empty: No sharing groups yet. Bots outside any group stay completely isolated.
-  dialogCreate: Create sharing group
+  search: Search groups, bots, or presets
+  filter: Status
+  filter.all: All
+  filter.enabled: Enabled
+  filter.disabled: Disabled
+  add: New group
+  emptyTitle: No sharing groups
+  emptyHint: Bots outside any sharing group keep their memories completely separate.
+  botCount: '{count} bots'
+  explicitCount: '{count} chats'
+  presetTag: 'Preset: {name}'
+  failoverShort: Failover
+  dialogCreate: New sharing group
   dialogEdit: Edit sharing group
-  id: Group ID
+  dialogView: View sharing group
+  dialogHint: Member bots read and write the same memory data; edits apply to all of them.
   name: Name
+  namePlaceholder: e.g. Main & Backup
+  id: ID
+  idPlaceholder: Auto-generated
   bots: Member bots
-  preset: Shared preset (optional)
+  noOnlineBots: No online bots detected; add one manually below.
+  customBotPlaceholder: Add manually (e.g. onebot:123456)
+  preset: Preset
+  presetNone: Any preset
+  presetHint: Optional; limit sharing to a specific preset.
   scopeMode: Scope
-  explicit: Specific chats only
-  allMatched: Auto-match same group or user
-  targets: Target chats (one per line, guild:onebot:12345 or direct:onebot:99999)
-  shares: What to share
+  explicit: Specific chats
+  allMatched: All chats
+  explicitHint: Share only in the groups or DMs listed below.
+  allMatchedHint: Share automatically whenever member bots are in the same group or DM.
+  targets: Target chats
+  guildIdPlaceholder: Group ID
+  userIdPlaceholder: User ID
+  shares: Shared data
   shareMemory: Long-term memory
+  shareMemoryHint: Share saved memory entries and recall results.
   shareCharacterMemory: Character chat memory
+  shareCharacterMemoryHint: Share character engine conversation summaries.
   shareImpression: Impressions & favor
-  failoverDelivery: Fall back to online sibling bot for replies (optional)
-  deleteConfirm: Delete sharing group "{name}"? Saved memories are kept, and member bots will return to isolated scopes.
+  shareImpressionHint: Share per-user impressions and favorability.
+  failover: Offline failover
+  failoverHint: Let an online sibling bot send replies when the primary bot is offline.
+  deleteTitle: 'Delete sharing group "{name}"?'
+  deleteBody: Stored memories are kept; member bots return to separate scopes.
 bindings:
-  add: Link user accounts
-  empty: No linked user accounts yet. Separate per-bot IDs (such as app-scoped openids) stay isolated unless linked here; nicknames are never guessed.
+  search: Search labels or account IDs
+  add: Add link
+  emptyTitle: No linked accounts
+  emptyHint: Link per-bot user IDs that belong to the same person.
+  accountSummary: '{count} accounts: {list}'
   dialogCreate: Link user accounts
   dialogEdit: Edit linked accounts
-  id: Link ID
+  dialogView: View linked accounts
+  dialogHint: Map separate per-bot IDs of one user to the same impression profile.
   label: Label
+  labelPlaceholder: e.g. Alice
+  id: ID
   canonicalPlatform: Primary platform
   canonicalUserId: Primary user ID
-  accounts: Linked accounts (one per line, platform:userId or platform:botId:userId)
+  accounts: Linked accounts
+  accountUserPlaceholder: User ID / openid
+  accountBotPlaceholder: Bot ID (optional)
+  accountsHint: Leave bot ID empty to match any bot on that platform.
+  deleteTitle: 'Delete linked account "{name}"?'
+  deleteBody: These accounts will stop sharing the same impression profile.
 adoption:
-  title: Check & migrate existing memories
-  desc: Preview existing per-bot memories and conflicts first, then pick a source bot and merge mode. Nothing is overwritten silently.
+  noGroupsTitle: No sharing groups yet
+  noGroupsHint: Create a sharing group first before migrating existing memories.
+  targetSection: Select target
+  resultSection: Preview & merge
   group: Sharing group
-  kind: Chat type
-  guild: Group
-  direct: Direct message
-  platform: Platform
-  targetId: Guild / User ID
-  preset: Preset (leave empty for group preset or *)
-  preview: Check conflicts
-  conflictWarn: Multiple bots or the shared scope already have data. Review the details below before merging.
+  preset: Preset
+  presetAuto: Follow group setting
+  quickPick: 'Quick fill:'
+  kind: Type
+  guildId: Group ID
+  userId: User ID
+  preview: Check data
+  conflictWarn: Multiple bots or the shared scope already have data. Review and pick a merge mode.
   noConflict: No conflicts found. Ready to migrate.
-  sourceBot: Source bot
+  memoryCount: '{count} memories'
+  conflictCount: '{count} conflicts'
+  chatHasData: Has chat memory
+  chatEmpty: No chat memory
+  chatConflict: Chat conflict
   strategy: Merge mode
-  keepTarget: Keep existing data (skip conflicts)
-  keepSource: Overwrite conflicts with source
-  replace: Replace target completely
-  removeSource: Clean up source entries after migration
+  strategy.merge-keep-target: Keep existing
+  strategy.merge-keep-source: Overwrite conflicts
+  strategy.replace: Replace all
+  strategyHint.merge-keep-target: Keep existing shared entries and only add missing ones.
+  strategyHint.merge-keep-source: Overwrite conflicting entries with the selected bot's data.
+  strategyHint.replace: Clear the shared scope and replace it with the selected bot's data.
+  removeSource: Clean up source after migration
+  removeSourceHint: Remove the selected bot's original separate entries when done.
   apply: Start migration
-  done: Migration complete — {created} created, {overwritten} overwritten, {skipped} skipped; character memory {chatState}.
+  confirmTitle: Confirm migration?
+  confirmBody: This operation overwrites or removes existing records and cannot be undone.
+  done: 'Migration complete: {created} added, {overwritten} overwritten, {skipped} skipped; character memory {chatState}.'
   chatMigrated: migrated
   chatUnchanged: unchanged

@@ -1,76 +1,130 @@
 navGroup: 多机器人
 title: 共享记忆
-subtitle: 让多个机器人共享同一份记忆与人物印象，换号接管时不丢上下文
 tabs:
   groups: 共享组
-  bindings: 用户账号关联
-  adoption: 迁移已有记忆
+  bindings: 账号关联
+  adoption: 迁移记录
 common:
-  noPermission: 你没有查看共享记忆设置的权限。
-  noDatabase: 当前未连接数据库，仅可查看配置文件中的只读条目。
-  impactNotice: 同组机器人共用同一份记忆和人物印象；修改或清空这些数据时，会影响组内所有机器人。
+  clear: 清空
+  noMatch: 暂无匹配结果
+  noPermission: 你没有查看权限。
+  noDatabase: 未连接数据库，当前仅显示配置文件中的只读条目。
+  readOnlyHint: 来自配置文件，这里只能查看。
   configSource: 配置文件
-  dbSource: 数据库
   enabled: 已启用
   disabled: 已停用
   online: 在线
   offline: 离线
-  save: 保存
-  cancel: 取消
-  edit: 编辑
-  delete: 删除
-  create: 添加
-  saved: 已保存
-  deleted: 已删除
-groups:
-  add: 新建共享组
-  empty: 还没有共享组。未加入共享组的机器人彼此完全隔离，不会共享任何记忆。
-  dialogCreate: 新建共享组
-  dialogEdit: 编辑共享组
-  id: 共享组标识
-  name: 名称
-  bots: 成员机器人
-  preset: 统一预设（可选）
-  scopeMode: 生效范围
-  explicit: 仅指定群或私聊
-  allMatched: 自动匹配同群或同用户
-  targets: 指定群或私聊（每行一条：guild:onebot:群号 或 direct:onebot:用户ID）
-  shares: 共享内容
-  shareMemory: 长期记忆
-  shareCharacterMemory: 角色聊天记忆
-  shareImpression: 人物印象与好感
-  failoverDelivery: 主号离线时由同组在线号代发（可选）
-  deleteConfirm: 确认删除共享组「{name}」？已保存的记忆不会丢失，但成员机器人将恢复各自独立读写。
-bindings:
-  add: 新建账号关联
-  empty: 还没有用户账号关联。如果同一用户在不同机器人下有不同的用户 ID（如独立 openid），需在这里手动关联，系统不会按昵称猜测。
-  dialogCreate: 新建用户账号关联
-  dialogEdit: 编辑用户账号关联
-  id: 关联标识
-  label: 备注名
-  canonicalPlatform: 主平台
-  canonicalUserId: 主用户 ID
-  accounts: 关联的账号（每行一条：平台:用户ID 或 平台:机器人ID:用户ID）
-adoption:
-  title: 检查并迁移已有记忆
-  desc: 先预览各成员机器人在该群或私聊中已有的记忆与冲突，再决定以哪个机器人的数据为准进行合并，不会静默覆盖。
-  group: 选择共享组
-  kind: 会话类型
   guild: 群聊
   direct: 私聊
   platform: 平台
-  targetId: 群号 / 用户 ID
-  preset: 预设（留空则使用共享组预设或全部）
-  preview: 检查冲突
-  conflictWarn: 发现多个机器人或目标共享区已有数据，请先核对下方明细，再选择合并方式。
-  noConflict: 没有发现冲突，可以直接迁移。
-  sourceBot: 以哪个机器人的数据为来源
+  add: 添加
+  remove: 移除
+  save: 保存
+  cancel: 取消
+  close: 关闭
+  delete: 删除
+  saved: 已保存
+  deleted: 已删除
+groups:
+  search: 搜索共享组、机器人或预设
+  filter: 状态
+  filter.all: 全部
+  filter.enabled: 已启用
+  filter.disabled: 已停用
+  add: 新建共享组
+  emptyTitle: 暂无共享组
+  emptyHint: 未加入共享组的机器人彼此独立，不会共用记忆。
+  botCount: '{count} 个机器人'
+  explicitCount: '指定 {count} 个会话'
+  presetTag: '预设：{name}'
+  failoverShort: 离线代发
+  dialogCreate: 新建共享组
+  dialogEdit: 编辑共享组
+  dialogView: 查看共享组
+  dialogHint: 组内机器人共用以下记忆数据，修改或清空会同步影响成员。
+  name: 名称
+  namePlaceholder: 例如：主号与备用号
+  id: 标识
+  idPlaceholder: 自动生成
+  bots: 成员机器人
+  noOnlineBots: 当前暂无在线机器人，可手动添加。
+  customBotPlaceholder: 手动添加（如 onebot:123456）
+  preset: 统一预设
+  presetNone: 不指定
+  presetHint: 可选；限定仅对该预设启用共享。
+  scopeMode: 生效范围
+  explicit: 指定会话
+  allMatched: 全部会话
+  explicitHint: 仅在下方列出的群聊或私聊中共享记忆。
+  allMatchedHint: 组内机器人只要处于同一群聊或与同一人私聊，就自动共享。
+  targets: 指定会话
+  guildIdPlaceholder: 群号
+  userIdPlaceholder: 用户 ID
+  shares: 共享内容
+  shareMemory: 长期记忆
+  shareMemoryHint: 共用长期记忆条目与检索结果。
+  shareCharacterMemory: 角色聊天记忆
+  shareCharacterMemoryHint: 共用角色引擎的会话记忆摘要。
+  shareImpression: 人物印象与好感
+  shareImpressionHint: 共用对用户的人物印象和好感度。
+  failover: 离线代发
+  failoverHint: 主机器人离线时，由同组在线机器人代为发送回复。
+  deleteTitle: '删除共享组「{name}」？'
+  deleteBody: 已保存的记忆不会丢失，成员机器人将恢复各自独立读写。
+bindings:
+  search: 搜索备注名或账号 ID
+  add: 添加关联
+  emptyTitle: 暂无账号关联
+  emptyHint: 同一用户在不同机器人下 ID 不同时，可在这里手动关联。
+  accountSummary: '已关联 {count} 个账号：{list}'
+  dialogCreate: 添加账号关联
+  dialogEdit: 编辑账号关联
+  dialogView: 查看账号关联
+  dialogHint: 将不同机器人下属于同一用户的账号合并到同一份人物印象。
+  label: 备注名
+  labelPlaceholder: 例如：小明
+  id: 标识
+  canonicalPlatform: 主平台
+  canonicalUserId: 主用户 ID
+  accounts: 关联账号
+  accountUserPlaceholder: 用户 ID / openid
+  accountBotPlaceholder: 机器人 ID（可选）
+  accountsHint: 机器人 ID 留空表示该平台下所有机器人通用。
+  deleteTitle: '删除账号关联「{name}」？'
+  deleteBody: 删除后，这些账号将不再共用同一份人物印象。
+adoption:
+  noGroupsTitle: 还没有共享组
+  noGroupsHint: 先在「共享组」中创建一个共享组，再将已有记忆迁移进去。
+  targetSection: 选择目标
+  resultSection: 检查结果与合并
+  group: 共享组
+  preset: 预设
+  presetAuto: 跟随共享组
+  quickPick: 快速填入：
+  kind: 类型
+  guildId: 群号
+  userId: 用户 ID
+  preview: 检查数据
+  conflictWarn: 发现多个机器人或目标共享区已有数据，请先选择来源机器人与合并方式。
+  noConflict: 未发现冲突，可直接迁移。
+  memoryCount: '长期记忆 {count} 条'
+  conflictCount: '冲突 {count} 条'
+  chatHasData: 有角色记忆
+  chatEmpty: 无角色记忆
+  chatConflict: 角色记忆冲突
   strategy: 合并方式
-  keepTarget: 保留现有数据（冲突项跳过）
-  keepSource: 用来源数据覆盖冲突项
-  replace: 清空目标后完整替换
-  removeSource: 迁移完成后清理原机器人的旧记录
+  strategy.merge-keep-target: 保留已有
+  strategy.merge-keep-source: 来源覆盖
+  strategy.replace: 全部替换
+  strategyHint.merge-keep-target: 保留共享区已有记录，仅补充缺失条目。
+  strategyHint.merge-keep-source: 遇到冲突时，用所选机器人的记录覆盖。
+  strategyHint.replace: 清空共享区当前记录，完整替换为所选机器人的数据。
+  removeSource: 迁移后清理原记录
+  removeSourceHint: 完成后删除来源机器人原来的独立记忆。
   apply: 开始迁移
-  done: 迁移完成：长期记忆新增 {created} 条、覆盖 {overwritten} 条、跳过 {skipped} 条；角色记忆{chatState}。
+  confirmTitle: 确认执行迁移？
+  confirmBody: 当前选项会覆盖或删除部分已有记录，且无法撤销。
+  done: '迁移完成：新增 {created} 条、覆盖 {overwritten} 条、跳过 {skipped} 条；角色记忆{chatState}。'
   chatMigrated: 已迁移
   chatUnchanged: 未变更

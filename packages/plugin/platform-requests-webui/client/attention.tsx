@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { apiErrorMessage, callAction, toast, useLive, useTranslate } from '@chatluna/ui-client/client'
 import { Button, Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@chatluna/ui-kit'
-import { IconInbox } from '@tabler/icons-react'
+import { KIND_ICON } from './common'
 
 export function PendingRequestsAttention() {
   const t = useTranslate('platform-requests')
@@ -23,23 +23,24 @@ export function PendingRequestsAttention() {
 
   return data.pending.slice(0, 5).map((request) => {
     const botKey = `${request.platform}:${request.selfId}`
-    const botInfo = data.bots.find((b) => b.key === botKey)
-    const botLabel = botInfo ? `${botInfo.name} (${botKey})` : botKey
-    const who = request.username ? `${request.username} (${request.userId})` : request.userId
+    const botInfo = data.bots.find((item) => item.key === botKey)
+    const botName = botInfo?.name || request.selfId
+    const who = request.username || request.userId
+    const KindIcon = KIND_ICON[request.kind]
+    const sentence =
+      request.kind === 'friend'
+        ? t('pending.sentence.friend', { who })
+        : t(`pending.sentence.${request.kind}`, { who, guild: request.guildId || '-' })
     return (
       <Item key={request.id} size="sm">
         <ItemMedia variant="icon">
-          <IconInbox className="text-sky-600 dark:text-sky-400" />
+          <KindIcon className="text-amber-600 dark:text-amber-400" />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>
-            {t('pending.dashboardTitle', {
-              bot: botLabel,
-              kind: t(`kinds.${request.kind}`),
-              who
-            })}
-          </ItemTitle>
-          <ItemDescription>{request.comment || t('pending.emptyComment')}</ItemDescription>
+          <ItemTitle>{sentence}</ItemTitle>
+          <ItemDescription>
+            {request.comment ? `${botName} · ${request.comment}` : botName}
+          </ItemDescription>
         </ItemContent>
         <ItemActions>
           {data.canManage && (

@@ -1,132 +1,151 @@
 import * as React from 'react'
 import {
-  Badge,
+  Alert,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  EmptyState,
   Field,
+  FieldDescription,
   FieldLabel,
   Input,
-  Textarea
+  matchesQuery,
+  SearchBox
 } from '@chatluna/ui-kit'
 import { apiErrorMessage, callAction, toast, useTranslate } from '@chatluna/ui-client/client'
-import { IconEdit, IconPlus, IconTrash } from '@tabler/icons-react'
+import { IconLink, IconPlus, IconTrash, IconX } from '@tabler/icons-react'
 import type { LinkedAccount, UserIdentityBinding } from 'chatluna-plugin-shared-memory'
 import type { SharedMemorySnapshot } from '../src/types'
+import { slugifyId, stickyToolbarClass } from './common'
 
-function formatAccounts(accounts: readonly LinkedAccount[]): string {
-  return accounts
-    .map((item) => (item.selfId ? `${item.platform}:${item.selfId}:${item.userId}` : `${item.platform}:${item.userId}`))
-    .join('\n')
-}
-
-function parseAccounts(raw: string): LinkedAccount[] {
-  const result: LinkedAccount[] = []
-  for (const line of raw.split('\n')) {
-    const trimmed = line.trim()
-    if (!trimmed) continue
-    const parts = trimmed.split(':')
-    if (parts.length === 2 && parts[0] && parts[1]) {
-      result.push({ platform: parts[0].trim(), userId: parts[1].trim() })
-    } else if (parts.length >= 3 && parts[0] && parts[1]) {
-      const userId = parts.slice(2).join(':').trim()
-      if (userId) result.push({ platform: parts[0].trim(), selfId: parts[1].trim(), userId })
-    }
-  }
-  return result
+function formatAccount(account: LinkedAccount): string {
+  return account.selfId
+    ? `${account.platform}:${account.selfId}:${account.userId}`
+    : `${account.platform}:${account.userId}`
 }
 
 export function BindingsTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
   const t = useTranslate('shared-memory')
+  const [query, setQuery] = React.useState('')
   const [editing, setEditing] = React.useState<{ binding: UserIdentityBinding; isNew: boolean }>()
   const editable = snapshot.canManage && snapshot.hasDatabase
 
   const emptyBinding = (): UserIdentityBinding => ({
     id: '',
     label: '',
-    canonicalPlatform: 'shared',
+    canonicalPlatform: snapshot.bots[0]?.platform ?? 'qq',
     canonicalUserId: '',
     accounts: []
   })
 
-  const remove = async (binding: UserIdentityBinding) => {
-    try {
-      await callAction('shared-memory.binding.delete', { id: binding.id })
-      toast.success(t('common.deleted'))
-    } catch (error) {
-      toast.error(apiErrorMessage(error))
-    }
-  }
+  const visible = snapshot.userBindings.filter((binding) =>
+    matchesQuery(
+      query,
+      binding.label,
+      binding.id,
+      binding.canonicalPlatform,
+      binding.canonicalUserId,
+      ...binding.accounts.map(formatAccount)
+    )
+  )
 
   return (
     <div className="space-y-3">
-      {editable && (
-        <div className="flex justify-end">
-          <Button size="sm" onClick={() => setEditing({ binding: emptyBinding(), isNew: true })}>
-            <IconPlus className="size-4" />
-            {t('bindings.add')}
-          </Button>
-        </div>
+      {!snapshot.hasDatabase && (
+        <Alert className="mt-4">
+          <AlertDescription>{t('common.noDatabase')}</AlertDescription>
+        </Alert>
       )}
 
+      <div className={stickyToolbarClass}>
+        <SearchBox
+          value={query}
+          onChange={setQuery}
+          placeholder={t('bindings.search')}
+          clearLabel={t('common.clear')}
+        />
+        {editable && (
+          <Button size="sm" className="ml-auto" onClick={() => setEditing({ binding: emptyBinding(), isNew: true })}>
+            <IconPlus />
+            {t('bindings.add')}
+          </Button>
+        )}
+      </div>
+
       {snapshot.userBindings.length === 0 ? (
-        <Card>
-          <CardContent className="py-8 text-center text-sm text-muted-foreground">{t('bindings.empty')}</CardContent>
-        </Card>
+        <EmptyState
+          title={t('bindings.emptyTitle')}
+          hint={t('bindings.emptyHint')}
+          actions={
+            editable ? (
+              <Button size="sm" onClick={() => setEditing({ binding: emptyBinding(), isNew: true })}>
+                <IconPlus />
+                {t('bindings.add')}
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : visible.length === 0 ? (
+        <EmptyState art="search" title={t('common.noMatch')} />
       ) : (
-        <div className="grid gap-3">
-          {snapshot.userBindings.map((binding) => (
-            <Card key={binding.id}>
-              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <CardTitle className="text-base">{binding.label || binding.id}</CardTitle>
-                  <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+        <div className="divide-y overflow-hidden rounded-lg border">
+          {visible.map((binding) => (
+            <button
+              key={binding.id}
+              type="button"
+              onClick={() => setEditing({ binding, isNew: false })}
+              className="flex w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left transition-colors outline-none hover:bg-muted/45 focus-visible:bg-muted/50"
+            >
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                <IconLink className="size-3.5" />
+              </span>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="truncate text-[13px] font-medium text-foreground">
+                    {binding.label || binding.id}
+                  </span>
+                  <span className="truncate font-mono text-xs text-muted-foreground">
                     {binding.canonicalPlatform}:{binding.canonicalUserId}
-                  </code>
-                  <Badge variant="outline">
-                    {t(binding.source === 'database' ? 'common.dbSource' : 'common.configSource')}
-                  </Badge>
+                  </span>
                 </div>
-                {editable && (
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <Button size="sm" variant="outline" onClick={() => setEditing({ binding, isNew: false })}>
-                      <IconEdit className="size-3.5" />
-                      {t('common.edit')}
-                    </Button>
-                    {binding.source === 'database' && (
-                      <Button size="sm" variant="ghost" onClick={() => void remove(binding)}>
-                        <IconTrash className="size-3.5" />
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </CardHeader>
-              <CardContent className="flex flex-wrap gap-1.5">
-                {binding.accounts.map((account) => {
-                  const key = account.selfId
-                    ? `${account.platform}:${account.selfId}:${account.userId}`
-                    : `${account.platform}:${account.userId}`
-                  return (
-                    <Badge key={key} variant="secondary" className="font-mono text-xs">
-                      {key}
-                    </Badge>
-                  )
-                })}
-              </CardContent>
-            </Card>
+                <p className="truncate text-xs text-muted-foreground">
+                  {t('bindings.accountSummary', {
+                    count: binding.accounts.length,
+                    list: binding.accounts.map(formatAccount).join('、')
+                  })}
+                </p>
+              </div>
+              {binding.source === 'config' && (
+                <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
+                  {t('common.configSource')}
+                </span>
+              )}
+            </button>
           ))}
         </div>
       )}
 
       {editing && (
-        <BindingDialog initial={editing.binding} isNew={editing.isNew} onClose={() => setEditing(undefined)} />
+        <BindingDialog
+          initial={editing.binding}
+          isNew={editing.isNew}
+          readOnly={!editable || (!editing.isNew && editing.binding.source === 'config')}
+          defaultPlatform={snapshot.bots[0]?.platform ?? 'qq'}
+          onClose={() => setEditing(undefined)}
+        />
       )}
     </div>
   )
@@ -135,29 +154,55 @@ export function BindingsTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
 function BindingDialog({
   initial,
   isNew,
+  readOnly,
+  defaultPlatform,
   onClose
 }: {
   initial: UserIdentityBinding
   isNew: boolean
+  readOnly: boolean
+  defaultPlatform: string
   onClose(): void
 }) {
   const t = useTranslate('shared-memory')
-  const [id, setId] = React.useState(initial.id)
   const [label, setLabel] = React.useState(initial.label ?? '')
+  const [id, setId] = React.useState(initial.id)
   const [canonicalPlatform, setCanonicalPlatform] = React.useState(initial.canonicalPlatform)
   const [canonicalUserId, setCanonicalUserId] = React.useState(initial.canonicalUserId)
-  const [accountsText, setAccountsText] = React.useState(formatAccounts(initial.accounts))
+  const [accounts, setAccounts] = React.useState<LinkedAccount[]>([...initial.accounts])
+  const [accPlatform, setAccPlatform] = React.useState(defaultPlatform)
+  const [accUserId, setAccUserId] = React.useState('')
+  const [accSelfId, setAccSelfId] = React.useState('')
   const [saving, setSaving] = React.useState(false)
+  const [confirmDelete, setConfirmDelete] = React.useState(false)
+
+  const addAccount = () => {
+    const platform = accPlatform.trim()
+    const userId = accUserId.trim()
+    const selfId = accSelfId.trim() || undefined
+    if (!platform || !userId) return
+    const exists = accounts.some(
+      (item) => item.platform === platform && item.userId === userId && item.selfId === selfId
+    )
+    if (!exists) setAccounts((prev) => [...prev, { platform, userId, ...(selfId ? { selfId } : {}) }])
+    setAccUserId('')
+    setAccSelfId('')
+  }
+
+  const removeAccount = (index: number) => {
+    setAccounts((prev) => prev.filter((_, idx) => idx !== index))
+  }
 
   const save = async () => {
+    const finalId = id.trim() || slugifyId(label || canonicalUserId, 'user')
     setSaving(true)
     try {
       await callAction('shared-memory.binding.save', {
-        id: id.trim(),
+        id: finalId,
         label: label.trim() || undefined,
         canonicalPlatform: canonicalPlatform.trim(),
         canonicalUserId: canonicalUserId.trim(),
-        accounts: parseAccounts(accountsText)
+        accounts
       })
       toast.success(t('common.saved'))
       onClose()
@@ -168,62 +213,193 @@ function BindingDialog({
     }
   }
 
+  const remove = async () => {
+    setSaving(true)
+    try {
+      await callAction('shared-memory.binding.delete', { id: initial.id })
+      toast.success(t('common.deleted'))
+      setConfirmDelete(false)
+      onClose()
+    } catch (error) {
+      toast.error(apiErrorMessage(error))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose()
-      }}
-    >
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{t(isNew ? 'bindings.dialogCreate' : 'bindings.dialogEdit')}</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2">
+    <>
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open) onClose()
+        }}
+      >
+        <DialogContent className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
+          <DialogHeader className="border-b px-5 py-4 pr-12">
+            <DialogTitle>
+              {readOnly ? t('bindings.dialogView') : t(isNew ? 'bindings.dialogCreate' : 'bindings.dialogEdit')}
+            </DialogTitle>
+            <DialogDescription>
+              {readOnly ? t('common.readOnlyHint') : t('bindings.dialogHint')}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field>
+                <FieldLabel>{t('bindings.label')}</FieldLabel>
+                <Input
+                  disabled={readOnly}
+                  value={label}
+                  onChange={(event) => setLabel(event.target.value)}
+                  placeholder={t('bindings.labelPlaceholder')}
+                />
+              </Field>
+              <Field>
+                <FieldLabel>{t('bindings.id')}</FieldLabel>
+                <Input
+                  disabled={!isNew || readOnly}
+                  value={id}
+                  onChange={(event) => setId(event.target.value)}
+                  placeholder={t('groups.idPlaceholder')}
+                  className="font-mono text-xs"
+                />
+              </Field>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field>
+                <FieldLabel>{t('bindings.canonicalPlatform')}</FieldLabel>
+                <Input
+                  disabled={readOnly}
+                  value={canonicalPlatform}
+                  onChange={(event) => setCanonicalPlatform(event.target.value)}
+                  placeholder="qq"
+                  className="font-mono text-xs"
+                />
+              </Field>
+              <Field>
+                <FieldLabel>{t('bindings.canonicalUserId')}</FieldLabel>
+                <Input
+                  disabled={readOnly}
+                  value={canonicalUserId}
+                  onChange={(event) => setCanonicalUserId(event.target.value)}
+                  placeholder="10001"
+                  className="font-mono text-xs"
+                />
+              </Field>
+            </div>
+
             <Field>
-              <FieldLabel>{t('bindings.id')}</FieldLabel>
-              <Input value={id} disabled={!isNew} onChange={(e) => setId(e.target.value)} placeholder="user-alice" />
-            </Field>
-            <Field>
-              <FieldLabel>{t('bindings.label')}</FieldLabel>
-              <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Alice" />
+              <FieldLabel>{t('bindings.accounts')}</FieldLabel>
+              {accounts.length > 0 && (
+                <div className="divide-y overflow-hidden rounded-lg border">
+                  {accounts.map((account, index) => (
+                    <div
+                      key={formatAccount(account)}
+                      className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs"
+                    >
+                      <span className="truncate font-mono">{formatAccount(account)}</span>
+                      {!readOnly && (
+                        <Button
+                          type="button"
+                          size="icon-xs"
+                          variant="ghost"
+                          aria-label={t('common.remove')}
+                          onClick={() => removeAccount(index)}
+                        >
+                          <IconX className="size-3.5" />
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {!readOnly && (
+                <div className="flex flex-wrap gap-2">
+                  <Input
+                    className="h-8 w-24 font-mono text-xs"
+                    value={accPlatform}
+                    onChange={(event) => setAccPlatform(event.target.value)}
+                    placeholder={t('common.platform')}
+                  />
+                  <Input
+                    className="h-8 min-w-32 flex-1 font-mono text-xs"
+                    value={accUserId}
+                    onChange={(event) => setAccUserId(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault()
+                        addAccount()
+                      }
+                    }}
+                    placeholder={t('bindings.accountUserPlaceholder')}
+                  />
+                  <Input
+                    className="h-8 w-28 font-mono text-xs"
+                    value={accSelfId}
+                    onChange={(event) => setAccSelfId(event.target.value)}
+                    placeholder={t('bindings.accountBotPlaceholder')}
+                  />
+                  <Button type="button" size="sm" variant="outline" onClick={addAccount}>
+                    {t('common.add')}
+                  </Button>
+                </div>
+              )}
+              <FieldDescription>{t('bindings.accountsHint')}</FieldDescription>
             </Field>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field>
-              <FieldLabel>{t('bindings.canonicalPlatform')}</FieldLabel>
-              <Input value={canonicalPlatform} onChange={(e) => setCanonicalPlatform(e.target.value)} placeholder="qq" />
-            </Field>
-            <Field>
-              <FieldLabel>{t('bindings.canonicalUserId')}</FieldLabel>
-              <Input value={canonicalUserId} onChange={(e) => setCanonicalUserId(e.target.value)} placeholder="alice" />
-            </Field>
-          </div>
-          <Field>
-            <FieldLabel>{t('bindings.accounts')}</FieldLabel>
-            <Textarea
-              rows={4}
-              value={accountsText}
-              onChange={(e) => setAccountsText(e.target.value)}
-              placeholder={'qq:botA:openid_1\nqq:botB:openid_2'}
-              className="font-mono text-xs"
-            />
-          </Field>
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
-            {t('common.cancel')}
-          </Button>
-          <Button
-            type="button"
-            disabled={saving || id.trim() === '' || canonicalPlatform.trim() === '' || canonicalUserId.trim() === ''}
-            onClick={() => void save()}
-          >
-            {t('common.save')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+
+          <DialogFooter className="border-t px-5 py-3 sm:justify-between">
+            <div>
+              {!readOnly && !isNew && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="text-destructive hover:text-destructive"
+                  disabled={saving}
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  <IconTrash />
+                  {t('common.delete')}
+                </Button>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={onClose}>
+                {t(readOnly ? 'common.close' : 'common.cancel')}
+              </Button>
+              {!readOnly && (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={saving || canonicalPlatform.trim() === '' || canonicalUserId.trim() === ''}
+                  onClick={() => void save()}
+                >
+                  {t('common.save')}
+                </Button>
+              )}
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('bindings.deleteTitle', { name: initial.label || initial.id })}</AlertDialogTitle>
+            <AlertDialogDescription>{t('bindings.deleteBody')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => void remove()}>
+              {t('common.delete')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   )
 }

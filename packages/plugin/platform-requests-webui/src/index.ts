@@ -68,6 +68,7 @@ function listBotOptions(ctx: Context): RequestBotOptionView[] {
       platform: bot.platform,
       selfId: bot.selfId,
       name: bot.user?.nick || bot.user?.name || bot.selfId,
+      avatar: bot.user?.avatar || undefined,
       online: isBotOnline(bot)
     })
   }

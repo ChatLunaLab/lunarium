@@ -1,21 +1,23 @@
 navGroup: 多机器人
 title: 好友与群申请
-subtitle: 处理各机器人收到的好友申请、群邀请与入群申请，并按机器人配置自动处理或审核去向
 tabs:
-  pending: 待处理申请
-  rules: 处理规则
+  pending: 待处理
+  rules: 规则
 common:
-  noPermission: 你没有查看好友与群申请的权限。
-  noDatabase: 当前未连接数据库，仅可查看配置文件中的只读规则。
-  anyBot: 任意机器人（默认兜底）
-  ownerDest: 主人私聊（自动读取权限配置）
+  all: 全部
+  clear: 清空
+  noMatch: 暂无匹配结果
+  noPermission: 你没有查看权限。
+  noDatabase: 未连接数据库，当前仅显示配置文件中的只读规则。
+  anyBot: 所有机器人
+  ownerDest: 主人私聊
   online: 在线
   offline: 离线
   configSource: 配置文件
-  dbSource: 数据库
+  optional: 可选
   save: 保存
   cancel: 取消
-  edit: 编辑
+  close: 关闭
   delete: 删除
   saved: 已保存
   deleted: 已删除
@@ -25,33 +27,50 @@ kinds:
   guild-invite: 群邀请
   guild-member: 入群申请
 actions:
-  agent: 转交 AI 会话审核
+  agent: 转交审核
   approve: 自动同意
   reject: 自动拒绝
   ignore: 忽略
+  agentHint: 通知指定会话，由你或 AI 决定是否通过。
+  approveHint: 收到申请后直接同意。
+  rejectHint: 收到申请后直接拒绝。
+  ignoreHint: 收到申请后不做处理。
 pending:
-  empty: 当前没有待处理的申请。
-  receivingBot: 接收机器人
-  applicant: 申请人
-  guild: 目标群
-  comment: 验证消息（外部输入）
-  emptyComment: （无验证消息）
-  notePlaceholder: 可选：同意时的好友备注，或拒绝理由
+  search: 搜索申请人、群号或验证消息
+  filter: 类型
+  emptyTitle: 暂无待处理申请
+  emptyHint: 机器人收到好友申请、群邀请或入群申请后会显示在这里。
+  sentence:
+    friend: '{who} 申请添加好友'
+    guild-invite: '{who} 邀请加入群 {guild}'
+    guild-member: '{who} 申请加入群 {guild}'
+  notePlaceholder: 备注或拒绝理由（可选）
   approve: 同意
   reject: 拒绝
-  approved: 已同意申请
-  rejected: 已拒绝申请
-  dashboardTitle: '{bot} 收到一条{kind}（{who}）'
+  approved: 已同意
+  rejected: 已拒绝
 rules:
-  add: 新建规则
-  empty: 还没有处理规则。点击右上角「新建规则」，三步完成配置：选机器人 → 勾申请类型 → 选审核去向或自动处理。
-  dialogCreate: 新建处理规则
-  dialogEdit: 编辑处理规则
+  search: 搜索机器人、去向或条件
+  filter: 方式
+  add: 添加规则
+  emptyTitle: 暂无规则
+  emptyHint: 添加规则，按机器人决定申请是自动处理还是转交审核。
+  allKinds: 全部申请类型
+  routeTo: 转交至 {dest}
+  matchTag: 匹配「{pattern}」
+  dialogCreate: 添加规则
+  dialogEdit: 编辑规则
+  dialogView: 查看规则
+  readOnlyHint: 来自配置文件，这里只能查看。
   bot: 机器人
-  kinds: 适用申请类型
+  kinds: 申请类型
   action: 处理方式
-  destination: 审核会话
-  destinationManual: 或手动输入路由键（如 satori:onebot:botId:user::ownerId）
-  comment: 附带备注或拒绝理由（可选）
-  matchComment: 验证消息包含关键词或 /正则/（可选）
-  deleteConfirm: 确认删除这条规则？
+  destination: 审核去向
+  destinationCustom: 手动填写会话路由…
+  approveComment: 同意后备注
+  rejectComment: 拒绝理由
+  matchComment: 验证消息匹配
+  matchCommentPlaceholder: 关键词或 /正则/，留空表示不限
+  matchCommentHint: 仅当申请附带的验证消息命中时才应用此规则。
+  deleteTitle: 删除这条规则？
+  deleteBody: 删除后立即生效，未匹配的申请将按默认方式处理。

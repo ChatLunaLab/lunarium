@@ -5,6 +5,7 @@ import {
   AlertDescription,
   Badge,
   PageHeader,
+  ScrollArea,
   Skeleton,
   Tabs,
   TabsContent,
@@ -28,9 +29,9 @@ export function PlatformRequestsPage() {
 
   if (live.data === undefined) {
     return (
-      <div className="space-y-3 p-(--page-gutter)">
-        <Skeleton className="h-10 w-56" />
-        <Skeleton className="h-48 w-full" />
+      <div className="space-y-4 p-(--page-gutter)">
+        <Skeleton className="h-8 w-40" />
+        <Skeleton className="h-44 w-full" />
       </div>
     )
   }
@@ -46,6 +47,7 @@ export function PlatformRequestsPage() {
   }
 
   const snapshot = live.data
+  const waiting = snapshot.pending.length
 
   return (
     <Tabs
@@ -53,34 +55,33 @@ export function PlatformRequestsPage() {
       onValueChange={(next) => {
         void navigate(next === 'pending' ? '/platform-requests' : `/platform-requests/${next}`, { replace: true })
       }}
-      className="flex h-full min-h-0 flex-col gap-0"
+      className="h-full min-h-0 gap-0"
     >
-      <div className="flex shrink-0 flex-col gap-4 border-b bg-glass-page px-(--page-gutter) pt-(--page-gutter) pb-3">
-        <PageHeader title={t('title')} description={t('subtitle')} />
+      <div className="flex shrink-0 flex-col gap-5 border-b bg-glass-page px-(--page-gutter) pt-(--page-gutter) pb-3">
+        <PageHeader title={t('title')} />
         <TabsList>
-          <TabsTrigger value="pending" className="gap-1.5">
+          <TabsTrigger value="pending">
             {t('tabs.pending')}
-            {snapshot.pending.length > 0 && <Badge variant="secondary">{snapshot.pending.length}</Badge>}
+            {waiting > 0 && <Badge className="ml-1.5 h-4 min-w-4 px-1 text-[11px]">{waiting}</Badge>}
           </TabsTrigger>
           <TabsTrigger value="rules">{t('tabs.rules')}</TabsTrigger>
         </TabsList>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-(--page-gutter) py-4">
-        <div className="mx-auto max-w-5xl space-y-4">
-          {!snapshot.hasDatabase && activeTab === 'rules' && (
-            <Alert>
-              <AlertDescription>{t('common.noDatabase')}</AlertDescription>
-            </Alert>
-          )}
-          <TabsContent value="pending" className="mt-0">
+      <TabsContent value="pending" className="min-h-0 flex-1 overflow-hidden">
+        <ScrollArea className="h-full">
+          <div className="px-(--page-gutter) pb-(--page-gutter)">
             <PendingTab snapshot={snapshot} />
-          </TabsContent>
-          <TabsContent value="rules" className="mt-0">
+          </div>
+        </ScrollArea>
+      </TabsContent>
+      <TabsContent value="rules" className="min-h-0 flex-1 overflow-hidden">
+        <ScrollArea className="h-full">
+          <div className="px-(--page-gutter) pb-(--page-gutter)">
             <RulesTab snapshot={snapshot} />
-          </TabsContent>
-        </div>
-      </div>
+          </div>
+        </ScrollArea>
+      </TabsContent>
     </Tabs>
   )
 }

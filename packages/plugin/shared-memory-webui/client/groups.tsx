@@ -1,47 +1,66 @@
 import * as React from 'react'
 import {
+  Alert,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Badge,
   Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
   Checkbox,
+  cn,
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  EmptyState,
   Field,
+  FieldDescription,
   FieldLabel,
+  FieldTitle,
+  FilterChips,
   Input,
-  Textarea
+  matchesQuery,
+  SearchBox,
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  SettingRow,
+  Switch,
+  ToggleGroup,
+  ToggleGroupItem
 } from '@chatluna/ui-kit'
 import { apiErrorMessage, callAction, toast, useTranslate } from '@chatluna/ui-client/client'
-import { IconEdit, IconPlus, IconTrash } from '@tabler/icons-react'
-import type { SharingGroup, SharingTarget } from 'chatluna-plugin-shared-memory'
+import {
+  IconListCheck,
+  IconPlus,
+  IconTrash,
+  IconUsersGroup,
+  IconWorld,
+  IconX
+} from '@tabler/icons-react'
+import type { SharingGroup, SharingTarget, SharingTargetKind } from 'chatluna-plugin-shared-memory'
 import type { SharedMemorySnapshot } from '../src/types'
+import { BotAvatar, BotAvatarStack, slugifyId, stickyToolbarClass } from './common'
 
-function formatTargets(targets: readonly SharingTarget[]): string {
-  return targets.map((item) => `${item.kind}:${item.platform}:${item.id}`).join('\n')
-}
-
-function parseTargets(raw: string): SharingTarget[] {
-  const result: SharingTarget[] = []
-  for (const line of raw.split('\n')) {
-    const trimmed = line.trim()
-    if (!trimmed) continue
-    const [kind, platform, ...rest] = trimmed.split(':')
-    const id = rest.join(':').trim()
-    if ((kind === 'guild' || kind === 'direct') && platform && id) {
-      result.push({ kind, platform: platform.trim(), id })
-    }
-  }
-  return result
-}
+type StatusFilter = 'all' | 'enabled' | 'disabled'
+const STATUS_FILTERS: readonly StatusFilter[] = ['all', 'enabled', 'disabled']
+const NO_PRESET = '__none__'
 
 export function GroupsTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
   const t = useTranslate('shared-memory')
+  const [query, setQuery] = React.useState('')
+  const [statusFilter, setStatusFilter] = React.useState<StatusFilter>('all')
   const [editing, setEditing] = React.useState<{ group: SharingGroup; isNew: boolean }>()
   const editable = snapshot.canManage && snapshot.hasDatabase
 
@@ -57,94 +76,160 @@ export function GroupsTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
     failoverDelivery: false
   })
 
-  const remove = async (group: SharingGroup) => {
-    if (!window.confirm(t('groups.deleteConfirm', { name: group.name || group.id }))) return
+  const toggleEnabled = async (group: SharingGroup, enabled: boolean) => {
     try {
-      await callAction('shared-memory.group.delete', { id: group.id })
-      toast.success(t('common.deleted'))
+      await callAction('shared-memory.group.save', { ...group, enabled })
     } catch (error) {
       toast.error(apiErrorMessage(error))
     }
   }
 
+  const searched = snapshot.groups.filter((group) => {
+    const botNames = group.bots.map((key) => snapshot.bots.find((b) => b.key === key)?.name ?? key)
+    return matchesQuery(query, group.name, group.id, group.preset, ...botNames)
+  })
+  const visible = searched.filter((group) => {
+    if (statusFilter === 'enabled') return group.enabled
+    if (statusFilter === 'disabled') return !group.enabled
+    return true
+  })
+
   return (
     <div className="space-y-3">
-      {editable && (
-        <div className="flex justify-end">
-          <Button size="sm" onClick={() => setEditing({ group: emptyGroup(), isNew: true })}>
-            <IconPlus className="size-4" />
-            {t('groups.add')}
-          </Button>
-        </div>
+      {!snapshot.hasDatabase && (
+        <Alert className="mt-4">
+          <AlertDescription>{t('common.noDatabase')}</AlertDescription>
+        </Alert>
       )}
 
+      <div className={stickyToolbarClass}>
+        <SearchBox
+          value={query}
+          onChange={setQuery}
+          placeholder={t('groups.search')}
+          clearLabel={t('common.clear')}
+        />
+        <FilterChips<StatusFilter>
+          label={t('groups.filter')}
+          value={statusFilter}
+          options={STATUS_FILTERS.map((value) => ({
+            value,
+            label: t(`groups.filter.${value}`),
+            count:
+              value === 'all'
+                ? searched.length
+                : searched.filter((group) => (value === 'enabled' ? group.enabled : !group.enabled)).length
+          }))}
+          onChange={setStatusFilter}
+        />
+        {editable && (
+          <Button size="sm" className="ml-auto" onClick={() => setEditing({ group: emptyGroup(), isNew: true })}>
+            <IconPlus />
+            {t('groups.add')}
+          </Button>
+        )}
+      </div>
+
       {snapshot.groups.length === 0 ? (
-        <Card>
-          <CardContent className="py-8 text-center text-sm text-muted-foreground">{t('groups.empty')}</CardContent>
-        </Card>
+        <EmptyState
+          title={t('groups.emptyTitle')}
+          hint={t('groups.emptyHint')}
+          actions={
+            editable ? (
+              <Button size="sm" onClick={() => setEditing({ group: emptyGroup(), isNew: true })}>
+                <IconPlus />
+                {t('groups.add')}
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : visible.length === 0 ? (
+        <EmptyState art="search" title={t('common.noMatch')} />
       ) : (
-        <div className="grid gap-3">
-          {snapshot.groups.map((group) => (
-            <Card key={group.id}>
-              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <CardTitle className="text-base">{group.name || group.id}</CardTitle>
-                  <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{group.id}</code>
-                  <Badge variant={group.enabled ? 'secondary' : 'outline'}>
-                    {t(group.enabled ? 'common.enabled' : 'common.disabled')}
-                  </Badge>
-                  <Badge variant="outline">
-                    {t(group.source === 'database' ? 'common.dbSource' : 'common.configSource')}
-                  </Badge>
-                </div>
-                {editable && (
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <Button size="sm" variant="outline" onClick={() => setEditing({ group, isNew: false })}>
-                      <IconEdit className="size-3.5" />
-                      {t('common.edit')}
-                    </Button>
-                    {group.source === 'database' && (
-                      <Button size="sm" variant="ghost" onClick={() => void remove(group)}>
-                        <IconTrash className="size-3.5" />
-                      </Button>
+        <div className="divide-y overflow-hidden rounded-lg border">
+          {visible.map((group) => {
+            const presetName = group.preset
+              ? snapshot.presets.find((item) => item.id === group.preset)?.name ?? group.preset
+              : undefined
+            const sharedParts = [
+              group.shares.memory && t('groups.shareMemory'),
+              group.shares.characterMemory && t('groups.shareCharacterMemory'),
+              group.shares.impression && t('groups.shareImpression')
+            ].filter((part): part is string => Boolean(part))
+            const scopeSummary =
+              group.scopeMode === 'explicit'
+                ? t('groups.explicitCount', { count: group.targets.length })
+                : t('groups.allMatched')
+            const metaParts = [
+              t('groups.botCount', { count: group.bots.length }),
+              scopeSummary,
+              sharedParts.join('、'),
+              presetName ? t('groups.presetTag', { name: presetName }) : undefined
+            ].filter((part): part is string => Boolean(part))
+            const canToggle = editable && group.source === 'database'
+            return (
+              <div
+                key={group.id}
+                className={cn(
+                  'flex items-center transition-colors hover:bg-muted/45',
+                  !group.enabled && 'opacity-65'
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => setEditing({ group, isNew: false })}
+                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left outline-none focus-visible:bg-muted/50"
+                >
+                  <span
+                    className={cn(
+                      'flex size-7 shrink-0 items-center justify-center rounded-md',
+                      group.enabled
+                        ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-muted text-muted-foreground'
+                    )}
+                  >
+                    <IconUsersGroup className="size-3.5" />
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-[13px] font-medium text-foreground">
+                        {group.name || group.id}
+                      </span>
+                      {group.failoverDelivery && (
+                        <Badge variant="outline" className="hidden text-[11px] sm:inline-flex">
+                          {t('groups.failoverShort')}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="truncate text-xs text-muted-foreground">{metaParts.join(' · ')}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    {group.bots.length > 0 && <BotAvatarStack botKeys={group.bots} bots={snapshot.bots} />}
+                    {group.source === 'config' && (
+                      <span className="hidden text-xs text-muted-foreground md:inline">
+                        {t('common.configSource')}
+                      </span>
+                    )}
+                    {!canToggle && (
+                      <Badge variant={group.enabled ? 'secondary' : 'outline'}>
+                        {t(group.enabled ? 'common.enabled' : 'common.disabled')}
+                      </Badge>
                     )}
                   </div>
-                )}
-              </CardHeader>
-              <CardContent className="space-y-2 text-sm">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {group.bots.map((botKey) => {
-                    const info = snapshot.bots.find((b) => b.key === botKey)
-                    return (
-                      <Badge key={botKey} variant="secondary" className="font-mono text-xs">
-                        {info ? `${info.name} (${botKey})` : botKey}
-                        {info ? ` · ${t(info.online ? 'common.online' : 'common.offline')}` : ''}
-                      </Badge>
-                    )
-                  })}
-                </div>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <span>{t(group.scopeMode === 'explicit' ? 'groups.explicit' : 'groups.allMatched')}</span>
-                  {group.preset && <span>· preset: {group.preset}</span>}
-                  {group.shares.memory && <Badge variant="outline">{t('groups.shareMemory')}</Badge>}
-                  {group.shares.characterMemory && <Badge variant="outline">{t('groups.shareCharacterMemory')}</Badge>}
-                  {group.shares.impression && <Badge variant="outline">{t('groups.shareImpression')}</Badge>}
-                </div>
-                {group.scopeMode === 'explicit' && group.targets.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {group.targets.map((target) => (
-                      <code
-                        key={`${target.kind}:${target.platform}:${target.id}`}
-                        className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs"
-                      >
-                        {target.kind}:{target.platform}:{target.id}
-                      </code>
-                    ))}
+                </button>
+                {canToggle && (
+                  <div className="flex shrink-0 items-center pr-3.5">
+                    <Switch
+                      size="sm"
+                      checked={group.enabled}
+                      aria-label={group.name || group.id}
+                      onCheckedChange={(checked) => void toggleEnabled(group, checked)}
+                    />
                   </div>
                 )}
-              </CardContent>
-            </Card>
-          ))}
+              </div>
+            )
+          })}
         </div>
       )}
 
@@ -152,6 +237,7 @@ export function GroupsTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
         <GroupDialog
           initial={editing.group}
           isNew={editing.isNew}
+          readOnly={!editable || (!editing.isNew && editing.group.source === 'config')}
           snapshot={snapshot}
           onClose={() => setEditing(undefined)}
         />
@@ -163,28 +249,35 @@ export function GroupsTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
 function GroupDialog({
   initial,
   isNew,
+  readOnly,
   snapshot,
   onClose
 }: {
   initial: SharingGroup
   isNew: boolean
+  readOnly: boolean
   snapshot: SharedMemorySnapshot
   onClose(): void
 }) {
   const t = useTranslate('shared-memory')
-  const [id, setId] = React.useState(initial.id)
+  const scopeId = React.useId()
   const [name, setName] = React.useState(initial.name)
-  const [enabled, setEnabled] = React.useState(initial.enabled)
+  const [id, setId] = React.useState(initial.id)
+  const [idTouched, setIdTouched] = React.useState(!isNew)
   const [bots, setBots] = React.useState<string[]>([...initial.bots])
   const [customBot, setCustomBot] = React.useState('')
   const [preset, setPreset] = React.useState(initial.preset ?? '')
   const [scopeMode, setScopeMode] = React.useState<'explicit' | 'all-matched'>(initial.scopeMode)
-  const [targetsText, setTargetsText] = React.useState(formatTargets(initial.targets))
+  const [targets, setTargets] = React.useState<SharingTarget[]>([...initial.targets])
+  const [newKind, setNewKind] = React.useState<SharingTargetKind>('guild')
+  const [newPlatform, setNewPlatform] = React.useState(snapshot.bots[0]?.platform ?? 'onebot')
+  const [newTargetId, setNewTargetId] = React.useState('')
   const [memory, setMemory] = React.useState(initial.shares.memory)
   const [characterMemory, setCharacterMemory] = React.useState(initial.shares.characterMemory)
   const [impression, setImpression] = React.useState(initial.shares.impression)
   const [failoverDelivery, setFailoverDelivery] = React.useState(initial.failoverDelivery === true)
   const [saving, setSaving] = React.useState(false)
+  const [confirmDelete, setConfirmDelete] = React.useState(false)
 
   const toggleBot = (key: string) => {
     setBots((prev) => (prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]))
@@ -197,17 +290,35 @@ function GroupDialog({
     setCustomBot('')
   }
 
+  const addTarget = () => {
+    const platform = newPlatform.trim()
+    const targetId = newTargetId.trim()
+    if (!platform || !targetId) return
+    const duplicate = targets.some(
+      (item) => item.kind === newKind && item.platform === platform && item.id === targetId
+    )
+    if (!duplicate) setTargets((prev) => [...prev, { kind: newKind, platform, id: targetId }])
+    setNewTargetId('')
+  }
+
+  const removeTarget = (index: number) => {
+    setTargets((prev) => prev.filter((_, idx) => idx !== index))
+  }
+
   const save = async () => {
+    const finalName = name.trim()
+    const finalId = id.trim() || slugifyId(finalName, 'group')
+    if (!finalId) return
     setSaving(true)
     try {
       await callAction('shared-memory.group.save', {
-        id: id.trim(),
-        name: name.trim(),
-        enabled,
+        id: finalId,
+        name: finalName || finalId,
+        enabled: initial.enabled,
         bots,
         preset: preset.trim() || undefined,
         scopeMode,
-        targets: parseTargets(targetsText),
+        targets,
         shares: { memory, characterMemory, impression },
         failoverDelivery
       })
@@ -220,134 +331,392 @@ function GroupDialog({
     }
   }
 
-  const allBotKeys = [...new Set([...snapshot.bots.map((item) => item.key), ...bots])]
+  const remove = async () => {
+    setSaving(true)
+    try {
+      await callAction('shared-memory.group.delete', { id: initial.id })
+      toast.success(t('common.deleted'))
+      setConfirmDelete(false)
+      onClose()
+    } catch (error) {
+      toast.error(apiErrorMessage(error))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const knownKeys = new Set(snapshot.bots.map((item) => item.key))
+  const extraBotKeys = bots.filter((key) => !knownKeys.has(key))
+  const presetLabel =
+    preset === ''
+      ? t('groups.presetNone')
+      : snapshot.presets.find((item) => item.id === preset)?.name ?? preset
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose()
-      }}
-    >
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>{t(isNew ? 'groups.dialogCreate' : 'groups.dialogEdit')}</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field>
-              <FieldLabel>{t('groups.id')}</FieldLabel>
-              <Input value={id} disabled={!isNew} onChange={(e) => setId(e.target.value)} placeholder="main-failover" />
-            </Field>
-            <Field>
-              <FieldLabel>{t('groups.name')}</FieldLabel>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Main + Backup" />
-            </Field>
-          </div>
+    <>
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open) onClose()
+        }}
+      >
+        <DialogContent className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
+          <DialogHeader className="border-b px-5 py-4 pr-12">
+            <DialogTitle>
+              {readOnly ? t('groups.dialogView') : t(isNew ? 'groups.dialogCreate' : 'groups.dialogEdit')}
+            </DialogTitle>
+            <DialogDescription>
+              {readOnly ? t('common.readOnlyHint') : t('groups.dialogHint')}
+            </DialogDescription>
+          </DialogHeader>
 
-          <Field>
-            <FieldLabel>{t('groups.bots')}</FieldLabel>
-            <div className="flex flex-wrap gap-2 rounded-md border p-2.5">
-              {allBotKeys.map((key) => {
-                const info = snapshot.bots.find((b) => b.key === key)
-                return (
-                  <label key={key} className="inline-flex cursor-pointer items-center gap-1.5 text-xs">
-                    <Checkbox checked={bots.includes(key)} onCheckedChange={() => toggleBot(key)} />
-                    <span className="font-mono">{info ? `${info.name} (${key})` : key}</span>
-                  </label>
-                )
-              })}
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field>
+                <FieldLabel>{t('groups.name')}</FieldLabel>
+                <Input
+                  disabled={readOnly}
+                  value={name}
+                  onChange={(event) => {
+                    const next = event.target.value
+                    setName(next)
+                    if (isNew && !idTouched) {
+                      const slug = next
+                        .trim()
+                        .toLowerCase()
+                        .replace(/[^a-z0-9]+/g, '-')
+                        .replace(/^-+|-+$/g, '')
+                      setId(slug)
+                    }
+                  }}
+                  placeholder={t('groups.namePlaceholder')}
+                />
+              </Field>
+              <Field>
+                <FieldLabel>{t('groups.id')}</FieldLabel>
+                <Input
+                  disabled={!isNew || readOnly}
+                  value={id}
+                  onChange={(event) => {
+                    setIdTouched(true)
+                    setId(event.target.value)
+                  }}
+                  placeholder={t('groups.idPlaceholder')}
+                  className="font-mono text-xs"
+                />
+              </Field>
             </div>
-            <div className="mt-1.5 flex gap-2">
-              <Input
-                value={customBot}
-                onChange={(e) => setCustomBot(e.target.value)}
-                placeholder="platform:selfId"
-                className="font-mono text-xs"
-              />
-              <Button type="button" size="sm" variant="outline" onClick={addCustomBot}>
-                {t('common.create')}
-              </Button>
-            </div>
-          </Field>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+            <Field>
+              <FieldLabel>{t('groups.bots')}</FieldLabel>
+              {snapshot.bots.length > 0 ? (
+                <div className="divide-y overflow-hidden rounded-lg border">
+                  {snapshot.bots.map((item) => {
+                    const checked = bots.includes(item.key)
+                    return (
+                      <label
+                        key={item.key}
+                        className={cn(
+                          'flex cursor-pointer items-center gap-3 px-3 py-2 text-sm transition-colors hover:bg-muted/45',
+                          readOnly && 'pointer-events-none opacity-65'
+                        )}
+                      >
+                        <Checkbox
+                          checked={checked}
+                          disabled={readOnly}
+                          onCheckedChange={() => toggleBot(item.key)}
+                        />
+                        <BotAvatar bot={item} size={22} />
+                        <span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
+                        <span className="hidden font-mono text-xs text-muted-foreground sm:inline">
+                          {item.platform} · {item.selfId}
+                        </span>
+                        <span
+                          className={cn(
+                            'size-1.5 shrink-0 rounded-full',
+                            item.online ? 'bg-status-success' : 'bg-muted-foreground/40'
+                          )}
+                          title={t(item.online ? 'common.online' : 'common.offline')}
+                        />
+                      </label>
+                    )
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">{t('groups.noOnlineBots')}</p>
+              )}
+
+              {extraBotKeys.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {extraBotKeys.map((key) => (
+                    <Badge key={key} variant="secondary" className="gap-1 pr-1 font-mono text-xs">
+                      {key}
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={() => toggleBot(key)}
+                          className="rounded p-0.5 hover:bg-muted"
+                          aria-label={t('common.remove')}
+                        >
+                          <IconX className="size-3" />
+                        </button>
+                      )}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+
+              {!readOnly && (
+                <div className="mt-2 flex gap-2">
+                  <Input
+                    value={customBot}
+                    onChange={(event) => setCustomBot(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault()
+                        addCustomBot()
+                      }
+                    }}
+                    placeholder={t('groups.customBotPlaceholder')}
+                    className="h-8 font-mono text-xs"
+                  />
+                  <Button type="button" size="sm" variant="outline" onClick={addCustomBot}>
+                    {t('common.add')}
+                  </Button>
+                </div>
+              )}
+            </Field>
+
             <Field>
               <FieldLabel>{t('groups.preset')}</FieldLabel>
-              <Input value={preset} onChange={(e) => setPreset(e.target.value)} placeholder="optional preset id" />
+              <Select
+                value={preset || NO_PRESET}
+                disabled={readOnly}
+                onValueChange={(value) => {
+                  if (value === null) return
+                  setPreset(value === NO_PRESET ? '' : value)
+                }}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue>{presetLabel}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value={NO_PRESET}>{t('groups.presetNone')}</SelectItem>
+                    {snapshot.presets.map((item) => (
+                      <SelectItem key={item.id} value={item.id}>
+                        {item.name}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <FieldDescription>{t('groups.presetHint')}</FieldDescription>
             </Field>
+
+            <Field className="gap-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <FieldTitle id={scopeId}>{t('groups.scopeMode')}</FieldTitle>
+                <ToggleGroup
+                  variant="outline"
+                  size="sm"
+                  spacing={0}
+                  aria-labelledby={scopeId}
+                  disabled={readOnly}
+                  value={[scopeMode]}
+                  onValueChange={(next) => {
+                    if (next.includes('explicit') && scopeMode !== 'explicit') setScopeMode('explicit')
+                    else if (next.includes('all-matched') && scopeMode !== 'all-matched') setScopeMode('all-matched')
+                  }}
+                >
+                  <ToggleGroupItem value="explicit" className="gap-1.5 px-2.5">
+                    <IconListCheck className="size-3.5" />
+                    {t('groups.explicit')}
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="all-matched" className="gap-1.5 px-2.5">
+                    <IconWorld className="size-3.5" />
+                    {t('groups.allMatched')}
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </div>
+              <FieldDescription>
+                {t(scopeMode === 'explicit' ? 'groups.explicitHint' : 'groups.allMatchedHint')}
+              </FieldDescription>
+            </Field>
+
+            {scopeMode === 'explicit' && (
+              <Field>
+                <FieldLabel>{t('groups.targets')}</FieldLabel>
+                {targets.length > 0 && (
+                  <div className="divide-y overflow-hidden rounded-lg border">
+                    {targets.map((target, index) => (
+                      <div
+                        key={`${target.kind}:${target.platform}:${target.id}`}
+                        className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Badge variant="outline" className="text-[11px]">
+                            {t(`common.${target.kind}`)}
+                          </Badge>
+                          <span className="truncate font-mono">
+                            {target.platform} · {target.id}
+                          </span>
+                        </div>
+                        {!readOnly && (
+                          <Button
+                            type="button"
+                            size="icon-xs"
+                            variant="ghost"
+                            aria-label={t('common.remove')}
+                            onClick={() => removeTarget(index)}
+                          >
+                            <IconX className="size-3.5" />
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {!readOnly && (
+                  <div className="flex flex-wrap gap-2">
+                    <Select
+                      value={newKind}
+                      onValueChange={(value) => {
+                        if (value === 'guild' || value === 'direct') setNewKind(value)
+                      }}
+                    >
+                      <SelectTrigger size="sm" className="w-24">
+                        <SelectValue>{t(`common.${newKind}`)}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectItem value="guild">{t('common.guild')}</SelectItem>
+                          <SelectItem value="direct">{t('common.direct')}</SelectItem>
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                    <Input
+                      className="h-8 w-28 font-mono text-xs"
+                      value={newPlatform}
+                      onChange={(event) => setNewPlatform(event.target.value)}
+                      placeholder="onebot"
+                    />
+                    <Input
+                      className="h-8 min-w-36 flex-1 font-mono text-xs"
+                      value={newTargetId}
+                      onChange={(event) => setNewTargetId(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          addTarget()
+                        }
+                      }}
+                      placeholder={t(newKind === 'guild' ? 'groups.guildIdPlaceholder' : 'groups.userIdPlaceholder')}
+                    />
+                    <Button type="button" size="sm" variant="outline" onClick={addTarget}>
+                      {t('common.add')}
+                    </Button>
+                  </div>
+                )}
+              </Field>
+            )}
+
             <Field>
-              <FieldLabel>{t('groups.scopeMode')}</FieldLabel>
-              <div className="flex gap-2 pt-1">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={scopeMode === 'explicit' ? 'default' : 'outline'}
-                  onClick={() => setScopeMode('explicit')}
-                >
-                  {t('groups.explicit')}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={scopeMode === 'all-matched' ? 'default' : 'outline'}
-                  onClick={() => setScopeMode('all-matched')}
-                >
-                  {t('groups.allMatched')}
-                </Button>
+              <FieldLabel>{t('groups.shares')}</FieldLabel>
+              <div className="divide-y rounded-lg border px-3.5">
+                <SettingRow
+                  className="py-3"
+                  title={t('groups.shareMemory')}
+                  description={t('groups.shareMemoryHint')}
+                  control={<Switch size="sm" disabled={readOnly} checked={memory} onCheckedChange={setMemory} />}
+                />
+                <SettingRow
+                  className="py-3"
+                  title={t('groups.shareCharacterMemory')}
+                  description={t('groups.shareCharacterMemoryHint')}
+                  control={
+                    <Switch
+                      size="sm"
+                      disabled={readOnly}
+                      checked={characterMemory}
+                      onCheckedChange={setCharacterMemory}
+                    />
+                  }
+                />
+                <SettingRow
+                  className="py-3"
+                  title={t('groups.shareImpression')}
+                  description={t('groups.shareImpressionHint')}
+                  control={
+                    <Switch size="sm" disabled={readOnly} checked={impression} onCheckedChange={setImpression} />
+                  }
+                />
+                <SettingRow
+                  className="py-3"
+                  title={t('groups.failover')}
+                  description={t('groups.failoverHint')}
+                  control={
+                    <Switch
+                      size="sm"
+                      disabled={readOnly}
+                      checked={failoverDelivery}
+                      onCheckedChange={setFailoverDelivery}
+                    />
+                  }
+                />
               </div>
             </Field>
           </div>
 
-          {scopeMode === 'explicit' && (
-            <Field>
-              <FieldLabel>{t('groups.targets')}</FieldLabel>
-              <Textarea
-                rows={3}
-                value={targetsText}
-                onChange={(e) => setTargetsText(e.target.value)}
-                placeholder={'guild:onebot:123456\ndirect:onebot:999999'}
-                className="font-mono text-xs"
-              />
-            </Field>
-          )}
-
-          <Field>
-            <FieldLabel>{t('groups.shares')}</FieldLabel>
-            <div className="flex flex-wrap gap-4 pt-1 text-sm">
-              <label className="inline-flex cursor-pointer items-center gap-2">
-                <Checkbox checked={enabled} onCheckedChange={(v) => setEnabled(v === true)} />
-                <span>{t('common.enabled')}</span>
-              </label>
-              <label className="inline-flex cursor-pointer items-center gap-2">
-                <Checkbox checked={memory} onCheckedChange={(v) => setMemory(v === true)} />
-                <span>{t('groups.shareMemory')}</span>
-              </label>
-              <label className="inline-flex cursor-pointer items-center gap-2">
-                <Checkbox checked={characterMemory} onCheckedChange={(v) => setCharacterMemory(v === true)} />
-                <span>{t('groups.shareCharacterMemory')}</span>
-              </label>
-              <label className="inline-flex cursor-pointer items-center gap-2">
-                <Checkbox checked={impression} onCheckedChange={(v) => setImpression(v === true)} />
-                <span>{t('groups.shareImpression')}</span>
-              </label>
-              <label className="inline-flex cursor-pointer items-center gap-2">
-                <Checkbox checked={failoverDelivery} onCheckedChange={(v) => setFailoverDelivery(v === true)} />
-                <span>{t('groups.failoverDelivery')}</span>
-              </label>
+          <DialogFooter className="border-t px-5 py-3 sm:justify-between">
+            <div>
+              {!readOnly && !isNew && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="text-destructive hover:text-destructive"
+                  disabled={saving}
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  <IconTrash />
+                  {t('common.delete')}
+                </Button>
+              )}
             </div>
-          </Field>
-        </div>
+            <div className="flex items-center gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={onClose}>
+                {t(readOnly ? 'common.close' : 'common.cancel')}
+              </Button>
+              {!readOnly && (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={saving || (name.trim() === '' && id.trim() === '')}
+                  onClick={() => void save()}
+                >
+                  {t('common.save')}
+                </Button>
+              )}
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
-            {t('common.cancel')}
-          </Button>
-          <Button type="button" disabled={saving || id.trim() === ''} onClick={() => void save()}>
-            {t('common.save')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('groups.deleteTitle', { name: initial.name || initial.id })}</AlertDialogTitle>
+            <AlertDialogDescription>{t('groups.deleteBody')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => void remove()}>
+              {t('common.delete')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   )
 }

@@ -1,12 +1,16 @@
 import * as React from 'react'
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input } from '@chatluna/ui-kit'
+import { Button, EmptyState, FilterChips, Input, matchesQuery, SearchBox } from '@chatluna/ui-kit'
 import { apiErrorMessage, callAction, toast, useTranslate } from '@chatluna/ui-client/client'
-import { IconCheck, IconX } from '@tabler/icons-react'
-import type { PlatformRequest } from 'chatluna-plugin-platform-requests'
+import type { PlatformRequest, PlatformRequestKind } from 'chatluna-plugin-platform-requests'
 import type { PlatformRequestsSnapshot } from '../src/types'
+import { ALL_KINDS, BotInline, KIND_ICON, stickyToolbarClass } from './common'
+
+type KindFilter = 'all' | PlatformRequestKind
 
 export function PendingTab({ snapshot }: { snapshot: PlatformRequestsSnapshot }) {
   const t = useTranslate('platform-requests')
+  const [query, setQuery] = React.useState('')
+  const [kindFilter, setKindFilter] = React.useState<KindFilter>('all')
   const [notes, setNotes] = React.useState<Record<string, string>>({})
   const [busyId, setBusyId] = React.useState<string>()
 
@@ -32,63 +36,100 @@ export function PendingTab({ snapshot }: { snapshot: PlatformRequestsSnapshot })
 
   if (snapshot.pending.length === 0) {
     return (
-      <Card>
-        <CardContent className="py-10 text-center text-sm text-muted-foreground">{t('pending.empty')}</CardContent>
-      </Card>
+      <div className="pt-4">
+        <EmptyState title={t('pending.emptyTitle')} hint={t('pending.emptyHint')} />
+      </div>
     )
   }
 
+  const searched = snapshot.pending.filter((item) => {
+    const bot = snapshot.bots.find((b) => b.key === `${item.platform}:${item.selfId}`)
+    return matchesQuery(query, item.username, item.userId, item.guildId, item.comment, bot?.name, item.selfId)
+  })
+  const visible = searched.filter((item) => kindFilter === 'all' || item.kind === kindFilter)
+
   return (
-    <div className="grid gap-3">
-      {snapshot.pending.map((request) => {
-        const botKey = `${request.platform}:${request.selfId}`
-        const botInfo = snapshot.bots.find((item) => item.key === botKey)
-        const applicant = request.username ? `${request.username} (${request.userId})` : request.userId
-        const isBusy = busyId === request.id
-        return (
-          <Card key={request.id}>
-            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="secondary">{t(`kinds.${request.kind}`)}</Badge>
-                <CardTitle className="text-base">{applicant}</CardTitle>
-                <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{request.id}</code>
-              </div>
-              <Badge variant="outline" className="font-mono text-xs">
-                {t('pending.receivingBot')}: {botInfo ? `${botInfo.name} (${botKey})` : botKey}
-              </Badge>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm">
-              {request.guildId && (
-                <div className="text-xs text-muted-foreground">
-                  {t('pending.guild')}: <code className="font-mono">{request.guildId}</code>
+    <div className="space-y-3">
+      <div className={stickyToolbarClass}>
+        <SearchBox
+          value={query}
+          onChange={setQuery}
+          placeholder={t('pending.search')}
+          clearLabel={t('common.clear')}
+        />
+        <FilterChips<KindFilter>
+          label={t('pending.filter')}
+          value={kindFilter}
+          options={(['all', ...ALL_KINDS] satisfies KindFilter[]).map((value) => ({
+            value,
+            label: value === 'all' ? t('common.all') : t(`kinds.${value}`),
+            count: value === 'all' ? searched.length : searched.filter((item) => item.kind === value).length
+          }))}
+          onChange={setKindFilter}
+        />
+      </div>
+
+      {visible.length === 0 ? (
+        <EmptyState art="search" title={t('common.noMatch')} />
+      ) : (
+        <div className="max-w-3xl space-y-3">
+          {visible.map((request) => {
+            const botKey = `${request.platform}:${request.selfId}`
+            const who = request.username ? `${request.username} (${request.userId})` : request.userId
+            const KindIcon = KIND_ICON[request.kind]
+            const isBusy = busyId === request.id
+            const sentence =
+              request.kind === 'friend'
+                ? t('pending.sentence.friend', { who })
+                : t(`pending.sentence.${request.kind}`, { who, guild: request.guildId || '-' })
+            return (
+              <div key={request.id} className="space-y-3 rounded-lg border p-4">
+                <div className="flex items-start gap-3">
+                  <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                    <KindIcon className="size-3.5" />
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="text-sm font-medium text-foreground">{sentence}</p>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      <BotInline botKey={botKey} bots={snapshot.bots} />
+                      <span>{t(`kinds.${request.kind}`)}</span>
+                    </div>
+                  </div>
                 </div>
-              )}
-              <div className="rounded-md border bg-muted/40 px-3 py-2">
-                <div className="mb-1 text-xs text-muted-foreground">{t('pending.comment')}</div>
-                <p className="whitespace-pre-wrap text-sm">{request.comment || t('pending.emptyComment')}</p>
+
+                {request.comment && (
+                  <p className="border-l-2 border-border pl-3 text-sm whitespace-pre-wrap text-muted-foreground">
+                    {request.comment}
+                  </p>
+                )}
+
+                {snapshot.canManage && (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <Input
+                      className="h-8 min-w-48 flex-1 text-sm"
+                      value={notes[request.id] ?? ''}
+                      onChange={(event) => setNotes((prev) => ({ ...prev, [request.id]: event.target.value }))}
+                      placeholder={t('pending.notePlaceholder')}
+                    />
+                    <Button size="sm" disabled={isBusy} onClick={() => void settle(request, true)}>
+                      {t('pending.approve')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-destructive hover:text-destructive"
+                      disabled={isBusy}
+                      onClick={() => void settle(request, false)}
+                    >
+                      {t('pending.reject')}
+                    </Button>
+                  </div>
+                )}
               </div>
-              {snapshot.canManage && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Input
-                    className="min-w-56 flex-1"
-                    value={notes[request.id] ?? ''}
-                    onChange={(e) => setNotes((prev) => ({ ...prev, [request.id]: e.target.value }))}
-                    placeholder={t('pending.notePlaceholder')}
-                  />
-                  <Button size="sm" disabled={isBusy} onClick={() => void settle(request, true)}>
-                    <IconCheck className="size-4" />
-                    {t('pending.approve')}
-                  </Button>
-                  <Button size="sm" variant="outline" disabled={isBusy} onClick={() => void settle(request, false)}>
-                    <IconX className="size-4" />
-                    {t('pending.reject')}
-                  </Button>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )
-      })}
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }
