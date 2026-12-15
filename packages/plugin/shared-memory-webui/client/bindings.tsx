@@ -46,7 +46,7 @@ export function BindingsTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
   const emptyBinding = (): UserIdentityBinding => ({
     id: '',
     label: '',
-    canonicalPlatform: snapshot.bots[0]?.platform ?? 'qq',
+    canonicalPlatform: snapshot.bots[0]?.platform ?? '',
     canonicalUserId: '',
     accounts: []
   })
@@ -143,7 +143,7 @@ export function BindingsTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
           initial={editing.binding}
           isNew={editing.isNew}
           readOnly={!editable || (!editing.isNew && editing.binding.source === 'config')}
-          defaultPlatform={snapshot.bots[0]?.platform ?? 'qq'}
+          defaultPlatform={snapshot.bots[0]?.platform ?? ''}
           onClose={() => setEditing(undefined)}
         />
       )}
@@ -236,62 +236,61 @@ function BindingDialog({
         }}
       >
         <DialogContent className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
-          <DialogHeader className="border-b px-5 py-4 pr-12">
+          <DialogHeader className="border-b px-5 py-3.5 pr-12">
             <DialogTitle>
               {readOnly ? t('bindings.dialogView') : t(isNew ? 'bindings.dialogCreate' : 'bindings.dialogEdit')}
             </DialogTitle>
-            <DialogDescription>
-              {readOnly ? t('common.readOnlyHint') : t('bindings.dialogHint')}
-            </DialogDescription>
+            {readOnly && <DialogDescription>{t('common.readOnlyHint')}</DialogDescription>}
           </DialogHeader>
 
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field>
+              <Field className="gap-1.5">
                 <FieldLabel>{t('bindings.label')}</FieldLabel>
                 <Input
+                  className="h-(--control-height-sm) rounded-md"
                   disabled={readOnly}
                   value={label}
                   onChange={(event) => setLabel(event.target.value)}
                   placeholder={t('bindings.labelPlaceholder')}
                 />
               </Field>
-              <Field>
+              <Field className="gap-1.5">
                 <FieldLabel>{t('bindings.id')}</FieldLabel>
                 <Input
                   disabled={!isNew || readOnly}
                   value={id}
                   onChange={(event) => setId(event.target.value)}
                   placeholder={t('groups.idPlaceholder')}
-                  className="font-mono text-xs"
+                  className="h-(--control-height-sm) rounded-md font-mono text-xs"
                 />
               </Field>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field>
+              <Field className="gap-1.5">
                 <FieldLabel>{t('bindings.canonicalPlatform')}</FieldLabel>
                 <Input
                   disabled={readOnly}
                   value={canonicalPlatform}
                   onChange={(event) => setCanonicalPlatform(event.target.value)}
                   placeholder="qq"
-                  className="font-mono text-xs"
+                  className="h-(--control-height-sm) rounded-md font-mono text-xs"
                 />
               </Field>
-              <Field>
+              <Field className="gap-1.5">
                 <FieldLabel>{t('bindings.canonicalUserId')}</FieldLabel>
                 <Input
                   disabled={readOnly}
                   value={canonicalUserId}
                   onChange={(event) => setCanonicalUserId(event.target.value)}
                   placeholder="10001"
-                  className="font-mono text-xs"
+                  className="h-(--control-height-sm) rounded-md font-mono text-xs"
                 />
               </Field>
             </div>
 
-            <Field>
+            <Field className="gap-1.5">
               <FieldLabel>{t('bindings.accounts')}</FieldLabel>
               {accounts.length > 0 && (
                 <div className="divide-y overflow-hidden rounded-lg border">
@@ -317,15 +316,15 @@ function BindingDialog({
                 </div>
               )}
               {!readOnly && (
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Input
-                    className="h-8 w-24 font-mono text-xs"
+                    className="h-(--control-height-sm) w-20 rounded-md font-mono text-xs"
                     value={accPlatform}
                     onChange={(event) => setAccPlatform(event.target.value)}
                     placeholder={t('common.platform')}
                   />
                   <Input
-                    className="h-8 min-w-32 flex-1 font-mono text-xs"
+                    className="h-(--control-height-sm) min-w-32 flex-1 rounded-md font-mono text-xs"
                     value={accUserId}
                     onChange={(event) => setAccUserId(event.target.value)}
                     onKeyDown={(event) => {
@@ -337,7 +336,7 @@ function BindingDialog({
                     placeholder={t('bindings.accountUserPlaceholder')}
                   />
                   <Input
-                    className="h-8 w-28 font-mono text-xs"
+                    className="h-(--control-height-sm) w-28 rounded-md font-mono text-xs"
                     value={accSelfId}
                     onChange={(event) => setAccSelfId(event.target.value)}
                     placeholder={t('bindings.accountBotPlaceholder')}

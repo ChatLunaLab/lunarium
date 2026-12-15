@@ -55,11 +55,13 @@ async function requireView(ctx: Context, context?: StateContext): Promise<void> 
   }
 }
 
+const WEB_PLATFORMS = new Set(['web', 'webui'])
+
 function listBotOptions(ctx: Context): RequestBotOptionView[] {
   const seen = new Set<string>()
   const result: RequestBotOptionView[] = []
   for (const bot of ctx.satori.bots) {
-    if (!bot.platform || !bot.selfId) continue
+    if (!bot.platform || !bot.selfId || WEB_PLATFORMS.has(bot.platform)) continue
     const key = `${bot.platform}:${bot.selfId}`
     if (seen.has(key)) continue
     seen.add(key)

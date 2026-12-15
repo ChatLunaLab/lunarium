@@ -42,7 +42,6 @@ groups:
   dialogCreate: 新建共享组
   dialogEdit: 编辑共享组
   dialogView: 查看共享组
-  dialogHint: 组内机器人共用以下记忆数据，修改或清空会同步影响成员。
   name: 名称
   namePlaceholder: 例如：主号与备用号
   id: 标识
@@ -51,25 +50,20 @@ groups:
   noOnlineBots: 当前暂无在线机器人，可手动添加。
   customBotPlaceholder: 手动添加（如 onebot:123456）
   preset: 统一预设
-  presetNone: 不指定
-  presetHint: 可选；限定仅对该预设启用共享。
+  presetNone: 不限预设
   scopeMode: 生效范围
   explicit: 指定会话
   allMatched: 全部会话
-  explicitHint: 仅在下方列出的群聊或私聊中共享记忆。
-  allMatchedHint: 组内机器人只要处于同一群聊或与同一人私聊，就自动共享。
   targets: 指定会话
   guildIdPlaceholder: 群号
   userIdPlaceholder: 用户 ID
   shares: 共享内容
   shareMemory: 长期记忆
-  shareMemoryHint: 共用长期记忆条目与检索结果。
   shareCharacterMemory: 角色聊天记忆
-  shareCharacterMemoryHint: 共用角色引擎的会话记忆摘要。
   shareImpression: 人物印象与好感
-  shareImpressionHint: 共用对用户的人物印象和好感度。
   failover: 离线代发
-  failoverHint: 主机器人离线时，由同组在线机器人代为发送回复。
+  failoverHint: 主机器人离线时由在线成员代发
+  scopeHint: 组内成员共用已开启的数据，修改或清空会同步生效。
   deleteTitle: '删除共享组「{name}」？'
   deleteBody: 已保存的记忆不会丢失，成员机器人将恢复各自独立读写。
 bindings:
@@ -81,7 +75,6 @@ bindings:
   dialogCreate: 添加账号关联
   dialogEdit: 编辑账号关联
   dialogView: 查看账号关联
-  dialogHint: 将不同机器人下属于同一用户的账号合并到同一份人物印象。
   label: 备注名
   labelPlaceholder: 例如：小明
   id: 标识
@@ -89,7 +82,7 @@ bindings:
   canonicalUserId: 主用户 ID
   accounts: 关联账号
   accountUserPlaceholder: 用户 ID / openid
-  accountBotPlaceholder: 机器人 ID（可选）
+  accountBotPlaceholder: 机器人 ID
   accountsHint: 机器人 ID 留空表示该平台下所有机器人通用。
   deleteTitle: '删除账号关联「{name}」？'
   deleteBody: 删除后，这些账号将不再共用同一份人物印象。

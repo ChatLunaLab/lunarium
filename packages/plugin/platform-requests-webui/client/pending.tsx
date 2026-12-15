@@ -106,7 +106,7 @@ export function PendingTab({ snapshot }: { snapshot: PlatformRequestsSnapshot })
                 {snapshot.canManage && (
                   <div className="flex flex-wrap items-center gap-2 pt-0.5">
                     <Input
-                      className="h-8 min-w-48 flex-1 text-sm"
+                      className="h-(--control-height-sm) min-w-48 flex-1 rounded-md text-xs"
                       value={notes[request.id] ?? ''}
                       onChange={(event) => setNotes((prev) => ({ ...prev, [request.id]: event.target.value }))}
                       placeholder={t('pending.notePlaceholder')}

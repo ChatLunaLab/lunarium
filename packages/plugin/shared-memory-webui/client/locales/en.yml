@@ -42,7 +42,6 @@ groups:
   dialogCreate: New sharing group
   dialogEdit: Edit sharing group
   dialogView: View sharing group
-  dialogHint: Member bots read and write the same memory data; edits apply to all of them.
   name: Name
   namePlaceholder: e.g. Main & Backup
   id: ID
@@ -52,24 +51,19 @@ groups:
   customBotPlaceholder: Add manually (e.g. onebot:123456)
   preset: Preset
   presetNone: Any preset
-  presetHint: Optional; limit sharing to a specific preset.
   scopeMode: Scope
   explicit: Specific chats
   allMatched: All chats
-  explicitHint: Share only in the groups or DMs listed below.
-  allMatchedHint: Share automatically whenever member bots are in the same group or DM.
   targets: Target chats
   guildIdPlaceholder: Group ID
   userIdPlaceholder: User ID
   shares: Shared data
   shareMemory: Long-term memory
-  shareMemoryHint: Share saved memory entries and recall results.
   shareCharacterMemory: Character chat memory
-  shareCharacterMemoryHint: Share character engine conversation summaries.
   shareImpression: Impressions & favor
-  shareImpressionHint: Share per-user impressions and favorability.
   failover: Offline failover
-  failoverHint: Let an online sibling bot send replies when the primary bot is offline.
+  failoverHint: Let an online member send replies when primary is offline
+  scopeHint: Member bots share enabled data; edits apply to all of them.
   deleteTitle: 'Delete sharing group "{name}"?'
   deleteBody: Stored memories are kept; member bots return to separate scopes.
 bindings:
@@ -81,7 +75,6 @@ bindings:
   dialogCreate: Link user accounts
   dialogEdit: Edit linked accounts
   dialogView: View linked accounts
-  dialogHint: Map separate per-bot IDs of one user to the same impression profile.
   label: Label
   labelPlaceholder: e.g. Alice
   id: ID
@@ -89,7 +82,7 @@ bindings:
   canonicalUserId: Primary user ID
   accounts: Linked accounts
   accountUserPlaceholder: User ID / openid
-  accountBotPlaceholder: Bot ID (optional)
+  accountBotPlaceholder: Bot ID
   accountsHint: Leave bot ID empty to match any bot on that platform.
   deleteTitle: 'Delete linked account "{name}"?'
   deleteBody: These accounts will stop sharing the same impression profile.

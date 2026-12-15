@@ -35,7 +35,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  SettingRow,
   Switch,
   ToggleGroup,
   ToggleGroupItem
@@ -270,7 +269,7 @@ function GroupDialog({
   const [scopeMode, setScopeMode] = React.useState<'explicit' | 'all-matched'>(initial.scopeMode)
   const [targets, setTargets] = React.useState<SharingTarget[]>([...initial.targets])
   const [newKind, setNewKind] = React.useState<SharingTargetKind>('guild')
-  const [newPlatform, setNewPlatform] = React.useState(snapshot.bots[0]?.platform ?? 'onebot')
+  const [newPlatform, setNewPlatform] = React.useState(snapshot.bots[0]?.platform ?? '')
   const [newTargetId, setNewTargetId] = React.useState('')
   const [memory, setMemory] = React.useState(initial.shares.memory)
   const [characterMemory, setCharacterMemory] = React.useState(initial.shares.characterMemory)
@@ -361,20 +360,19 @@ function GroupDialog({
         }}
       >
         <DialogContent className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
-          <DialogHeader className="border-b px-5 py-4 pr-12">
+          <DialogHeader className="border-b px-5 py-3.5 pr-12">
             <DialogTitle>
               {readOnly ? t('groups.dialogView') : t(isNew ? 'groups.dialogCreate' : 'groups.dialogEdit')}
             </DialogTitle>
-            <DialogDescription>
-              {readOnly ? t('common.readOnlyHint') : t('groups.dialogHint')}
-            </DialogDescription>
+            {readOnly && <DialogDescription>{t('common.readOnlyHint')}</DialogDescription>}
           </DialogHeader>
 
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field>
+              <Field className="gap-1.5">
                 <FieldLabel>{t('groups.name')}</FieldLabel>
                 <Input
+                  className="h-(--control-height-sm) rounded-md"
                   disabled={readOnly}
                   value={name}
                   onChange={(event) => {
@@ -392,7 +390,7 @@ function GroupDialog({
                   placeholder={t('groups.namePlaceholder')}
                 />
               </Field>
-              <Field>
+              <Field className="gap-1.5">
                 <FieldLabel>{t('groups.id')}</FieldLabel>
                 <Input
                   disabled={!isNew || readOnly}
@@ -402,12 +400,12 @@ function GroupDialog({
                     setId(event.target.value)
                   }}
                   placeholder={t('groups.idPlaceholder')}
-                  className="font-mono text-xs"
+                  className="h-(--control-height-sm) rounded-md font-mono text-xs"
                 />
               </Field>
             </div>
 
-            <Field>
+            <Field className="gap-1.5">
               <FieldLabel>{t('groups.bots')}</FieldLabel>
               {snapshot.bots.length > 0 ? (
                 <div className="divide-y overflow-hidden rounded-lg border">
@@ -417,7 +415,7 @@ function GroupDialog({
                       <label
                         key={item.key}
                         className={cn(
-                          'flex cursor-pointer items-center gap-3 px-3 py-2 text-sm transition-colors hover:bg-muted/45',
+                          'flex cursor-pointer items-center gap-2.5 px-3 py-1.5 text-sm transition-colors hover:bg-muted/45',
                           readOnly && 'pointer-events-none opacity-65'
                         )}
                       >
@@ -426,8 +424,8 @@ function GroupDialog({
                           disabled={readOnly}
                           onCheckedChange={() => toggleBot(item.key)}
                         />
-                        <BotAvatar bot={item} size={22} />
-                        <span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
+                        <BotAvatar bot={item} size={20} />
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{item.name}</span>
                         <span className="hidden font-mono text-xs text-muted-foreground sm:inline">
                           {item.platform} · {item.selfId}
                         </span>
@@ -447,7 +445,7 @@ function GroupDialog({
               )}
 
               {extraBotKeys.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
                   {extraBotKeys.map((key) => (
                     <Badge key={key} variant="secondary" className="gap-1 pr-1 font-mono text-xs">
                       {key}
@@ -467,7 +465,7 @@ function GroupDialog({
               )}
 
               {!readOnly && (
-                <div className="mt-2 flex gap-2">
+                <div className="flex items-center gap-2">
                   <Input
                     value={customBot}
                     onChange={(event) => setCustomBot(event.target.value)}
@@ -478,7 +476,7 @@ function GroupDialog({
                       }
                     }}
                     placeholder={t('groups.customBotPlaceholder')}
-                    className="h-8 font-mono text-xs"
+                    className="h-(--control-height-sm) rounded-md font-mono text-xs"
                   />
                   <Button type="button" size="sm" variant="outline" onClick={addCustomBot}>
                     {t('common.add')}
@@ -487,40 +485,40 @@ function GroupDialog({
               )}
             </Field>
 
-            <Field>
-              <FieldLabel>{t('groups.preset')}</FieldLabel>
-              <Select
-                value={preset || NO_PRESET}
-                disabled={readOnly}
-                onValueChange={(value) => {
-                  if (value === null) return
-                  setPreset(value === NO_PRESET ? '' : value)
-                }}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue>{presetLabel}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value={NO_PRESET}>{t('groups.presetNone')}</SelectItem>
-                    {snapshot.presets.map((item) => (
-                      <SelectItem key={item.id} value={item.id}>
-                        {item.name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-              <FieldDescription>{t('groups.presetHint')}</FieldDescription>
-            </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field className="gap-1.5">
+                <FieldLabel>{t('groups.preset')}</FieldLabel>
+                <Select
+                  value={preset || NO_PRESET}
+                  disabled={readOnly}
+                  onValueChange={(value) => {
+                    if (value === null) return
+                    setPreset(value === NO_PRESET ? '' : value)
+                  }}
+                >
+                  <SelectTrigger size="sm" className="w-full">
+                    <SelectValue>{presetLabel}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value={NO_PRESET}>{t('groups.presetNone')}</SelectItem>
+                      {snapshot.presets.map((item) => (
+                        <SelectItem key={item.id} value={item.id}>
+                          {item.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
 
-            <Field className="gap-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <Field className="gap-1.5">
                 <FieldTitle id={scopeId}>{t('groups.scopeMode')}</FieldTitle>
                 <ToggleGroup
                   variant="outline"
                   size="sm"
                   spacing={0}
+                  className="w-full"
                   aria-labelledby={scopeId}
                   disabled={readOnly}
                   value={[scopeMode]}
@@ -529,23 +527,20 @@ function GroupDialog({
                     else if (next.includes('all-matched') && scopeMode !== 'all-matched') setScopeMode('all-matched')
                   }}
                 >
-                  <ToggleGroupItem value="explicit" className="gap-1.5 px-2.5">
+                  <ToggleGroupItem value="explicit" className="flex-1 gap-1.5 px-2.5">
                     <IconListCheck className="size-3.5" />
                     {t('groups.explicit')}
                   </ToggleGroupItem>
-                  <ToggleGroupItem value="all-matched" className="gap-1.5 px-2.5">
+                  <ToggleGroupItem value="all-matched" className="flex-1 gap-1.5 px-2.5">
                     <IconWorld className="size-3.5" />
                     {t('groups.allMatched')}
                   </ToggleGroupItem>
                 </ToggleGroup>
-              </div>
-              <FieldDescription>
-                {t(scopeMode === 'explicit' ? 'groups.explicitHint' : 'groups.allMatchedHint')}
-              </FieldDescription>
-            </Field>
+              </Field>
+            </div>
 
             {scopeMode === 'explicit' && (
-              <Field>
+              <Field className="gap-1.5">
                 <FieldLabel>{t('groups.targets')}</FieldLabel>
                 {targets.length > 0 && (
                   <div className="divide-y overflow-hidden rounded-lg border">
@@ -578,7 +573,7 @@ function GroupDialog({
                   </div>
                 )}
                 {!readOnly && (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Select
                       value={newKind}
                       onValueChange={(value) => {
@@ -596,13 +591,13 @@ function GroupDialog({
                       </SelectContent>
                     </Select>
                     <Input
-                      className="h-8 w-28 font-mono text-xs"
+                      className="h-(--control-height-sm) w-24 rounded-md font-mono text-xs"
                       value={newPlatform}
                       onChange={(event) => setNewPlatform(event.target.value)}
-                      placeholder="onebot"
+                      placeholder="qq"
                     />
                     <Input
-                      className="h-8 min-w-36 flex-1 font-mono text-xs"
+                      className="h-(--control-height-sm) min-w-36 flex-1 rounded-md font-mono text-xs"
                       value={newTargetId}
                       onChange={(event) => setNewTargetId(event.target.value)}
                       onKeyDown={(event) => {
@@ -621,50 +616,36 @@ function GroupDialog({
               </Field>
             )}
 
-            <Field>
+            <Field className="gap-1.5">
               <FieldLabel>{t('groups.shares')}</FieldLabel>
-              <div className="divide-y rounded-lg border px-3.5">
-                <SettingRow
-                  className="py-3"
-                  title={t('groups.shareMemory')}
-                  description={t('groups.shareMemoryHint')}
-                  control={<Switch size="sm" disabled={readOnly} checked={memory} onCheckedChange={setMemory} />}
+              <div className="divide-y rounded-lg border px-3">
+                <ToggleRow
+                  label={t('groups.shareMemory')}
+                  checked={memory}
+                  disabled={readOnly}
+                  onCheckedChange={setMemory}
                 />
-                <SettingRow
-                  className="py-3"
-                  title={t('groups.shareCharacterMemory')}
-                  description={t('groups.shareCharacterMemoryHint')}
-                  control={
-                    <Switch
-                      size="sm"
-                      disabled={readOnly}
-                      checked={characterMemory}
-                      onCheckedChange={setCharacterMemory}
-                    />
-                  }
+                <ToggleRow
+                  label={t('groups.shareCharacterMemory')}
+                  checked={characterMemory}
+                  disabled={readOnly}
+                  onCheckedChange={setCharacterMemory}
                 />
-                <SettingRow
-                  className="py-3"
-                  title={t('groups.shareImpression')}
-                  description={t('groups.shareImpressionHint')}
-                  control={
-                    <Switch size="sm" disabled={readOnly} checked={impression} onCheckedChange={setImpression} />
-                  }
+                <ToggleRow
+                  label={t('groups.shareImpression')}
+                  checked={impression}
+                  disabled={readOnly}
+                  onCheckedChange={setImpression}
                 />
-                <SettingRow
-                  className="py-3"
-                  title={t('groups.failover')}
-                  description={t('groups.failoverHint')}
-                  control={
-                    <Switch
-                      size="sm"
-                      disabled={readOnly}
-                      checked={failoverDelivery}
-                      onCheckedChange={setFailoverDelivery}
-                    />
-                  }
+                <ToggleRow
+                  label={t('groups.failover')}
+                  hint={t('groups.failoverHint')}
+                  checked={failoverDelivery}
+                  disabled={readOnly}
+                  onCheckedChange={setFailoverDelivery}
                 />
               </div>
+              <FieldDescription>{t('groups.scopeHint')}</FieldDescription>
             </Field>
           </div>
 
@@ -718,5 +699,29 @@ function GroupDialog({
         </AlertDialogContent>
       </AlertDialog>
     </>
+  )
+}
+
+function ToggleRow({
+  label,
+  hint,
+  checked,
+  disabled,
+  onCheckedChange
+}: {
+  label: string
+  hint?: string
+  checked: boolean
+  disabled: boolean
+  onCheckedChange(checked: boolean): void
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-2">
+      <div className="min-w-0">
+        <div className="text-[13px] font-medium text-foreground">{label}</div>
+        {hint && <div className="text-xs text-muted-foreground">{hint}</div>}
+      </div>
+      <Switch size="sm" disabled={disabled} checked={checked} onCheckedChange={onCheckedChange} />
+    </div>
   )
 }

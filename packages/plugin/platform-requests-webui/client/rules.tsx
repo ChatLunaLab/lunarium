@@ -303,27 +303,27 @@ function RuleDialog({
         }}
       >
         <DialogContent className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
-          <DialogHeader className="border-b px-5 py-4 pr-12">
+          <DialogHeader className="border-b px-5 py-3.5 pr-12">
             <DialogTitle>
               {readOnly ? t('rules.dialogView') : t(initial ? 'rules.dialogEdit' : 'rules.dialogCreate')}
             </DialogTitle>
             {readOnly && <DialogDescription>{t('rules.readOnlyHint')}</DialogDescription>}
           </DialogHeader>
 
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
-            <Field>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+            <Field className="gap-1.5">
               <FieldLabel>{t('rules.bot')}</FieldLabel>
               <Select value={bot} disabled={readOnly} onValueChange={(value) => value !== null && setBot(value)}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger size="sm" className="w-full">
                   <SelectValue>
                     {bot === '*' ? (
                       <span className="inline-flex items-center gap-2">
-                        <IconRobot className="size-4 text-muted-foreground" />
+                        <IconRobot className="size-3.5 text-muted-foreground" />
                         {t('common.anyBot')}
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-2">
-                        <BotAvatar bot={selectedBot} size={18} />
+                        <BotAvatar bot={selectedBot} size={16} />
                         {selectedBot ? selectedBot.name : bot}
                       </span>
                     )}
@@ -335,7 +335,7 @@ function RuleDialog({
                     {snapshot.bots.map((item) => (
                       <SelectItem key={item.key} value={item.key}>
                         <span className="inline-flex items-center gap-2">
-                          <BotAvatar bot={item} size={18} />
+                          <BotAvatar bot={item} size={16} />
                           <span>{item.name}</span>
                           <span className="text-xs text-muted-foreground">
                             {item.online ? t('common.online') : t('common.offline')}
@@ -348,7 +348,7 @@ function RuleDialog({
               </Select>
             </Field>
 
-            <Field>
+            <Field className="gap-1.5">
               <FieldLabel>{t('rules.kinds')}</FieldLabel>
               <div className="flex flex-wrap gap-2">
                 {ALL_KINDS.map((kind) => {
@@ -357,7 +357,7 @@ function RuleDialog({
                     <label
                       key={kind}
                       className={cn(
-                        'inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-colors',
+                        'inline-flex h-(--control-height-sm) cursor-pointer items-center gap-2 rounded-md border px-2.5 text-[12.5px] transition-colors',
                         checked ? 'border-primary/40 bg-primary/5 text-foreground' : 'text-muted-foreground hover:bg-muted/50',
                         readOnly && 'pointer-events-none opacity-60'
                       )}
@@ -400,7 +400,7 @@ function RuleDialog({
             </Field>
 
             {action === 'agent' && (
-              <Field>
+              <Field className="gap-1.5">
                 <FieldLabel>{t('rules.destination')}</FieldLabel>
                 <Select
                   value={selectDestValue}
@@ -416,7 +416,7 @@ function RuleDialog({
                     }
                   }}
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger size="sm" className="w-full">
                     <SelectValue>
                       {selectDestValue === CUSTOM_DEST
                         ? t('rules.destinationCustom')
@@ -436,7 +436,7 @@ function RuleDialog({
                 </Select>
                 {selectDestValue === CUSTOM_DEST && (
                   <Input
-                    className="mt-1.5 font-mono text-xs"
+                    className="h-(--control-height-sm) rounded-md font-mono text-xs"
                     disabled={readOnly}
                     value={destination}
                     onChange={(event) => setDestination(event.target.value)}
@@ -447,9 +447,10 @@ function RuleDialog({
             )}
 
             {(action === 'approve' || action === 'reject') && (
-              <Field>
+              <Field className="gap-1.5">
                 <FieldLabel>{t(action === 'approve' ? 'rules.approveComment' : 'rules.rejectComment')}</FieldLabel>
                 <Input
+                  className="h-(--control-height-sm) rounded-md"
                   disabled={readOnly}
                   value={comment}
                   onChange={(event) => setComment(event.target.value)}
@@ -458,9 +459,10 @@ function RuleDialog({
               </Field>
             )}
 
-            <Field>
+            <Field className="gap-1.5">
               <FieldLabel>{t('rules.matchComment')}</FieldLabel>
               <Input
+                className="h-(--control-height-sm) rounded-md"
                 disabled={readOnly}
                 value={matchComment}
                 onChange={(event) => setMatchComment(event.target.value)}

@@ -50,7 +50,7 @@ export function AdoptionTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
   const strategyId = React.useId()
   const [groupId, setGroupId] = React.useState(snapshot.groups[0]?.id ?? '')
   const [kind, setKind] = React.useState<SharingTargetKind>('guild')
-  const [platform, setPlatform] = React.useState(snapshot.bots[0]?.platform ?? 'onebot')
+  const [platform, setPlatform] = React.useState(snapshot.bots[0]?.platform ?? '')
   const [targetId, setTargetId] = React.useState('')
   const [presetId, setPresetId] = React.useState('')
   const [preview, setPreview] = React.useState<AdoptionPreview>()
@@ -132,7 +132,7 @@ export function AdoptionTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
       <Section title={t('adoption.targetSection')}>
         <div className="space-y-4 rounded-lg border p-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field>
+            <Field className="gap-1.5">
               <FieldLabel>{t('adoption.group')}</FieldLabel>
               <Select
                 value={resolvedGroupId}
@@ -142,7 +142,7 @@ export function AdoptionTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
                   setPreview(undefined)
                 }}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger size="sm" className="w-full">
                   <SelectValue>{activeGroup?.name || activeGroup?.id}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
@@ -157,7 +157,7 @@ export function AdoptionTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
               </Select>
             </Field>
 
-            <Field>
+            <Field className="gap-1.5">
               <FieldLabel>{t('adoption.preset')}</FieldLabel>
               <Select
                 value={presetId || AUTO_PRESET}
@@ -167,7 +167,7 @@ export function AdoptionTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
                   setPreview(undefined)
                 }}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger size="sm" className="w-full">
                   <SelectValue>{presetLabel}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
@@ -207,7 +207,7 @@ export function AdoptionTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
           )}
 
           <div className="flex flex-wrap items-end gap-3">
-            <Field>
+            <Field className="gap-1.5">
               <FieldLabel>{t('adoption.kind')}</FieldLabel>
               <ToggleGroup
                 variant="outline"
@@ -230,20 +230,20 @@ export function AdoptionTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
               </ToggleGroup>
             </Field>
 
-            <Field className="w-28">
+            <Field className="w-24 gap-1.5">
               <FieldLabel>{t('common.platform')}</FieldLabel>
               <Input
-                className="font-mono text-xs"
+                className="h-(--control-height-sm) rounded-md font-mono text-xs"
                 value={platform}
                 onChange={(event) => setPlatform(event.target.value)}
-                placeholder="onebot"
+                placeholder="qq"
               />
             </Field>
 
-            <Field className="min-w-40 flex-1">
+            <Field className="min-w-40 flex-1 gap-1.5">
               <FieldLabel>{t(kind === 'guild' ? 'adoption.guildId' : 'adoption.userId')}</FieldLabel>
               <Input
-                className="font-mono text-xs"
+                className="h-(--control-height-sm) rounded-md font-mono text-xs"
                 value={targetId}
                 onChange={(event) => setTargetId(event.target.value)}
                 onKeyDown={(event) => {
