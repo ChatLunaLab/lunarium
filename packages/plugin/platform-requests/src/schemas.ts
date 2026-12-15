@@ -52,10 +52,16 @@ export function buildBotSchema(ctx: Context): Schema {
   return Schema.union(options)
 }
 
-export async function buildDestinationSchema(ctx: Context, botFilter?: string): Promise<Schema> {
+export interface DestinationOption {
+  readonly value: string
+  readonly label: string
+  readonly kind: 'owner' | 'direct' | 'guild'
+}
+
+export async function listDestinationOptions(ctx: Context, botFilter?: string): Promise<DestinationOption[]> {
   const parsed = parseBotKey(botFilter)
-  const options: Schema[] = [
-    Schema.const(OWNER_DESTINATION).description('所有者私聊（自动解析权限中的 5 级主人）')
+  const options: DestinationOption[] = [
+    { value: OWNER_DESTINATION, label: '主人私聊（自动读取权限配置）', kind: 'owner' }
   ]
   const seen = new Set<string>([OWNER_DESTINATION])
 
@@ -74,7 +80,6 @@ export async function buildDestinationSchema(ctx: Context, botFilter?: string): 
     }
   }
 
-  // Also include owner DMs explicitly so a brand-new owner without prior history still shows up as a selectable route.
   const permissions = ctx.get('permissions')
   if (permissions !== undefined) {
     const bots = parsed
@@ -99,9 +104,14 @@ export async function buildDestinationSchema(ctx: Context, botFilter?: string): 
     const name = labels.get(peerLookupKey(identity))
     const botTag = parsed ? '' : ` · ${identity.platform}:${identity.selfId}`
     const title = name ? `[${kindLabel}] ${name} (${targetId})${botTag}` : `[${kindLabel}] ${targetId}${botTag}`
-    options.push(Schema.const(key).description(title))
+    options.push({ value: key, label: title, kind: identity.isDirect ? 'direct' : 'guild' })
   }
+  return options
+}
 
+export async function buildDestinationSchema(ctx: Context, botFilter?: string): Promise<Schema> {
+  const choices = await listDestinationOptions(ctx, botFilter)
+  const options: Schema[] = choices.map((choice) => Schema.const(choice.value).description(choice.label))
   options.push(Schema.string().description('手动输入路由键（如 satori:onebot:botId:user::ownerId）'))
   return Schema.union(options)
 }

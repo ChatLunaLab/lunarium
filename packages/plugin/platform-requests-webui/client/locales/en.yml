@@ -1,0 +1,57 @@
+navGroup: Multi-Bot
+title: Friend & Group Requests
+subtitle: Review incoming friend requests, group invitations, and join applications with per-bot routing rules
+tabs:
+  pending: Pending Requests
+  rules: Rules
+common:
+  noPermission: You do not have permission to view platform requests.
+  noDatabase: Database service is unavailable; only read-only config rules are shown.
+  anyBot: Any bot (fallback)
+  ownerDest: Owner DM (auto-resolved from permissions)
+  online: Online
+  offline: Offline
+  configSource: Config
+  dbSource: Database
+  save: Save
+  cancel: Cancel
+  edit: Edit
+  delete: Delete
+  saved: Saved
+  deleted: Deleted
+  more: View
+kinds:
+  friend: Friend request
+  guild-invite: Group invitation
+  guild-member: Join application
+actions:
+  agent: Wake AI review session
+  approve: Auto-approve
+  reject: Auto-reject
+  ignore: Ignore
+pending:
+  empty: No pending requests right now.
+  receivingBot: Receiving bot
+  applicant: Applicant
+  guild: Group
+  comment: Verification message (untrusted external input)
+  emptyComment: (empty)
+  notePlaceholder: Optional remark (for approval) or rejection reason
+  approve: Approve
+  reject: Reject
+  approved: Request approved
+  rejected: Request rejected
+  dashboardTitle: '{bot} received a {kind} from {who}'
+rules:
+  add: New rule
+  empty: No handling rules yet. Add a rule in 3 steps — pick a bot, select request types, and choose a review session or auto action.
+  dialogCreate: Create handling rule
+  dialogEdit: Edit handling rule
+  bot: Bot
+  kinds: Request types
+  action: Action
+  destination: Review session
+  destinationManual: Or enter a route key manually (e.g. satori:onebot:botId:user::ownerId)
+  comment: Remark or rejection reason (optional)
+  matchComment: Verification message filter or /regex/ (optional)
+  deleteConfirm: Delete this rule?

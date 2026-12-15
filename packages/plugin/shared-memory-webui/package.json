@@ -82,8 +82,8 @@
   },
   "cordis": {
     "description": {
-      "zh": "多机器人共享记忆管理面板：管理共享组、跨账号用户映射、查看共享影响范围，并可视化预览冲突与接入存量数据。",
-      "en": "Shared memory WebUI console: manage bot sharing groups, cross-account user bindings, impact indicators, and conflict-previewed data adoption."
+      "zh": "共享记忆管理页：可视化管理机器人共享组、用户账号关联、影响范围提示与已有记忆迁移。",
+      "en": "Shared memory WebUI: manage bot sharing groups, linked user accounts, impact warnings, and memory migration."
     },
     "service": {
       "required": [

@@ -29,7 +29,8 @@ These packages are focused, self-contained extensions co-maintained by the ChatL
 - [Currency WebUI (`chatluna-plugin-currency-webui`)](./packages/plugin/currency-webui) — WebUI management console for currency balances, command pricing, ledger audit, and top-up orders
 - [Market Info (`chatluna-plugin-market-info`)](./packages/plugin/market-info) — Query ChatLuna plugin market information and subscribe to updates
 - [Platform Requests (`chatluna-plugin-platform-requests`)](./packages/plugin/platform-requests) — Per-bot Satori request review with dynamic pickers, owner DM resolution, and instant rules
-- [Shared Memory WebUI (`chatluna-plugin-shared-memory-webui`)](./packages/plugin/shared-memory-webui) — WebUI management console for sharing groups, user bindings, and conflict-previewed data adoption
+- [Platform Requests WebUI (`chatluna-plugin-platform-requests-webui`)](./packages/plugin/platform-requests-webui) — WebUI console for live pending friend/group request approval and visual rule management
+- [Shared Memory WebUI (`chatluna-plugin-shared-memory-webui`)](./packages/plugin/shared-memory-webui) — WebUI management console for sharing groups, linked user accounts, and memory migration
 
 ## History
 

@@ -22,10 +22,11 @@ Status: implemented
 2. **`packages/plugin/shared-memory-webui`（`chatluna-plugin-shared-memory-webui`）**：
    - 双端 WebUI 插件（路由 `/shared-memory/:tab?`），提供「共享组」「跨账号用户映射」「存量数据接入」三标签管理页、成员状态与影响提示、冲突预览和一键接入操作。
 3. **`packages/plugin/platform-requests`（`chatluna-plugin-platform-requests`）**：
-   - 从主仓拆出并升级：通过 `ctx.schemas.define` 提供动态机器人下拉（`platform-requests:bot`）与按规则行联动的审核会话下拉（`platform-requests:destination`，利用 `SchemaResolver` 的 `path` 参数，内置 `owner` 所有者私聊选项、`ctx.chat.places()` 已知会话及手动路由键兜底）。
-   - 支持按机器人优先匹配 + `*` 兜底规则、验证信息关键词/正则过滤、Koishi `verifier` 风格的直通动作（`approve` / `reject` / `ignore`）与 AI 审核（`agent` + `handle_request`），支持 `platform-requests/before-handle` 串行拦截钩子，保留 `platform-requests/settled` 契约与旧三字段 `destinations` 自动迁移。
-4. **`packages/pack/multibot`（`chatluna-plugin-multibot-pack`）**：
-   - 无代码 `chatluna.bundle` 插件包（`cordis.exports: { ".": null }`），聚合上述三个成员，用户可在插件市场一键安装并按需勾选启用。
+   - 从主仓拆出并升级，提供 `chatluna_platform_requests` 服务（实时待处理申请列表、数据库+配置规则管理、动态候选去向列表），通过 `ctx.schemas.define` 提供动态机器人下拉与行内联动的审核会话下拉，支持按机器人优先匹配 + `*` 兜底规则、验证信息过滤、自动同意/拒绝/忽略与 AI 审核、`platform-requests/before-handle` 拦截钩子及旧 `destinations` 自动迁移。
+4. **`packages/plugin/platform-requests-webui`（`chatluna-plugin-platform-requests-webui`）**：
+   - 双端 WebUI 插件（路由 `/platform-requests/:tab?`），与 `shared-memory-webui` 共同归入独立侧边栏分组「多机器人」（`group: 'multibot'`、`groupTitle`），提供「待处理申请」实时审批列表、「处理规则」可视化配置页以及首页待办提醒卡片。
+5. **`packages/pack/multibot`（`chatluna-plugin-multibot-pack`）**：
+   - 无代码 `chatluna.bundle` 插件包（`cordis.exports: { ".": null }`），聚合上述四个成员，用户可在插件市场一键安装并按需勾选启用。
 
 ## Alternatives considered
 

@@ -1,29 +1,29 @@
 _config:
   groups:
     $label: 机器人共享组
-    $desc: 显式配置多个服务同一角色的机器人共享会话记忆、角色聊天记忆与人物印象；未加入共享组的机器人保持完全隔离。
+    $desc: 让多个服务同一角色的机器人共享记忆与人物印象；未加入共享组的机器人保持完全隔离。
     id:
-      $label: 共享组 ID
-      $desc: 唯一标识（如 main-bot-failover），用于生成共享存储键，建议创建后不要随意修改。
+      $label: 共享组标识
+      $desc: 唯一标识（如 main-backup），用于生成共享存储键，创建后建议不要修改。
     name:
       $label: 名称
-      $desc: 便于辨认的共享组显示名称。
+      $desc: 便于辨认的显示名称。
     enabled:
       $label: 启用
     bots:
       $label: 成员机器人
       $desc: 选择参与共享的机器人账号（platform:selfId）。
     preset:
-      $label: 统一预设 ID（可选）
-      $desc: 若成员机器人使用不同预设名但服务同一角色，可指定统一的共享预设键；留空则沿用各自会话的预设。
+      $label: 统一预设（可选）
+      $desc: 若成员机器人使用不同预设但扮演同一角色，可指定统一的预设 ID；留空则沿用各自会话的预设。
     scopeMode:
-      $label: 共享范围模式
-      $desc: 「仅指定目标」只共享下方列出的群/私聊；「自动对齐同目标」会在成员机器人间对齐所有同群或同用户会话。
-      explicit: 仅指定目标
-      all-matched: 自动对齐同目标
+      $label: 生效范围
+      $desc: 「仅指定群或私聊」只共享下方列出的会话；「自动匹配同群或同用户」会在成员机器人间自动对齐同群或同用户。
+      explicit: 仅指定群或私聊
+      all-matched: 自动匹配同群或同用户
     targets:
-      $label: 共享目标会话
-      $desc: 当范围模式为「仅指定目标」时生效。
+      $label: 目标群或私聊
+      $desc: 当生效范围为「仅指定群或私聊」时生效。
       kind:
         $label: 类型
         guild: 群聊
@@ -33,28 +33,28 @@ _config:
       id:
         $label: 群号 / 用户 ID
     shares:
-      $label: 共享数据类型
+      $label: 共享内容
       memory:
-        $label: 共享会话长期记忆
+        $label: 长期记忆
       characterMemory:
-        $label: 共享角色聊天记忆
+        $label: 角色聊天记忆
       impression:
-        $label: 共享人物印象与档案
+        $label: 人物印象与好感
     failoverDelivery:
-      $label: 启用备用号代发（可选）
-      $desc: 当目标机器人离线时，允许通过同共享组内其他同平台在线机器人发送消息；默认关闭以保持严格账号边界。
+      $label: 主号离线时由同组在线号代发（可选）
+      $desc: 当目标机器人离线时，允许同共享组内其他同平台在线号代发消息；默认关闭。
   userBindings:
-    $label: 跨账号 / 跨平台用户映射
-    $desc: 显式声明属于同一个人的多个平台账号（如不同机器人的独立 openid），绝不按昵称猜测。
+    $label: 用户账号关联
+    $desc: 手动关联属于同一个人的多个平台账号（如不同机器人拿到的独立 openid），不会按昵称猜测。
     id:
-      $label: 映射 ID
+      $label: 关联标识
     label:
       $label: 备注名
     canonicalPlatform:
-      $label: 归档平台键
-      $desc: 共享人物档案归档使用的统一平台键（如 onebot 或 shared）。
+      $label: 主平台
+      $desc: 共享人物档案归档使用的统一平台名（如 onebot 或 shared）。
     canonicalUserId:
-      $label: 归档用户 ID
+      $label: 主用户 ID
       $desc: 共享人物档案归档使用的统一用户标识。
     accounts:
       $label: 关联账号列表

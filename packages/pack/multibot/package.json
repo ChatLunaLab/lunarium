@@ -35,8 +35,8 @@
       ".": null
     },
     "description": {
-      "zh": "一键安装多机器人运维套件：包含多 Bot 共享记忆与人物印象、网页管理面板，以及支持按机器人配置与动态下拉选择器的平台请求审核。",
-      "en": "All-in-one multi-bot operations pack: shared memory & character impressions for failover continuity, WebUI console, and per-bot platform request review."
+      "zh": "一键安装多机器人协同套件：包含机器人共享记忆与管理页、好友与群申请处理与审批页。",
+      "en": "All-in-one multi-bot pack: shared memory & impressions with WebUI, plus friend & group request review with WebUI."
     }
   },
   "chatluna": {
@@ -44,7 +44,8 @@
     "bundle": [
       { "name": "chatluna-plugin-shared-memory", "version": "^0.1.0" },
       { "name": "chatluna-plugin-shared-memory-webui", "version": "^0.1.0" },
-      { "name": "chatluna-plugin-platform-requests", "version": "^0.1.0" }
+      { "name": "chatluna-plugin-platform-requests", "version": "^0.1.0" },
+      { "name": "chatluna-plugin-platform-requests-webui", "version": "^0.1.0" }
     ]
   }
 }

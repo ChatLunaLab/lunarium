@@ -1,0 +1,57 @@
+navGroup: 多机器人
+title: 好友与群申请
+subtitle: 处理各机器人收到的好友申请、群邀请与入群申请，并按机器人配置自动处理或审核去向
+tabs:
+  pending: 待处理申请
+  rules: 处理规则
+common:
+  noPermission: 你没有查看好友与群申请的权限。
+  noDatabase: 当前未连接数据库，仅可查看配置文件中的只读规则。
+  anyBot: 任意机器人（默认兜底）
+  ownerDest: 主人私聊（自动读取权限配置）
+  online: 在线
+  offline: 离线
+  configSource: 配置文件
+  dbSource: 数据库
+  save: 保存
+  cancel: 取消
+  edit: 编辑
+  delete: 删除
+  saved: 已保存
+  deleted: 已删除
+  more: 查看
+kinds:
+  friend: 好友申请
+  guild-invite: 群邀请
+  guild-member: 入群申请
+actions:
+  agent: 转交 AI 会话审核
+  approve: 自动同意
+  reject: 自动拒绝
+  ignore: 忽略
+pending:
+  empty: 当前没有待处理的申请。
+  receivingBot: 接收机器人
+  applicant: 申请人
+  guild: 目标群
+  comment: 验证消息（外部输入）
+  emptyComment: （无验证消息）
+  notePlaceholder: 可选：同意时的好友备注，或拒绝理由
+  approve: 同意
+  reject: 拒绝
+  approved: 已同意申请
+  rejected: 已拒绝申请
+  dashboardTitle: '{bot} 收到一条{kind}（{who}）'
+rules:
+  add: 新建规则
+  empty: 还没有处理规则。点击右上角「新建规则」，三步完成配置：选机器人 → 勾申请类型 → 选审核去向或自动处理。
+  dialogCreate: 新建处理规则
+  dialogEdit: 编辑处理规则
+  bot: 机器人
+  kinds: 适用申请类型
+  action: 处理方式
+  destination: 审核会话
+  destinationManual: 或手动输入路由键（如 satori:onebot:botId:user::ownerId）
+  comment: 附带备注或拒绝理由（可选）
+  matchComment: 验证消息包含关键词或 /正则/（可选）
+  deleteConfirm: 确认删除这条规则？

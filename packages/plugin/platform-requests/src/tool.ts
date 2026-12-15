@@ -64,6 +64,7 @@ export function registerHandleRequestTool(ctx: Context, pending: PendingRequests
           }
           // Peeking and claiming stay synchronous so exactly one caller can settle a request.
           pending.claim(args.requestId)
+          scoped.emit('platform-requests/change')
           return settleRequest(scoped, request, args.approve, args.comment ?? '')
         }
       })

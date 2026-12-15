@@ -22,10 +22,11 @@ Added four packages in `lunarium` forming the multi-bot operations pack:
 2. **`packages/plugin/shared-memory-webui` (`chatluna-plugin-shared-memory-webui`)**:
    - Dual-face WebUI plugin mounted at `/shared-memory/:tab?` with tabs for Sharing Groups, User Bindings, and Data Adoption, displaying shared-member impact notices, conflict previews, and explicit strategy controls.
 3. **`packages/plugin/platform-requests` (`chatluna-plugin-platform-requests`)**:
-   - Extracted from core and upgraded with dynamic pickers (`platform-requests:bot`, per-row `platform-requests:destination` via `SchemaResolver` `path`, built-in `owner` DM sentinel resolved via `ctx.permissions.owners()`, known sessions from `ctx.chat.places()`, and manual route key fallback).
-   - Supports per-bot priority + `*` fallback rules, optional comment filters (`substring` / `/regex/`), Koishi `verifier`-style instant actions (`approve` / `reject` / `ignore`) alongside AI review (`agent` + `handle_request`), serial `platform-requests/before-handle` veto hook, preserved `platform-requests/settled` contract, and automatic legacy `destinations` migration.
-4. **`packages/pack/multibot` (`chatluna-plugin-multibot-pack`)**:
-   - Code-free `chatluna.bundle` pack (`cordis.exports: { ".": null }`) grouping the three plugins for one-click Market installation.
+   - Extracted from core and upgraded with `chatluna_platform_requests` service (live pending list, DB + config rules, destination options), dynamic pickers (`platform-requests:bot`, per-row `platform-requests:destination` via `SchemaResolver` `path`, built-in `owner` DM sentinel), per-bot priority + `*` fallback rules, instant actions (`approve` / `reject` / `ignore`) alongside AI review (`agent` + `handle_request`), `platform-requests/before-handle` veto hook, and legacy `destinations` migration.
+4. **`packages/plugin/platform-requests-webui` (`chatluna-plugin-platform-requests-webui`)**:
+   - Dual-face WebUI plugin at `/platform-requests/:tab?`, grouped alongside `shared-memory-webui` in a dedicated "Multi-Bot" sidebar section (`group: 'multibot'`, `groupTitle`), providing live Pending Requests approval, visual Rules management, and Dashboard attention cards.
+5. **`packages/pack/multibot` (`chatluna-plugin-multibot-pack`)**:
+   - Code-free `chatluna.bundle` pack (`cordis.exports: { ".": null }`) grouping all four plugins for one-click Market installation.
 
 ## Alternatives considered
 

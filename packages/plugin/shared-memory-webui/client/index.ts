@@ -12,8 +12,9 @@ export default function apply(ctx: Context): void {
     page: async () => (await import('./page')).SharedMemoryPage,
     title: () => t('title'),
     icon: 'users',
-    order: 48,
-    group: 'capabilities',
-    groupOrder: 35
+    order: 10,
+    group: 'multibot',
+    groupTitle: () => t('navGroup'),
+    groupOrder: 38
   })
 }

@@ -19,6 +19,10 @@ export class PendingRequests {
     return this.requests.get(id)
   }
 
+  list(): readonly PlatformRequest[] {
+    return [...this.requests.values()].reverse()
+  }
+
   /** Claiming takes the request out, so whoever claims it owns it and a later claim finds nothing. */
   claim(id: string): void {
     this.requests.delete(id)

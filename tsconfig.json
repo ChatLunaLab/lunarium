@@ -33,6 +33,9 @@
     },
     {
       "path": "packages/plugin/platform-requests"
+    },
+    {
+      "path": "packages/plugin/platform-requests-webui"
     }
   ]
 }

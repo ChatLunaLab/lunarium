@@ -1,13 +1,14 @@
+navGroup: Multi-Bot
 title: Shared Memory
-subtitle: Configure explicit multi-bot sharing groups, cross-account user bindings, and conflict-previewed data adoption
+subtitle: Share memories and character impressions across bots so backup accounts take over seamlessly
 tabs:
   groups: Sharing Groups
-  bindings: User Bindings
-  adoption: Data Adoption
+  bindings: Linked Accounts
+  adoption: Migrate Data
 common:
   noPermission: You do not have permission to view shared memory settings.
   noDatabase: Database service is unavailable; only read-only config entries are shown.
-  impactNotice: All member bots in a sharing group read and write the same shared memory or impressions. Editing or clearing shared data affects every member bot.
+  impactNotice: All bots in a sharing group read and write the same memories and impressions. Editing or clearing them affects every member bot.
   configSource: Config
   dbSource: Database
   enabled: Enabled
@@ -18,58 +19,58 @@ common:
   cancel: Cancel
   edit: Edit
   delete: Delete
-  create: Create
+  create: Add
   saved: Saved
   deleted: Deleted
 groups:
   add: New sharing group
-  empty: No sharing groups configured yet. Bots outside any group remain strictly isolated.
-  dialogCreate: Create bot sharing group
-  dialogEdit: Edit bot sharing group
+  empty: No sharing groups yet. Bots outside any group stay completely isolated.
+  dialogCreate: Create sharing group
+  dialogEdit: Edit sharing group
   id: Group ID
-  name: Display name
+  name: Name
   bots: Member bots
-  preset: Shared preset ID (optional)
-  scopeMode: Scope mode
-  explicit: Explicit targets only
-  allMatched: Auto-align matching chats
+  preset: Shared preset (optional)
+  scopeMode: Scope
+  explicit: Specific chats only
+  allMatched: Auto-match same group or user
   targets: Target chats (one per line, guild:onebot:12345 or direct:onebot:99999)
-  shares: Shared data types
-  shareMemory: Conversation memories
+  shares: What to share
+  shareMemory: Long-term memory
   shareCharacterMemory: Character chat memory
   shareImpression: Impressions & favor
-  failoverDelivery: Allow sibling delivery failover (optional)
-  deleteConfirm: Delete sharing group "{name}"? Stored memories are kept, but member bots will revert to isolated scopes.
+  failoverDelivery: Fall back to online sibling bot for replies (optional)
+  deleteConfirm: Delete sharing group "{name}"? Saved memories are kept, and member bots will return to isolated scopes.
 bindings:
-  add: New user binding
-  empty: No cross-account user bindings configured. Separate per-bot openids stay isolated until explicitly mapped; nicknames are never guessed.
-  dialogCreate: Create cross-account user binding
-  dialogEdit: Edit cross-account user binding
-  id: Binding ID
-  label: Display label
-  canonicalPlatform: Canonical platform
-  canonicalUserId: Canonical user ID
-  accounts: Linked accounts (one per line, platform:userId or platform:selfId:userId)
+  add: Link user accounts
+  empty: No linked user accounts yet. Separate per-bot IDs (such as app-scoped openids) stay isolated unless linked here; nicknames are never guessed.
+  dialogCreate: Link user accounts
+  dialogEdit: Edit linked accounts
+  id: Link ID
+  label: Label
+  canonicalPlatform: Primary platform
+  canonicalUserId: Primary user ID
+  accounts: Linked accounts (one per line, platform:userId or platform:botId:userId)
 adoption:
-  title: Conflict preview & legacy data adoption
-  desc: Preview existing per-bot memories and conflicts before explicitly choosing a source bot and merge strategy. Never overwrites silently.
+  title: Check & migrate existing memories
+  desc: Preview existing per-bot memories and conflicts first, then pick a source bot and merge mode. Nothing is overwritten silently.
   group: Sharing group
-  kind: Chat kind
+  kind: Chat type
   guild: Group
   direct: Direct message
   platform: Platform
   targetId: Guild / User ID
-  preset: Preset ID (leave empty for group preset or *)
-  preview: Preview conflicts
-  conflictWarn: Conflicts or multi-bot legacy data detected. Review the breakdown below before selecting a merge strategy.
-  noConflict: No conflicts detected. Ready to adopt.
+  preset: Preset (leave empty for group preset or *)
+  preview: Check conflicts
+  conflictWarn: Multiple bots or the shared scope already have data. Review the details below before merging.
+  noConflict: No conflicts found. Ready to migrate.
   sourceBot: Source bot
-  strategy: Merge strategy
-  keepTarget: Keep target (skip conflicts)
-  keepSource: Source overwrites conflicts
+  strategy: Merge mode
+  keepTarget: Keep existing data (skip conflicts)
+  keepSource: Overwrite conflicts with source
   replace: Replace target completely
-  removeSource: Remove source entries after migration
-  apply: Adopt data
-  done: Adopted — memories created {created}, overwritten {overwritten}, skipped {skipped}; character chat memory {chatState}.
+  removeSource: Clean up source entries after migration
+  apply: Start migration
+  done: Migration complete — {created} created, {overwritten} overwritten, {skipped} skipped; character memory {chatState}.
   chatMigrated: migrated
   chatUnchanged: unchanged

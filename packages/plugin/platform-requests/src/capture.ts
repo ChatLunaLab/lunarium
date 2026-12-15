@@ -1,7 +1,7 @@
 import type { Context } from 'cordis'
 import type { Session } from '@satorijs/core'
 import { normalizePlatformRequest } from '@chatluna/satori'
-import { type Config, effectiveRules, matchRule } from './config'
+import { type Config, effectiveRules, matchRule, type RequestRule } from './config'
 import type { PendingRequests } from './pending'
 import { settleRequest } from './settle'
 import type { PlatformRequestDecision, PlatformRequestKind } from './types'
@@ -16,8 +16,12 @@ const REQUEST_EVENTS: readonly (readonly [
   ['guild-member-request', 'guild-member']
 ]
 
-export function registerRequestCapture(ctx: Context, config: Config, pending: PendingRequests): void {
-  const rules = effectiveRules(config)
+export function registerRequestCapture(
+  ctx: Context,
+  config: Config,
+  pending: PendingRequests,
+  getRules: () => readonly RequestRule[] = () => effectiveRules(config)
+): void {
   for (const [event, kind] of REQUEST_EVENTS) {
     ctx.on(event, async (session: Session) => {
       if (!session.messageId) {
@@ -45,13 +49,15 @@ export function registerRequestCapture(ctx: Context, config: Config, pending: Pe
         channelId: info.channelId ?? '',
         comment: info.comment ?? ''
       })
+      ctx.emit('platform-requests/change')
 
       const hookDecision = await ctx.serial('platform-requests/before-handle', request)
-      const decision = hookDecision ?? decisionOfRule(matchRule(rules, request))
+      const decision = hookDecision ?? decisionOfRule(matchRule(getRules(), request))
       if (!decision || decision.action === 'ignore') return
 
       if (decision.action === 'approve' || decision.action === 'reject') {
         pending.claim(request.id)
+        ctx.emit('platform-requests/change')
         const result = await settleRequest(ctx, request, decision.action === 'approve', decision.comment ?? '')
         if (!result.ok) {
           ctx.logger.warn('request %s (%s): auto-%s failed: %s', request.id, request.kind, decision.action, result.message)

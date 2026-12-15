@@ -55,6 +55,7 @@
     "@chatluna/schema": "^2.0.0-alpha.0",
     "@chatluna/tool": "^2.0.0-alpha.0",
     "@chatluna/ui-schema-registry": "^2.0.0-alpha.0",
+    "@cordisjs/plugin-database": "^4.2.0",
     "chatluna": "^2.0.0-alpha.0",
     "cordis": "^4.0.0-rc.12"
   },
@@ -76,6 +77,9 @@
     },
     "@chatluna/ui-schema-registry": {
       "optional": true
+    },
+    "@cordisjs/plugin-database": {
+      "optional": true
     }
   },
   "devDependencies": {
@@ -87,16 +91,20 @@
     "@chatluna/schema": "workspace:*",
     "@chatluna/tool": "workspace:*",
     "@chatluna/ui-schema-registry": "workspace:*",
+    "@cordisjs/plugin-database": "^4.2.0",
     "@satorijs/core": "^4.6.1",
     "@types/node": "^24.13.3",
     "cordis": "^4.0.0-rc.12"
   },
   "cordis": {
     "description": {
-      "zh": "平台请求审核：按机器人配置规则，用下拉候选项选定审核会话或所有者私聊，支持 AI 审核与规则自动处理好友/邀群/入群申请。",
-      "en": "Platform request review: per-bot rules with dynamic bot & session pickers (including owner DM), AI review via handle_request, and instant approve/reject/ignore actions."
+      "zh": "好友与群申请处理：按机器人配置好友申请、群邀请和入群申请的审核会话或自动处理规则，支持下拉选择主人私聊与已知群聊。",
+      "en": "Friend & group request handling: per-bot rules with dynamic bot & session pickers (including owner DM), AI review, and auto-approve/reject/ignore."
     },
     "service": {
+      "implements": [
+        "chatluna_platform_requests"
+      ],
       "required": [
         "satori"
       ],
@@ -106,6 +114,8 @@
         "schemas",
         "permissions",
         "routing",
+        "database",
+        "model",
         "chatluna_notify"
       ]
     }
