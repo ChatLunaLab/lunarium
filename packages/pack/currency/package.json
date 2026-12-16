@@ -37,7 +37,7 @@
     }
   },
   "chatluna": {
-    "category": "service",
+    "category": "manage",
     "bundle": [
       { "name": "chatluna-plugin-currency", "version": "^0.1.0", "required": true },
       { "name": "chatluna-plugin-currency-checkin", "version": "^0.1.0" },

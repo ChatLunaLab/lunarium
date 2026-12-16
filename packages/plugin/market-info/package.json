@@ -76,5 +76,8 @@
       "zh": "查询插件市场信息，并订阅插件更新推送。",
       "en": "Query plugin market information and subscribe to plugin update notifications."
     }
+  },
+  "chatluna": {
+    "category": "tool"
   }
 }

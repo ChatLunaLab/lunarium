@@ -61,5 +61,8 @@
       "en": "ClawBot adapter over the iLink API: direct messages in and out, token from QR sign-in",
       "zh": "ClawBot 机器人适配器（iLink API）：收发私聊消息，token 来自扫码登录"
     }
+  },
+  "chatluna": {
+    "category": "adapter"
   }
 }

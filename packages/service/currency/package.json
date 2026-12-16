@@ -83,5 +83,8 @@
         "koishi"
       ]
     }
+  },
+  "chatluna": {
+    "category": "manage"
   }
 }

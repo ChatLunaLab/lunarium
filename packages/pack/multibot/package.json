@@ -40,7 +40,7 @@
     }
   },
   "chatluna": {
-    "category": "service",
+    "category": "manage",
     "bundle": [
       { "name": "chatluna-plugin-shared-memory", "version": "^0.1.0" },
       { "name": "chatluna-plugin-shared-memory-webui", "version": "^0.1.0" },

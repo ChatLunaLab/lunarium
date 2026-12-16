@@ -66,5 +66,8 @@
         "chatluna_currency_topup"
       ]
     }
+  },
+  "chatluna": {
+    "category": "manage"
   }
 }

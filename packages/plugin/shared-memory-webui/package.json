@@ -97,5 +97,8 @@
         "database"
       ]
     }
+  },
+  "chatluna": {
+    "category": "webui"
   }
 }

@@ -95,5 +95,8 @@
         "chatluna_storage"
       ]
     }
+  },
+  "chatluna": {
+    "category": "service"
   }
 }

@@ -81,5 +81,8 @@
         "timer"
       ]
     }
+  },
+  "chatluna": {
+    "category": "manage"
   }
 }

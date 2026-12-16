@@ -120,5 +120,8 @@
         "koishi"
       ]
     }
+  },
+  "chatluna": {
+    "category": "memory"
   }
 }

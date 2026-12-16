@@ -103,5 +103,8 @@
         "chatluna_currency_topup"
       ]
     }
+  },
+  "chatluna": {
+    "category": "webui"
   }
 }
