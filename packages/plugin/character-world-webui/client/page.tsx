@@ -34,7 +34,7 @@ import {
   TooltipTrigger
 } from '@chatluna/ui-kit'
 import { apiErrorMessage, callAction, toast, useLive, useTranslate } from '@chatluna/ui-client/client'
-import { IconGift, IconMoped, IconPlayerTrackNext, IconSettings } from '@tabler/icons-react'
+import { IconPlayerTrackNext, IconSettings } from '@tabler/icons-react'
 import type { WorldObject } from 'chatluna-plugin-character-world'
 import { type InspectorTarget, WorldInspector } from './inspector'
 import { RoomView } from './room-view'
@@ -65,18 +65,16 @@ export function CharacterWorldPage() {
   const [selectedBlockIdx, setSelectedBlockIdx] = React.useState<number | undefined>(undefined)
   const [busy, setBusy] = React.useState(false)
 
-  // Gift modal
   const [giftOpen, setGiftOpen] = React.useState(false)
   const [giftTarget, setGiftTarget] = React.useState('')
   const [giftName, setGiftName] = React.useState('')
   const [giftDesc, setGiftDesc] = React.useState('')
   const [giftTags, setGiftTags] = React.useState('tea, cozy')
 
-  // Takeout / Delivery modal
   const [deliveryOpen, setDeliveryOpen] = React.useState(false)
   const [deliveryTarget, setDeliveryTarget] = React.useState('')
-  const [deliveryDish, setDeliveryDish] = React.useState('焦糖布丁芭菲')
-  const [deliveryShop, setDeliveryShop] = React.useState('云朵甜品屋')
+  const [deliveryDish, setDeliveryDish] = React.useState<string>(QUICK_DISHES[1].dish)
+  const [deliveryShop, setDeliveryShop] = React.useState<string>(QUICK_DISHES[1].shop)
   const [deliveryNote, setDeliveryNote] = React.useState('')
   const [deliveryEta, setDeliveryEta] = React.useState(20)
   const [deliveryWake, setDeliveryWake] = React.useState(false)
@@ -121,7 +119,7 @@ export function CharacterWorldPage() {
     setBusy(true)
     try {
       await callAction('character-world.advance', { minutes: 30 })
-      toast.success('已快进推演 30 分钟')
+      toast.success(t('page.advanced'))
     } catch (error) {
       toast.error(apiErrorMessage(error))
     } finally {
@@ -160,7 +158,7 @@ export function CharacterWorldPage() {
           .map((s) => s.trim())
           .filter(Boolean)
       })
-      toast.success(`已放入「${giftName.trim()}」`)
+      toast.success(t('page.giftPlaced', { name: giftName.trim() }))
       setGiftName('')
       setGiftDesc('')
       setGiftOpen(false)
@@ -198,119 +196,111 @@ export function CharacterWorldPage() {
     }
   }
 
+  const selectBlock = (idx: number | undefined) => {
+    setSelectedBlockIdx(idx)
+    const schedule = state.snapshot.schedules
+      .filter((s) => s.presetId === activePresetId)
+      .sort((a, b) => b.day.localeCompare(a.day))[0]
+    const block = idx === undefined ? undefined : schedule?.blocks[idx]
+    if (!block || idx === undefined) {
+      setInspector({ kind: 'resident', presetId: activePresetId })
+      return
+    }
+    setInspector({ kind: 'block', presetId: activePresetId, blockIndex: idx, block })
+  }
+
   return (
     <Tabs
       value={activeTab}
-      onValueChange={(next) => {
-        void navigate(next === 'schedule' ? '/world' : `/world/${next}`, { replace: true })
-      }}
-      className="flex min-h-full flex-col gap-5 p-(--page-gutter)"
+      onValueChange={(next) => navigate(next === 'schedule' ? '/world' : `/world/${next}`, { replace: true })}
+      className="h-full min-h-0 gap-0"
     >
-      <PageHeader
-        title={state.snapshot.world.name}
-        actions={
-          <>
-            {residents.length > 1 && (
-              <Select
-                items={residentOptions}
-                value={activePresetId}
-                onValueChange={(next) => {
-                  if (!next) return
-                  setSelectedPresetId(next)
-                  setSelectedBlockIdx(undefined)
-                  setInspector({ kind: 'resident', presetId: next })
+      <div className="flex shrink-0 flex-col gap-5 border-b bg-glass-page px-(--page-gutter) pt-(--page-gutter) pb-3">
+        <PageHeader
+          title={state.snapshot.world.name}
+          actions={
+            <>
+              {residents.length > 1 && (
+                <Select
+                  items={residentOptions}
+                  value={activePresetId}
+                  onValueChange={(next) => {
+                    if (!next) return
+                    setSelectedPresetId(next)
+                    setSelectedBlockIdx(undefined)
+                    setInspector({ kind: 'resident', presetId: next })
+                  }}
+                >
+                  <SelectTrigger size="sm" className="min-w-28 max-w-44" aria-label={t('page.switchResident')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {residentOptions.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          <OptionText>{opt.label}</OptionText>
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              )}
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label={t('page.settings')}
+                      onClick={() => setSettingsOpen(true)}
+                    />
+                  }
+                >
+                  <IconSettings />
+                </TooltipTrigger>
+                <TooltipContent>{t('page.settings')}</TooltipContent>
+              </Tooltip>
+              <Button size="sm" onClick={handleAdvance} disabled={busy}>
+                {busy ? <Spinner /> : <IconPlayerTrackNext />}
+                <ButtonLabel>{t('page.advance')}</ButtonLabel>
+              </Button>
+            </>
+          }
+        />
+        <TabsList>
+          <TabsTrigger value="schedule">{t('tabs.timeline')}</TabsTrigger>
+          <TabsTrigger value="room">{t('tabs.room')}</TabsTrigger>
+        </TabsList>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <div className="p-(--page-gutter)">
+            <TabsContent value="schedule">
+              <ScheduleView
+                state={state}
+                presetId={activePresetId}
+                selectedBlockIndex={selectedBlockIdx}
+                onSelectBlock={selectBlock}
+              />
+            </TabsContent>
+            <TabsContent value="room">
+              <RoomView
+                state={state}
+                selectedObjectId={inspector?.kind === 'object' ? inspector.objectId : undefined}
+                selectedRoomId={inspector?.kind === 'room' ? inspector.roomId : undefined}
+                onSelectObject={handleOpenObject}
+                onSelectRoom={(room) => setInspector({ kind: 'room', roomId: room.id })}
+                onSelectResident={(presetId) => {
+                  setSelectedPresetId(presetId)
+                  setInspector({ kind: 'resident', presetId })
                 }}
-              >
-                <SelectTrigger size="sm" className="min-w-28 max-w-44" aria-label="切换居民">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {residentOptions.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        <OptionText>{opt.label}</OptionText>
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            )}
-            <Button variant="outline" size="sm" onClick={() => handleOpenDelivery(activePresetId)}>
-              <IconMoped />
-              <ButtonLabel>点外卖</ButtonLabel>
-            </Button>
-            <Button variant="outline" size="sm" onClick={handleAdvance} disabled={busy}>
-              {busy ? <Spinner /> : <IconPlayerTrackNext />}
-              <ButtonLabel>快进 30m</ButtonLabel>
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => handleOpenGift(activePresetId)}>
-              <IconGift />
-              <ButtonLabel>{t('room.giftBtn')}</ButtonLabel>
-            </Button>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    variant="outline"
-                    size="icon-sm"
-                    aria-label="世界与心跳设置"
-                    onClick={() => setSettingsOpen(true)}
-                  />
-                }
-              >
-                <IconSettings />
-              </TooltipTrigger>
-              <TooltipContent>世界与心跳设置</TooltipContent>
-            </Tooltip>
-          </>
-        }
-      >
-        <div className="border-b">
-          <TabsList variant="line">
-            <TabsTrigger value="schedule">{t('tabs.timeline')}</TabsTrigger>
-            <TabsTrigger value="room">{t('tabs.room')}</TabsTrigger>
-          </TabsList>
-        </div>
-      </PageHeader>
-
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-        <div className="min-w-0">
-          <TabsContent value="schedule" className="mt-0">
-            <ScheduleView
-              state={state}
-              presetId={activePresetId}
-              selectedBlockIndex={selectedBlockIdx}
-              onSelectBlock={(idx) => {
-                setSelectedBlockIdx(idx)
-                const schedule = state.snapshot.schedules
-                  .filter((s) => s.presetId === activePresetId)
-                  .sort((a, b) => b.day.localeCompare(a.day))[0]
-                const block = idx !== undefined ? schedule?.blocks[idx] : undefined
-                setInspector(
-                  block && idx !== undefined
-                    ? { kind: 'block', presetId: activePresetId, blockIndex: idx, block }
-                    : { kind: 'resident', presetId: activePresetId }
-                )
-              }}
-            />
-          </TabsContent>
-
-          <TabsContent value="room" className="mt-0">
-            <RoomView
-              state={state}
-              selectedObjectId={inspector?.kind === 'object' ? inspector.objectId : undefined}
-              selectedRoomId={inspector?.kind === 'room' ? inspector.roomId : undefined}
-              onSelectObject={(obj) => void handleOpenObject(obj)}
-              onSelectRoom={(room) => setInspector({ kind: 'room', roomId: room.id })}
-              onSelectResident={(presetId) => {
-                setSelectedPresetId(presetId)
-                setInspector({ kind: 'resident', presetId })
-              }}
-            />
-          </TabsContent>
+              />
+            </TabsContent>
+          </div>
         </div>
 
-        <aside className="lg:sticky lg:top-[calc(var(--page-header-height,5rem)+1rem)]">
+        <aside className="min-h-0 border-t lg:w-88 lg:shrink-0 lg:overflow-y-auto lg:border-t-0 lg:border-l">
           <WorldInspector
             state={state}
             target={effectiveInspector}
@@ -320,12 +310,11 @@ export function CharacterWorldPage() {
             }}
             onOpenGift={handleOpenGift}
             onOpenDelivery={handleOpenDelivery}
-            onSelectObject={(obj) => void handleOpenObject(obj)}
+            onSelectObject={handleOpenObject}
           />
         </aside>
       </div>
 
-      {/* Centered Permission-Style Settings Dialog */}
       <WorldSettingsDialog
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
@@ -333,14 +322,11 @@ export function CharacterWorldPage() {
         onRebuild={() => setRebuilding(true)}
       />
 
-      {/* Order Takeout / Food Delivery Dialog */}
       <Dialog open={deliveryOpen} onOpenChange={setDeliveryOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>给角色点外卖 / 投喂</DialogTitle>
-            <DialogDescription>
-              骑手送达后外卖会先放在门口，角色清醒时会自动去拿来吃并恢复饱腹与心情。
-            </DialogDescription>
+            <DialogTitle>{t('delivery.title')}</DialogTitle>
+            <DialogDescription>{t('delivery.hint')}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleDeliverySubmit} className="space-y-4">
             <div className="flex flex-wrap gap-1.5">
@@ -366,7 +352,7 @@ export function CharacterWorldPage() {
             <FieldGroup>
               {residents.length > 1 && (
                 <Field>
-                  <FieldLabel>投喂给</FieldLabel>
+                  <FieldLabel>{t('delivery.target')}</FieldLabel>
                   <Select
                     items={residentOptions}
                     value={deliveryTarget}
@@ -391,33 +377,33 @@ export function CharacterWorldPage() {
               )}
               <div className="grid grid-cols-2 gap-3">
                 <Field>
-                  <FieldLabel>菜品</FieldLabel>
+                  <FieldLabel>{t('delivery.dish')}</FieldLabel>
                   <Input
                     value={deliveryDish}
                     onChange={(e) => setDeliveryDish(e.target.value)}
-                    placeholder="例如：焦糖布丁芭菲"
+                    placeholder={t('delivery.dishPlaceholder')}
                   />
                 </Field>
                 <Field>
-                  <FieldLabel>店名（可选）</FieldLabel>
+                  <FieldLabel>{t('delivery.shop')}</FieldLabel>
                   <Input
                     value={deliveryShop}
                     onChange={(e) => setDeliveryShop(e.target.value)}
-                    placeholder="街角甜品屋"
+                    placeholder={t('delivery.shopPlaceholder')}
                   />
                 </Field>
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <Field className="col-span-2">
-                  <FieldLabel>骑手/小卡片留言（可选）</FieldLabel>
+                  <FieldLabel>{t('delivery.note')}</FieldLabel>
                   <Input
                     value={deliveryNote}
                     onChange={(e) => setDeliveryNote(e.target.value)}
-                    placeholder="趁热吃，别熬太晚啦"
+                    placeholder={t('delivery.notePlaceholder')}
                   />
                 </Field>
                 <Field>
-                  <FieldLabel>预计送达(分)</FieldLabel>
+                  <FieldLabel>{t('delivery.eta')}</FieldLabel>
                   <Input
                     type="number"
                     min={5}
@@ -428,22 +414,21 @@ export function CharacterWorldPage() {
                 </Field>
               </div>
               <label className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs">
-                <span className="text-muted-foreground">若 TA 正在睡觉，顺便轻声叫醒（否则放门口等醒来）</span>
+                <span className="text-muted-foreground">{t('delivery.wake')}</span>
                 <Switch checked={deliveryWake} onCheckedChange={setDeliveryWake} />
               </label>
             </FieldGroup>
             <DialogFooter>
-              <DialogClose render={<Button type="button" variant="outline" />}>取消</DialogClose>
+              <DialogClose render={<Button type="button" variant="outline" />}>{t('page.cancel')}</DialogClose>
               <Button type="submit" disabled={busy || !deliveryDish.trim()}>
                 {busy && <Spinner />}
-                下单投喂
+                {t('delivery.submit')}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* Gift Placement Dialog */}
       <Dialog open={giftOpen} onOpenChange={setGiftOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -479,11 +464,11 @@ export function CharacterWorldPage() {
               )}
               <Field>
                 <FieldLabel>{t('room.giftName')}</FieldLabel>
-                <Input value={giftName} onChange={(e) => setGiftName(e.target.value)} placeholder="例如：抹茶味手冲挂耳 / 复古胶片机" />
+                <Input value={giftName} onChange={(e) => setGiftName(e.target.value)} placeholder={t('page.giftNamePlaceholder')} />
               </Field>
               <Field>
                 <FieldLabel>{t('room.giftDesc')}</FieldLabel>
-                <Input value={giftDesc} onChange={(e) => setGiftDesc(e.target.value)} placeholder="简短描述这件礼物" />
+                <Input value={giftDesc} onChange={(e) => setGiftDesc(e.target.value)} placeholder={t('page.giftDescPlaceholder')} />
               </Field>
               <Field>
                 <FieldLabel>{t('room.giftTags')}</FieldLabel>
@@ -491,7 +476,7 @@ export function CharacterWorldPage() {
               </Field>
             </FieldGroup>
             <DialogFooter>
-              <DialogClose render={<Button type="button" variant="outline" />}>取消</DialogClose>
+              <DialogClose render={<Button type="button" variant="outline" />}>{t('page.cancel')}</DialogClose>
               <Button type="submit" disabled={busy || !giftName.trim()}>
                 {busy && <Spinner />}
                 {t('room.giftSubmit')}

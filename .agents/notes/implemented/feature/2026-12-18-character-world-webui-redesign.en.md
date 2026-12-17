@@ -27,6 +27,16 @@ The UI also exposed data bugs:
 - When a delivery moves from arrived to eating, the simulator releases the previous object and seats the resident on
   furniture in the eating room.
 
+### Page skeleton
+
+- `client/page.tsx` follows the house tabbed layout: a fixed `bg-glass-page` header (`PageHeader` + `TabsList`),
+  then a content pane and an inspector `aside` (`lg:w-88`) that scroll independently. The inspector is a flat pane
+  instead of nested cards.
+- Header actions are the resident switcher, a settings icon button with a tooltip, and one primary
+  "Skip 30 min" button. Takeout and gifts open from the inspector instead of the header.
+- Dialog, toast, and placeholder strings live under `page.*` and `delivery.*` in `client/locales/{zh,en}.yml`. The
+  quick-dish presets stay in code because they are order content sent to the server.
+
 ## Alternatives considered
 
 - Validating deliveries in the WebUI only: this hides the corrupt record but leaves it to break prompts and ticks.

@@ -99,6 +99,28 @@ residents:
   dailyBudget: 每日自主行动次数上限
   allowSearch: 允许自主模式下用电脑联网搜索好奇话题
   allowProactive: 允许高权重发现主动发消息提醒（默认静默沉淀）
+page:
+  switchResident: 切换居民
+  settings: 世界设置
+  advance: 快进 30 分钟
+  advanced: 已快进推演 30 分钟
+  cancel: 取消
+  giftPlaced: 已放入「{name}」
+  giftNamePlaceholder: 例如：抹茶味手冲挂耳 / 复古胶片机
+  giftDescPlaceholder: 简短描述这件礼物
+delivery:
+  title: 给角色点外卖
+  hint: 骑手送达后外卖会先放在门口，角色清醒时会自动去拿来吃并恢复饱腹与心情。
+  target: 送给
+  dish: 菜品
+  dishPlaceholder: 例如：焦糖布丁芭菲
+  shop: 店名（可选）
+  shopPlaceholder: 街角甜品屋
+  note: 小卡片留言（可选）
+  notePlaceholder: 趁热吃，别熬太晚啦
+  eta: 预计送达（分钟）
+  wake: 若正在睡觉，顺便轻声叫醒（否则放门口等醒来）
+  submit: 下单
 widget:
   title: 角色世界
   empty: 尚未创建角色世界，点击进入向导开始搭建。

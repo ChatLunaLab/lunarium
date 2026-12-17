@@ -323,7 +323,7 @@ export function WorldInspector({
       .slice(0, 6)
 
     return (
-      <div className="space-y-4 rounded-(--card-radius) border bg-card p-4">
+      <div className="space-y-4 p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2">
             <ObjectIcon name={obj.icon} className="size-4 text-muted-foreground" />
@@ -610,7 +610,7 @@ export function WorldInspector({
     }
 
     return (
-      <div className="space-y-4 rounded-(--card-radius) border bg-card p-4">
+      <div className="space-y-4 p-4">
         <div className="flex items-start justify-between gap-2">
           <h3 className="text-sm font-medium">{room.name}</h3>
           <Button variant="ghost" size="icon-xs" onClick={onReset} aria-label="返回角色概览">
@@ -694,7 +694,7 @@ export function WorldInspector({
     }
 
     return (
-      <div className="space-y-4 rounded-(--card-radius) border bg-card p-4">
+      <div className="space-y-4 p-4">
         <div className="flex items-start justify-between gap-2">
           <div>
             <h3 className="text-sm font-medium">时段编辑</h3>
@@ -774,7 +774,7 @@ export function WorldInspector({
     delivery?.status === 'ordered' ? Math.max(1, Math.round((delivery.arrivesAt - now) / 60_000)) : undefined
 
   return (
-    <div className="space-y-4 rounded-(--card-radius) border bg-card p-4">
+    <div className="space-y-4 p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <span className="flex size-8 items-center justify-center rounded-full bg-primary/15 text-sm font-medium text-primary">

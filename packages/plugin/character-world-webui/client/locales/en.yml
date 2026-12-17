@@ -99,6 +99,28 @@ residents:
   dailyBudget: Daily autonomous LLM budget per resident
   allowSearch: Allow curiosity web search on desk computer
   allowProactive: Allow high-salience proactive messages (default silent)
+page:
+  switchResident: Switch resident
+  settings: World settings
+  advance: Skip 30 min
+  advanced: Advanced the simulation by 30 minutes
+  cancel: Cancel
+  giftPlaced: Placed "{name}"
+  giftNamePlaceholder: e.g. matcha drip coffee / vintage film camera
+  giftDescPlaceholder: A short description of the gift
+delivery:
+  title: Order Takeout
+  hint: The rider leaves the order at the door; the resident picks it up when awake and recovers hunger and mood.
+  target: Deliver to
+  dish: Dish
+  dishPlaceholder: e.g. caramel pudding parfait
+  shop: Shop (optional)
+  shopPlaceholder: Corner dessert shop
+  note: Note card (optional)
+  notePlaceholder: Eat it while it's warm
+  eta: ETA (minutes)
+  wake: Gently wake them if asleep (otherwise it waits at the door)
+  submit: Place order
 widget:
   title: Character World
   empty: No character world created yet. Click to launch the builder wizard.

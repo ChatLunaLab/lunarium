@@ -23,6 +23,14 @@ Status: implemented
   写回时 `currentRoomId` 与 `currentObjectId` 一起移到目标物件所在房间。
 - 外卖从送达转为开吃时，模拟器释放原物件，并让居民坐到用餐房间里的家具上。
 
+### 页面骨架
+
+- `client/page.tsx` 采用 house 标签页布局：固定的 `bg-glass-page` 页头（`PageHeader` + `TabsList`），其下内容区
+  与检查器 `aside`（`lg:w-88`）各自独立滚动；检查器改为平铺面板，不再嵌套卡片。
+- 页头只保留居民切换、带 tooltip 的设置图标按钮和一个主按钮「快进 30 分钟」；点外卖与送礼改由检查器打开。
+- 对话框、toast 与占位文案移入 `client/locales/{zh,en}.yml` 的 `page.*`、`delivery.*`；快捷菜品预设是发给服务端
+  的订单内容，仍留在代码中。
+
 ## Alternatives considered
 
 - 只在 WebUI 里校验外卖：能藏住坏数据，但它仍会破坏提示词和 tick。
