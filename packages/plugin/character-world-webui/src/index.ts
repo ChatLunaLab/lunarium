@@ -5,11 +5,16 @@ import type {} from '@chatluna/core'
 import type {} from '@chatluna/ui-server'
 import {
   BUILTIN_OBJECT_SPECS,
+  DEFAULT_WORLD_SETTINGS,
   type WorldDraft,
   type WorldObjectBinding,
-  type WorldRoom,
-  type WorldSettings
+  type WorldRoom
 } from 'chatluna-plugin-character-world'
+import {
+  buildWorldSettingsSchema,
+  formValueToSettingsPatch,
+  settingsToFormValue
+} from './schema'
 import type { CharacterWorldWebuiState } from './types'
 
 export * from './types'
@@ -125,15 +130,20 @@ export function apply(ctx: Context): void {
     refreshOn: ['chatluna-world/change'],
     async get(): Promise<CharacterWorldWebuiState> {
       await worldSvc.ready()
+      const snapshot = worldSvc.snapshot()
+      const availableTools = worldSvc.listAvailableTools()
       const boundChannels = await worldSvc.listBoundChannels()
+      const formVal = settingsToFormValue(snapshot.world?.settings ?? DEFAULT_WORLD_SETTINGS)
       return {
-        snapshot: worldSvc.snapshot(),
+        snapshot,
         presets: worldSvc.listPresets(),
         hasDatabase: ctx.get('database') !== undefined,
         hasLlm: ctx.get('chatluna') !== undefined,
-        availableTools: worldSvc.listAvailableTools(),
+        availableTools,
         drivers: worldSvc.listObjectDrivers(),
         boundChannels,
+        settingsSchema: buildWorldSettingsSchema(availableTools, boundChannels),
+        settingsValue: { ...formVal },
         objectSpecs: BUILTIN_OBJECT_SPECS.map((spec) => ({
           key: spec.key,
           name: spec.name,
@@ -410,8 +420,8 @@ export function apply(ctx: Context): void {
     'character-world.settings.update',
     { input: Schema.any() },
     async (input) => {
-      const patch: Partial<WorldSettings> = input ?? {}
-      return worldSvc.updateSettings(patch)
+      const payload: Record<string, unknown> = input && typeof input === 'object' ? input : {}
+      return worldSvc.updateSettings(formValueToSettingsPatch(payload))
     }
   )
 

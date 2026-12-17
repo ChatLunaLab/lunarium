@@ -53,6 +53,7 @@
     "schemastery": "^3.18.0"
   },
   "peerDependencies": {
+    "@chatluna/schema": "^2.0.0-alpha.0",
     "@chatluna/server": "^2.0.0-alpha.0",
     "@chatluna/ui-server": "^2.0.0-alpha.0",
     "chatluna": "^2.0.0-alpha.0",
@@ -66,6 +67,7 @@
     "@chatluna/ui-catalog": "workspace:*",
     "@chatluna/ui-client": "workspace:*",
     "@chatluna/ui-kit": "workspace:*",
+    "@chatluna/ui-schema-form": "workspace:*",
     "@chatluna/ui-schema-model": "workspace:*",
     "@chatluna/ui-server": "workspace:*",
     "@chatluna/ui-storage": "workspace:*",

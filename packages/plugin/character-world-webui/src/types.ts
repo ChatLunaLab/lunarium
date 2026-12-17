@@ -1,3 +1,4 @@
+import type { SchemaDocument } from '@chatluna/schema'
 import type {
   ActivityKind,
   AvailableToolSummary,
@@ -31,6 +32,8 @@ export interface CharacterWorldWebuiState {
   readonly availableTools: readonly AvailableToolSummary[]
   readonly drivers: readonly RegisteredDriverSummary[]
   readonly boundChannels: readonly BoundChannelSummary[]
+  readonly settingsSchema: SchemaDocument
+  readonly settingsValue: Record<string, unknown>
   readonly objectSpecs: readonly {
     readonly key: string
     readonly name: string
@@ -163,7 +166,7 @@ declare module '@chatluna/ui-client/client' {
     'character-world.item.gift'(input: GiftItemPayload): WorldItem
     'character-world.item.delete'(input: { itemId: string }): { readonly ok: boolean }
     'character-world.resident.moveIn'(input: { presetId: string }): WorldCharacter
-    'character-world.settings.update'(input: Partial<WorldSettings>): WorldRecord
+    'character-world.settings.update'(input: Partial<WorldSettings> | Record<string, unknown>): WorldRecord
     'character-world.weather.refresh'(input: Record<string, never>): {
       readonly ok: boolean
       readonly message: string
