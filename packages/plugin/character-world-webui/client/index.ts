@@ -12,10 +12,9 @@ export default function apply(ctx: Context): void {
     page: async () => (await import('./page')).CharacterWorldPage,
     title: () => t('title'),
     icon: 'home',
-    order: 12,
-    group: 'character',
-    groupTitle: () => t('navGroup'),
-    groupOrder: 32
+    order: 55,
+    group: 'chat',
+    groupOrder: 20
   })
 
   ctx.slots.widget({
