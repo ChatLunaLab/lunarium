@@ -1,11 +1,20 @@
 import type {
   ActivityKind,
+  AvailableToolSummary,
+  BoundChannelSummary,
+  ObjectDriverMode,
+  ObjectObservation,
   PresetSummary,
+  RegisteredDriverSummary,
+  ResidentSleepInfo,
+  WakeUpStyle,
   WorldCharacter,
+  WorldDeliveryOrder,
   WorldDraft,
   WorldItem,
   WorldMode,
   WorldObject,
+  WorldObjectBinding,
   WorldRecord,
   WorldRoom,
   WorldScheduleRecord,
@@ -19,6 +28,9 @@ export interface CharacterWorldWebuiState {
   readonly presets: readonly PresetSummary[]
   readonly hasDatabase: boolean
   readonly hasLlm: boolean
+  readonly availableTools: readonly AvailableToolSummary[]
+  readonly drivers: readonly RegisteredDriverSummary[]
+  readonly boundChannels: readonly BoundChannelSummary[]
   readonly objectSpecs: readonly {
     readonly key: string
     readonly name: string
@@ -51,6 +63,7 @@ export interface ObjectInteractPayload {
   readonly roomId: string
   readonly objectId?: string
   readonly note?: string
+  readonly forceWake?: boolean
 }
 
 export interface ObjectAddPayload {
@@ -59,6 +72,23 @@ export interface ObjectAddPayload {
   readonly name?: string
   readonly description?: string
   readonly pos?: { readonly x: number; readonly y: number }
+  readonly binding?: WorldObjectBinding
+}
+
+export interface ObjectConfigurePayload {
+  readonly objectId: string
+  readonly name?: string
+  readonly description?: string
+  readonly binding?: WorldObjectBinding
+}
+
+export interface DeliveryOrderPayload {
+  readonly presetId: string
+  readonly dish: string
+  readonly shop?: string
+  readonly note?: string
+  readonly etaMin?: number
+  readonly wakeIfAsleep?: boolean
 }
 
 export interface GiftItemPayload {
@@ -78,18 +108,58 @@ declare module '@chatluna/ui-client/client' {
   interface Actions {
     'character-world.draft.generate'(input: GenerateDraftPayload): WorldDraft
     'character-world.draft.commit'(input: { draft: WorldDraft }): WorldSnapshot
-    'character-world.tick'(input: { allowAutonomous?: boolean }): WorldSnapshot
-    'character-world.autonomous.trigger'(input: { presetId: string }): {
+    'character-world.tick'(input: { allowAutonomous?: boolean; forceStep?: boolean }): WorldSnapshot
+    'character-world.advance'(input: { minutes?: number }): WorldSnapshot
+    'character-world.autonomous.trigger'(input: { presetId: string; customActionId?: string }): {
       readonly ran: boolean
       readonly action: string
       readonly reason?: string
     }
+    'character-world.resident.wakeUp'(input: {
+      presetId: string
+      style?: WakeUpStyle
+      message?: string
+    }): { readonly ok: boolean; readonly message: string; readonly grumpiness: number; readonly sleep?: ResidentSleepInfo }
+    'character-world.resident.sleep'(input: { presetId: string }): { readonly ok: boolean; readonly message: string }
+    'character-world.resident.rerollActivity'(input: { presetId: string }): {
+      readonly ok: boolean
+      readonly message: string
+    }
+    'character-world.delivery.order'(input: DeliveryOrderPayload): {
+      readonly ok: boolean
+      readonly message: string
+      readonly order?: WorldDeliveryOrder
+    }
     'character-world.schedule.regenerate'(input: { presetId: string; forceLlm?: boolean }): WorldScheduleRecord
+    'character-world.schedule.regenerateBlock'(input: {
+      presetId: string
+      blockIndex: number
+      forceLlm?: boolean
+    }): { readonly ok: boolean; readonly message: string }
+    'character-world.schedule.updateBlock'(input: {
+      presetId: string
+      blockIndex: number
+      activity?: string
+      kind?: ActivityKind
+      mood?: string
+      detail?: string
+    }): { readonly ok: boolean; readonly message: string }
     'character-world.plan.apply'(input: PlanApplyPayload): { readonly ok: boolean; readonly message: string }
-    'character-world.object.interact'(input: ObjectInteractPayload): { readonly ok: boolean; readonly message: string }
+    'character-world.object.inspect'(input: { presetId: string; objectId: string }): ObjectObservation
+    'character-world.object.interact'(input: ObjectInteractPayload): {
+      readonly ok: boolean
+      readonly blockedBySleep?: boolean
+      readonly message: string
+      readonly observation?: string
+      readonly usedMode?: ObjectDriverMode
+      readonly driverLabel?: string
+    }
+    'character-world.object.configure'(input: ObjectConfigurePayload): WorldObject
+    'character-world.object.delete'(input: { objectId: string }): { readonly ok: boolean }
     'character-world.object.clearBadge'(input: { objectId: string }): { readonly ok: boolean }
     'character-world.object.add'(input: ObjectAddPayload): WorldObject
     'character-world.room.upsert'(input: Partial<WorldRoom> & { name: string }): WorldRoom
+    'character-world.room.regenerate'(input: { roomId: string }): { readonly ok: boolean; readonly message: string }
     'character-world.item.gift'(input: GiftItemPayload): WorldItem
     'character-world.item.delete'(input: { itemId: string }): { readonly ok: boolean }
     'character-world.resident.moveIn'(input: { presetId: string }): WorldCharacter

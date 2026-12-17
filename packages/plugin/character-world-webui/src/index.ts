@@ -6,6 +6,7 @@ import type {} from '@chatluna/ui-server'
 import {
   BUILTIN_OBJECT_SPECS,
   type WorldDraft,
+  type WorldObjectBinding,
   type WorldRoom,
   type WorldSettings
 } from 'chatluna-plugin-character-world'
@@ -46,11 +47,31 @@ const PlanApplySchema = Schema.object({
   mood: Schema.string().optional()
 })
 
+const ObjectBindingSchema = Schema.object({
+  mode: Schema.union([
+    Schema.const('device' as const),
+    Schema.const('tool' as const),
+    Schema.const('simulator' as const),
+    Schema.const('rule' as const),
+    Schema.const('disabled' as const)
+  ]).required(),
+  driverId: Schema.string().optional(),
+  toolName: Schema.string().optional(),
+  simModel: Schema.string().optional(),
+  simPrompt: Schema.string().optional(),
+  fallbackMode: Schema.union([
+    Schema.const('simulator' as const),
+    Schema.const('rule' as const),
+    Schema.const('disabled' as const)
+  ]).optional()
+})
+
 const ObjectInteractSchema = Schema.object({
   presetId: Schema.string().min(1).required(),
   roomId: Schema.string().min(1).required(),
   objectId: Schema.string().optional(),
-  note: Schema.string().optional()
+  note: Schema.string().optional(),
+  forceWake: Schema.boolean().optional()
 })
 
 const ObjectAddSchema = Schema.object({
@@ -61,7 +82,24 @@ const ObjectAddSchema = Schema.object({
   pos: Schema.object({
     x: Schema.number(),
     y: Schema.number()
-  }).optional()
+  }).optional(),
+  binding: ObjectBindingSchema.optional()
+})
+
+const ObjectConfigureSchema = Schema.object({
+  objectId: Schema.string().min(1).required(),
+  name: Schema.string().optional(),
+  description: Schema.string().optional(),
+  binding: ObjectBindingSchema.optional()
+})
+
+const DeliveryOrderSchema = Schema.object({
+  presetId: Schema.string().min(1).required(),
+  dish: Schema.string().min(1).required(),
+  shop: Schema.string().optional(),
+  note: Schema.string().optional(),
+  etaMin: Schema.number().optional(),
+  wakeIfAsleep: Schema.boolean().optional()
 })
 
 const GiftItemSchema = Schema.object({
@@ -87,11 +125,15 @@ export function apply(ctx: Context): void {
     refreshOn: ['chatluna-world/change'],
     async get(): Promise<CharacterWorldWebuiState> {
       await worldSvc.ready()
+      const boundChannels = await worldSvc.listBoundChannels()
       return {
         snapshot: worldSvc.snapshot(),
         presets: worldSvc.listPresets(),
         hasDatabase: ctx.get('database') !== undefined,
         hasLlm: ctx.get('chatluna') !== undefined,
+        availableTools: worldSvc.listAvailableTools(),
+        drivers: worldSvc.listObjectDrivers(),
+        boundChannels,
         objectSpecs: BUILTIN_OBJECT_SPECS.map((spec) => ({
           key: spec.key,
           name: spec.name,
@@ -113,7 +155,7 @@ export function apply(ctx: Context): void {
     'character-world.draft.commit',
     { input: Schema.object({ draft: Schema.any().required() }) },
     async (input) => {
-      const draft = input.draft as WorldDraft
+      const draft: WorldDraft | undefined = input.draft
       if (!draft || !Array.isArray(draft.rooms) || !Array.isArray(draft.residents)) {
         throw new ApiError('BAD_REQUEST', 'Invalid world draft payload')
       }
@@ -123,17 +165,82 @@ export function apply(ctx: Context): void {
 
   webui.action(
     'character-world.tick',
-    { input: Schema.object({ allowAutonomous: Schema.boolean().default(false) }) },
-    async (input) => worldSvc.tick(Date.now(), { allowAutonomous: input.allowAutonomous })
+    {
+      input: Schema.object({
+        allowAutonomous: Schema.boolean().default(false),
+        forceStep: Schema.boolean().optional()
+      })
+    },
+    async (input) =>
+      worldSvc.tick(Date.now(), {
+        allowAutonomous: input.allowAutonomous,
+        forceStep: input.forceStep
+      })
+  )
+
+  webui.action(
+    'character-world.advance',
+    { input: Schema.object({ minutes: Schema.number().default(30) }) },
+    async (input) => worldSvc.advanceTime(input.minutes)
   )
 
   webui.action(
     'character-world.autonomous.trigger',
-    { input: Schema.object({ presetId: Schema.string().min(1).required() }) },
+    {
+      input: Schema.object({
+        presetId: Schema.string().min(1).required(),
+        customActionId: Schema.string().optional()
+      })
+    },
     async (input) => {
-      const res = await worldSvc.triggerAutonomous(input.presetId)
+      const res = await worldSvc.triggerAutonomous(input.presetId, {
+        customActionId: input.customActionId
+      })
       return { ran: res.ran, action: res.action, reason: res.reason }
     }
+  )
+
+  webui.action(
+    'character-world.resident.wakeUp',
+    {
+      input: Schema.object({
+        presetId: Schema.string().min(1).required(),
+        style: Schema.union([
+          Schema.const('gentle' as const),
+          Schema.const('abrupt' as const),
+          Schema.const('chat' as const),
+          Schema.const('delivery' as const),
+          Schema.const('natural' as const)
+        ]).default('gentle'),
+        message: Schema.string().optional()
+      })
+    },
+    async (input) =>
+      worldSvc.wakeUpResident(input.presetId, {
+        style: input.style,
+        message: input.message
+      })
+  )
+
+  webui.action(
+    'character-world.resident.sleep',
+    { input: Schema.object({ presetId: Schema.string().min(1).required() }) },
+    async (input) => worldSvc.sendBackToSleep(input.presetId)
+  )
+
+  webui.action(
+    'character-world.resident.rerollActivity',
+    { input: Schema.object({ presetId: Schema.string().min(1).required() }) },
+    async (input) => {
+      const res = await worldSvc.rerollActivity(input.presetId)
+      return { ok: res.ok, message: res.message }
+    }
+  )
+
+  webui.action(
+    'character-world.delivery.order',
+    { input: DeliveryOrderSchema },
+    async (input) => worldSvc.orderDelivery({ ...input, orderedBy: 'user' })
   )
 
   webui.action(
@@ -145,6 +252,49 @@ export function apply(ctx: Context): void {
       })
     },
     async (input) => worldSvc.regenerateSchedule(input.presetId, input.forceLlm)
+  )
+
+  webui.action(
+    'character-world.schedule.regenerateBlock',
+    {
+      input: Schema.object({
+        presetId: Schema.string().min(1).required(),
+        blockIndex: Schema.number().required(),
+        forceLlm: Schema.boolean().default(true)
+      })
+    },
+    async (input) => {
+      const res = await worldSvc.regenerateScheduleBlock(input.presetId, input.blockIndex, input.forceLlm)
+      return { ok: res.ok, message: res.message }
+    }
+  )
+
+  webui.action(
+    'character-world.schedule.updateBlock',
+    {
+      input: Schema.object({
+        presetId: Schema.string().min(1).required(),
+        blockIndex: Schema.number().required(),
+        activity: Schema.string().optional(),
+        kind: Schema.union([
+          Schema.const('free' as const),
+          Schema.const('busy' as const),
+          Schema.const('sleep' as const),
+          Schema.const('outing' as const)
+        ]).optional(),
+        mood: Schema.string().optional(),
+        detail: Schema.string().optional()
+      })
+    },
+    async (input) => {
+      const res = await worldSvc.updateScheduleBlock(input.presetId, input.blockIndex, {
+        activity: input.activity,
+        kind: input.kind,
+        mood: input.mood,
+        detail: input.detail
+      })
+      return { ok: res.ok, message: res.message }
+    }
   )
 
   webui.action(
@@ -163,9 +313,42 @@ export function apply(ctx: Context): void {
   )
 
   webui.action(
+    'character-world.object.inspect',
+    {
+      input: Schema.object({
+        presetId: Schema.string().min(1).required(),
+        objectId: Schema.string().min(1).required()
+      })
+    },
+    async (input) => worldSvc.inspectObject(input.presetId, input.objectId)
+  )
+
+  webui.action(
     'character-world.object.interact',
     { input: ObjectInteractSchema },
     async (input) => worldSvc.interactWithObject(input)
+  )
+
+  webui.action(
+    'character-world.object.configure',
+    { input: ObjectConfigureSchema },
+    async (input) => {
+      const binding: WorldObjectBinding | undefined = input.binding
+      return worldSvc.configureObject(input.objectId, {
+        name: input.name,
+        description: input.description,
+        binding
+      })
+    }
+  )
+
+  webui.action(
+    'character-world.object.delete',
+    { input: Schema.object({ objectId: Schema.string().min(1).required() }) },
+    async (input) => {
+      await worldSvc.deleteObject(input.objectId)
+      return { ok: true }
+    }
   )
 
   webui.action(
@@ -187,9 +370,18 @@ export function apply(ctx: Context): void {
     'character-world.room.upsert',
     { input: Schema.any() },
     async (input) => {
-      const room = input as Partial<WorldRoom> & { name?: string }
+      const room: (Partial<WorldRoom> & { name?: string }) | undefined = input
       if (!room?.name?.trim()) throw new ApiError('BAD_REQUEST', 'Room name is required')
       return worldSvc.upsertRoom({ ...room, name: room.name.trim() })
+    }
+  )
+
+  webui.action(
+    'character-world.room.regenerate',
+    { input: Schema.object({ roomId: Schema.string().min(1).required() }) },
+    async (input) => {
+      const res = await worldSvc.regenerateRoom(input.roomId)
+      return { ok: res.ok, message: res.message }
     }
   )
 
@@ -217,6 +409,9 @@ export function apply(ctx: Context): void {
   webui.action(
     'character-world.settings.update',
     { input: Schema.any() },
-    async (input) => worldSvc.updateSettings(input as Partial<WorldSettings>)
+    async (input) => {
+      const patch: Partial<WorldSettings> = input ?? {}
+      return worldSvc.updateSettings(patch)
+    }
   )
 }

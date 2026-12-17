@@ -1,14 +1,16 @@
 import type { Context } from 'cordis'
 import type {} from '@cordisjs/plugin-database'
-import type {
-  WorldCharacter,
-  WorldEvent,
-  WorldItem,
-  WorldObject,
-  WorldRecord,
-  WorldRelation,
-  WorldRoom,
-  WorldScheduleRecord
+import { normalizeNeeds, normalizeSleepInfo } from './needs'
+import {
+  DEFAULT_WORLD_SETTINGS,
+  type WorldCharacter,
+  type WorldEvent,
+  type WorldItem,
+  type WorldObject,
+  type WorldRecord,
+  type WorldRelation,
+  type WorldRoom,
+  type WorldScheduleRecord
 } from './types'
 
 declare module '@cordisjs/plugin-database' {
@@ -71,6 +73,7 @@ export function defineWorldTables(ctx: Context): void {
         pluginId: 'string(128)',
         uiRoute: 'string(128)',
         toolNames: 'json',
+        binding: 'json',
         pos: 'json',
         maxUsers: 'integer',
         reservedBy: 'json',
@@ -101,6 +104,8 @@ export function defineWorldTables(ctx: Context): void {
         mood: 'string(64)',
         needs: 'json',
         thoughts: 'json',
+        sleep: 'json',
+        activeDelivery: 'json',
         personaProfile: 'json',
         recentAffordanceIds: 'json',
         pendingShares: 'json',
@@ -214,7 +219,10 @@ export class WorldStore {
       this.loaded = true
       return
     }
-    this.world = primary
+    this.world = {
+      ...primary,
+      settings: { ...DEFAULT_WORLD_SETTINGS, ...primary.settings }
+    }
     const worldId = primary.id
     const [rooms, objects, characters, items, schedules, relations, events] = await Promise.all([
       db.get('chatluna_world_room', { worldId }),
@@ -230,7 +238,13 @@ export class WorldStore {
     this.objects.clear()
     for (const obj of objects) this.objects.set(obj.id, obj)
     this.characters.clear()
-    for (const char of characters) this.characters.set(char.presetId, char)
+    for (const char of characters) {
+      this.characters.set(char.presetId, {
+        ...char,
+        needs: normalizeNeeds(char.needs),
+        sleep: normalizeSleepInfo(char.sleep)
+      })
+    }
     this.items.clear()
     for (const item of items) this.items.set(item.id, item)
     this.schedules.clear()

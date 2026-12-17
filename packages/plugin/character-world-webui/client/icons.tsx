@@ -1,4 +1,5 @@
 import {
+  IconAlarm,
   IconBed,
   IconBooks,
   IconCalendar,
@@ -6,11 +7,14 @@ import {
   IconCloudRain,
   IconCompass,
   IconDeviceLaptop,
+  IconDeviceMobile,
   IconDoor,
   IconGift,
   IconHome,
+  IconMessageCircle,
   IconMicrophone,
   IconMoonStars,
+  IconMoped,
   IconNotebook,
   IconPalette,
   IconSearch,
@@ -31,6 +35,8 @@ export function ObjectIcon({ name, className }: { readonly name: string; readonl
       return <IconBed className={cls} />
     case 'device-laptop':
       return <IconDeviceLaptop className={cls} />
+    case 'device-mobile':
+      return <IconDeviceMobile className={cls} />
     case 'calendar':
       return <IconCalendar className={cls} />
     case 'notebook':
@@ -54,7 +60,15 @@ export function ObjectIcon({ name, className }: { readonly name: string; readonl
   }
 }
 
-export function WeatherIcon({ weather, className }: { readonly weather: string; readonly className?: string }) {
+export function WeatherIcon({
+  weather,
+  isNight,
+  className
+}: {
+  readonly weather: string
+  readonly isNight?: boolean
+  readonly className?: string
+}) {
   const cls = cn('size-3.5 shrink-0 text-muted-foreground', className)
   switch (weather) {
     case 'rainy':
@@ -66,7 +80,7 @@ export function WeatherIcon({ weather, className }: { readonly weather: string; 
     case 'cloudy':
       return <IconCloud className={cls} />
     default:
-      return <IconSun className={cls} />
+      return isNight ? <IconMoonStars className={cls} /> : <IconSun className={cls} />
   }
 }
 
@@ -85,6 +99,16 @@ export function EventKindIcon({ kind, className }: { readonly kind: string; read
     case 'social':
     case 'visit':
       return <IconUsers className={cls} />
+    case 'group_lurk':
+      return <IconMessageCircle className={cls} />
+    case 'meal':
+      return <IconToolsKitchen2 className={cls} />
+    case 'delivery':
+      return <IconMoped className={cls} />
+    case 'wakeup':
+      return <IconAlarm className={cls} />
+    case 'custom_heartbeat':
+      return <IconSparkles className={cls} />
     case 'discovery':
       return <IconCompass className={cls} />
     case 'gift':

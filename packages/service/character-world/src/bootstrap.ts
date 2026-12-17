@@ -4,7 +4,7 @@ import { Schema } from '@chatluna/schema'
 import { CHARACTER_KIND, isCharacterPreset } from '@chatluna/character'
 import type {} from '@chatluna/core'
 import type {} from '@chatluna/preset'
-import { defaultNeeds, logicalDayKey } from './needs'
+import { defaultNeeds, defaultSleepInfo, logicalDayKey } from './needs'
 import { instantiateObject } from './objects'
 import {
   DEFAULT_WORLD_SETTINGS,
@@ -391,11 +391,12 @@ function buildResidentEntities(params: {
 
   const objects: WorldObject[] = [
     instantiateObject(worldId, roomId, 'bed', { pos: { x: 20, y: 28 } }),
+    instantiateObject(worldId, roomId, 'phone', { pos: { x: 38, y: 28 } }),
     instantiateObject(worldId, roomId, 'computer', { pos: { x: 76, y: 26 } }),
-    instantiateObject(worldId, roomId, 'diary', { pos: { x: 64, y: 42 } }),
+    instantiateObject(worldId, roomId, 'diary', { pos: { x: 64, y: 46 } }),
     instantiateObject(worldId, roomId, 'bookshelf', { pos: { x: 20, y: 72 } }),
     instantiateObject(worldId, roomId, 'easel', { pos: { x: 80, y: 72 } }),
-    instantiateObject(worldId, roomId, 'microphone', { pos: { x: 48, y: 50 } }),
+    instantiateObject(worldId, roomId, 'microphone', { pos: { x: 48, y: 56 } }),
     instantiateObject(worldId, roomId, 'window', { pos: { x: 50, y: 86 } })
   ]
 
@@ -427,6 +428,7 @@ function buildResidentEntities(params: {
     activityUntil: now + 30 * 60_000,
     mood: '期待',
     needs: defaultNeeds(),
+    sleep: defaultSleepInfo(),
     thoughts: [
       {
         id: `th_${randomUUID().slice(0, 6)}`,

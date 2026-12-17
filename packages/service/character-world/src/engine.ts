@@ -13,12 +13,25 @@ import { Schema } from '@chatluna/schema'
 import { defineTool } from '@chatluna/tool'
 import { agentOf } from '@chatluna/utils/agent-local'
 import { isRecord } from '@chatluna/utils/object'
-import { formatClock, logicalDayKey } from './needs'
+import { describeObjectState } from './drivers'
+import {
+  formatClock,
+  logicalDayKey,
+  normalizeNeeds,
+  normalizeSleepInfo,
+  weatherLabelFor
+} from './needs'
 import type CharacterWorldService from './service'
 import type { ActivityKind, WorldEngineExtensionConfig } from './types'
 
 export const PLAN_ELEMENT = 'plan'
-export const WORLD_TOOLS = ['world_look', 'world_interact', 'world_plan', 'world_give_item'] as const
+export const WORLD_TOOLS = [
+  'world_look',
+  'world_interact',
+  'world_plan',
+  'world_give_item',
+  'world_order_delivery'
+] as const
 
 const directTriggersSchema = () =>
   Schema.array(Schema.enum(DIRECT_TRIGGERS))
@@ -27,17 +40,17 @@ const directTriggersSchema = () =>
 
 export const WorldEngineConfigSchema = Schema.object({
   enabled: Schema.boolean().default(true).description('启用角色生活世界联动（接管作息、注入房间与世界日志、启用 <plan> 与世界工具）'),
-  injectLogs: Schema.boolean().default(true).description('在每轮提示中注入近期世界事件、自主发现与室友串门日志'),
+  injectLogs: Schema.boolean().default(true).description('在每轮提示中注入近期世界事件、自主发现、群聊见闻与室友串门日志'),
   logLimit: Schema.natural().min(0).max(8).default(3).description('单轮最多注入的世界日志条数'),
   directTriggers: directTriggersSchema().description('角色处于世界睡眠时段时仍可唤醒的方式')
 })
 
 /**
  * Mounts Tier 2 character-engine integration:
- * 1. High-priority rhythm provider (`order: -10`) overriding static `character-rhythm`.
+ * 1. High-priority rhythm provider (`order: -10`) honoring sleep lock AND groggy wake-up grace window.
  * 2. Baseline-backed `mood` & `doing` variables via `ctx.character.variable(..., { baseline })`.
  * 3. `<plan>` action element + `world_*` tools allowed in `delegate` mode via `ctx.character.allowTool()`.
- * 4. Compact `<world>` + `<plan>` + recent world log injection into `turn.data.sections`.
+ * 4. Compact `<world>` + `<plan>` + sleep/delivery/world-log injection into `turn.data.sections`.
  */
 export function mountCharacterWorldIntegration(ctx: Context, service: CharacterWorldService): void {
   // 1. High-priority rhythm provider (overrides static character-rhythm order: 100)
@@ -52,9 +65,14 @@ export function mountCharacterWorldIntegration(ctx: Context, service: CharacterW
         if (binding.engine.id !== CHARACTER_ENGINE_ID || !binding.preset.preset) return undefined
         const resident = service.residentOf(binding.preset.preset)
         if (!resident) return undefined
+        const sleep = normalizeSleepInfo(resident.sleep)
+        // If recently woken up and within grace window, stay responsive instead of immediately muting
+        if (sleep.state === 'groggy' && sleep.awakeUntil && now < sleep.awakeUntil) {
+          return RHYTHM_FLAT
+        }
         const block = service.activeBlockOf(resident.presetId, now)
         const kind = block?.current.kind ?? resident.activityKind
-        if (kind === 'sleep') return RHYTHM_SLEEPING
+        if (kind === 'sleep' || sleep.state === 'asleep') return RHYTHM_SLEEPING
         if (kind === 'busy' || kind === 'outing') return RHYTHM_BUSY
         return RHYTHM_FLAT
       }
@@ -87,8 +105,8 @@ export function mountCharacterWorldIntegration(ctx: Context, service: CharacterW
 
 function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config: WorldEngineExtensionConfig): void {
   const agent = agentOf<Agent>(ctx)
-  const rawPreset = agent?.options['preset']
-  const presetId = typeof rawPreset === 'string' && rawPreset !== '' ? rawPreset : undefined
+  const engines = ctx.get('engines')
+  const presetId = agent ? (engines?.presetOf(agent) ?? agent.options.presetId) : undefined
   if (!agent || !presetId) return
 
   // Register baseline-backed mood & doing variables scoped to this character preset
@@ -101,9 +119,13 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
       baseline: (_state, now) => {
         const resident = service.residentOf(presetId)
         if (!resident) return undefined
+        const sleep = normalizeSleepInfo(resident.sleep)
+        if (sleep.state === 'groggy') {
+          return { value: resident.mood, since: sleep.lastWokenAt ?? resident.activityStartedAt }
+        }
         const block = service.activeBlockOf(presetId, now)
         return {
-          value: block?.current.mood ?? resident.mood,
+          value: resident.mood || block?.current.mood || '平静',
           since: block?.since ?? resident.activityStartedAt
         }
       }
@@ -117,8 +139,8 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
         if (!resident) return undefined
         const block = service.activeBlockOf(presetId, now)
         return {
-          value: block?.current.activity ?? resident.activity,
-          since: block?.since ?? resident.activityStartedAt
+          value: resident.activity || block?.current.activity || '发呆',
+          since: resident.activityStartedAt || block?.since || now
         }
       }
     })
@@ -156,7 +178,7 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
     })
   }
 
-  // System guidance for world continuity (lightweight, static for prefix cache stability)
+  // System guidance for world continuity (static for prefix-cache stability)
   const promptSvc = ctx.get('prompt')
   if (promptSvc) {
     promptSvc.block({
@@ -164,38 +186,53 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
       zone: 'system',
       order: 65,
       content:
-        'You live in a persistent cozy home/community shown in `<world>` and `<plan>` inside each turn notice. ' +
-        'Treat your current room, activity, weather, items, recent world logs, and roommate visits as real lived experience you can mention naturally when relevant—never force or recite them robotically.'
+        'You live in a persistent cozy home shown in `<world>` and `<plan>` inside each turn notice. ' +
+        'Treat your room, current activity, energy, hunger, weather, active food delivery, sleep/grogginess state, recent logs, and roommate visits as genuine lived reality. ' +
+        'If `<sleep_notice>` says you were just woken up mid-sleep, react naturally (groggy, sleepy, or grumpy depending on grumpiness and persona) rather than pretending to be wide awake. ' +
+        'Use `world_look` / `world_interact` / `world_order_delivery` when you genuinely want to inspect or use something in your room.'
     })
   }
 
-  // Track which event/share IDs were already injected in this session so we don't spam the same log every turn
   const seenEventIds = new Set<string>()
   const surfacedShareIds = new Set<string>()
 
-  // Sleep interception aligned with active world schedule
-  ctx.on('character/before-turn', (turn) => {
+  // Sleep interception + realistic wake-up grumpiness & grace window
+  ctx.on('character/before-turn', async (turn) => {
     const resident = service.residentOf(presetId)
     if (!resident) return
+    const sleep = normalizeSleepInfo(resident.sleep)
     const block = service.activeBlockOf(presetId, turn.now)
-    const kind = block?.current.kind ?? resident.activityKind
-    if (
-      kind !== 'sleep' ||
-      isDirectTrigger(turn.trigger, config.directTriggers) ||
-      turn.input.some((message) => isRecord(message.meta) && message.meta['background'] !== undefined)
-    ) {
+    const inSleepWindow = block?.current.kind === 'sleep' || sleep.state === 'asleep'
+
+    // If within wake-up grace window, let follow-up conversation continue without immediate turn-skip
+    if (sleep.state === 'groggy' && sleep.awakeUntil && turn.now < sleep.awakeUntil) {
       return
     }
-    const untilText = block ? block.current.end : formatClock(resident.activityUntil)
+
+    if (!inSleepWindow) return
+
+    const isBackground = turn.input.some((message) => isRecord(message.meta) && message.meta['background'] !== undefined)
+    if (isBackground) return
+
+    if (isDirectTrigger(turn.trigger, config.directTriggers)) {
+      // User directly woke the sleeping character -> engage groggy state + grumpiness + grace window
+      await service.wakeUpResident(presetId, { style: 'chat', now: turn.now })
+      return
+    }
+
+    const untilText = block ? block.current.end : formatClock(sleep.naturalWakeAt ?? resident.activityUntil)
     return { reason: 'sleeping', detail: `until ${untilText}` }
   })
 
-  // Inject compact `<world>`, `<plan>`, and new world logs/discoveries into `<turn>`
+  // Inject compact `<world>`, `<plan>`, sleep/delivery notices & new world logs into `<turn>`
   ctx.on('character/prepare', (turn) => {
     const world = service.currentWorld()
     const resident = service.residentOf(presetId)
     if (!world || !resident) return
 
+    const hour = new Date(turn.now).getHours()
+    const needs = normalizeNeeds(resident.needs)
+    const sleep = normalizeSleepInfo(resident.sleep)
     const room = service.roomOf(resident.currentRoomId)
     const obj = resident.currentObjectId ? service.objectOf(resident.currentObjectId) : undefined
     const block = service.activeBlockOf(presetId, turn.now)
@@ -206,32 +243,58 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
 
     const worldAttrs = [
       `home="${escapeAttr(world.name)}"`,
-      `weather="${escapeAttr(world.weather)}"`,
+      `weather="${escapeAttr(weatherLabelFor(world.weather, hour))}"`,
       room ? `room="${escapeAttr(room.name)}"` : '',
       obj ? `using="${escapeAttr(obj.name)}"` : '',
       `doing="${escapeAttr(resident.activity)}"`,
       `mood="${escapeAttr(resident.mood)}"`,
+      `energy="${Math.round(needs.energy)}%"`,
+      `hunger="${Math.round(needs.hunger)}%"`,
+      sleep.state !== 'awake' ? `sleep="${sleep.state}"` : '',
+      sleep.grumpiness > 0 ? `grumpiness="${sleep.grumpiness}/3"` : '',
       neighborsHere.length > 0 ? `with="${escapeAttr(neighborsHere.join(','))}"` : ''
     ].filter(Boolean)
 
     const sections = turn.data.sections ?? []
     const worldLines: string[] = []
 
+    if (sleep.state === 'groggy') {
+      const remainMin = sleep.naturalWakeAt ? Math.max(0, Math.round((sleep.naturalWakeAt - turn.now) / 60_000)) : 0
+      const remainText = remainMin >= 60 ? `${Math.floor(remainMin / 60)}小时${remainMin % 60}分` : `${remainMin}分钟`
+      worldLines.push(
+        `  <sleep_notice>你刚才正熟睡时被吵醒了（今晚第 ${Math.max(1, sleep.disturbedCount)} 次被吵醒，起床气 ${sleep.grumpiness}/3${remainMin > 0 ? `，离自然醒还有约 ${remainText}` : ''}）。你现在迷糊又困，请按人设自然流露困意或起床气，聊完想回去继续睡。</sleep_notice>`
+      )
+    }
+
+    if (resident.activeDelivery) {
+      const order = resident.activeDelivery
+      const etaMin = Math.max(0, Math.round((order.arrivesAt - turn.now) / 60_000))
+      const statusText =
+        order.status === 'ordered'
+          ? `配送中（约 ${etaMin} 分钟送到门口）`
+          : order.status === 'arrived'
+            ? '已送达门口，还没去拿'
+            : '正在吃'
+      worldLines.push(
+        `  <delivery dish="${escapeAttr(order.dish)}" from="${order.orderedBy === 'user' ? '用户投喂' : '自己点的'}" status="${escapeAttr(statusText)}"/>`
+      )
+    }
+
     if (config.injectLogs && config.logLimit > 0) {
-      // Unshared autonomous discoveries / visits first
       const freshShares = resident.pendingShares.filter((s) => !s.sharedAt && !surfacedShareIds.has(s.id)).slice(0, 2)
       for (const share of freshShares) {
         surfacedShareIds.add(share.id)
         worldLines.push(`  <note>${escapeText(share.summary)}</note>`)
       }
-      // Recent world logs not yet shown in this chat session
       const recentLogs = service
         .eventsForPreset(presetId, config.logLimit + 4)
         .filter((evt) => !seenEventIds.has(evt.id) && evt.kind !== 'schedule')
         .slice(0, config.logLimit)
       for (const evt of recentLogs) {
         seenEventIds.add(evt.id)
-        worldLines.push(`  <log kind="${escapeAttr(evt.kind)}" at="${formatClock(evt.createdAt)}">${escapeText(evt.summary)}</log>`)
+        worldLines.push(
+          `  <log kind="${escapeAttr(evt.kind)}" at="${formatClock(evt.createdAt)}">${escapeText(evt.summary)}</log>`
+        )
       }
     }
 
@@ -254,7 +317,7 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
     turn.data.sections = sections
   })
 
-  // Refresh lastChatAt (prevents idle-day freeze) & clear delivered pendingShares
+  // Refresh lastChatAt (prevents idle-day freeze), extend groggy grace briefly & clear delivered pendingShares
   ctx.on('character/settle', async ({ turn }) => {
     await service.recordChatInteraction(presetId, turn.now, [...surfacedShareIds])
     surfacedShareIds.clear()
@@ -265,19 +328,47 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
   ctx.tools.define(
     defineTool({
       name: 'world_look',
-      description: 'Inspect your current room, furniture/objects, personal items, roommates nearby, and recent life logs.',
+      description:
+        'Inspect your current room, furniture/objects (with live state), personal items, vitals, delivery status, or inspect one specific object (e.g. what is currently on the computer screen or inside the fridge).',
       args: Schema.object({
-        presetId: Schema.string().description('Optional character preset ID; defaults to current resident.')
+        presetId: Schema.string().description('Optional character preset ID; defaults to current resident.'),
+        objectName: Schema.string().description('Optional specific object name to inspect in detail (e.g. "电脑", "冰箱", "手机")')
       }),
       traits: { effect: 'read' },
-      run: ({ presetId }) => {
+      run: async ({ presetId, objectName }) => {
         const resident = presetId ? service.residentOf(presetId) : service.residents()[0]
         if (!resident) return { ok: false, message: 'No active character world initialized yet.' }
         const snapshot = service.snapshot()
+
+        // If inspecting a specific object, delegate to ObjectDriverRegistry for rich live observation
+        if (objectName?.trim()) {
+          const target = snapshot.objects.find(
+            (o) => o.name.includes(objectName.trim()) || o.id === objectName.trim()
+          )
+          if (!target) return { ok: false, message: `房间里没找到名为「${objectName}」的物件。` }
+          const obs = await service.inspectObject(resident.presetId, target.id)
+          return {
+            ok: obs.ok,
+            object: target.name,
+            mode: obs.usedMode,
+            driver: obs.driverLabel,
+            summary: obs.summary,
+            observation: obs.observation,
+            state: service.objectOf(target.id)?.state ?? target.state
+          }
+        }
+
         const room = snapshot.rooms.find((r) => r.id === resident.currentRoomId)
         const roomObjects = snapshot.objects
           .filter((o) => o.roomId === resident.currentRoomId)
-          .map((o) => ({ id: o.id, name: o.name, pluginKind: o.pluginKind, description: o.description }))
+          .map((o) => ({
+            id: o.id,
+            name: o.name,
+            pluginKind: o.pluginKind,
+            mode: o.binding?.mode ?? snapshot.world?.settings.defaultObjectMode ?? 'simulator',
+            stateSummary: describeObjectState(o) || undefined,
+            description: o.description
+          }))
         const items = snapshot.items
           .filter((i) => i.ownerPresetId === resident.presetId || i.roomId === resident.currentRoomId)
           .slice(0, 12)
@@ -290,14 +381,18 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
             activity: r.activity,
             mood: r.mood
           }))
+        const hour = new Date(snapshot.now).getHours()
         return {
           ok: true,
           world: snapshot.world?.name,
-          weather: snapshot.world?.weather,
+          weather: snapshot.world ? weatherLabelFor(snapshot.world.weather, hour) : undefined,
+          time: formatClock(snapshot.now),
           room: room?.name,
           activity: resident.activity,
           mood: resident.mood,
-          needs: resident.needs,
+          sleep: normalizeSleepInfo(resident.sleep),
+          activeDelivery: resident.activeDelivery,
+          needs: normalizeNeeds(resident.needs),
           objects: roomObjects,
           items,
           roommates,
@@ -310,12 +405,13 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
   ctx.tools.define(
     defineTool({
       name: 'world_interact',
-      description: 'Move to a room or interact with a furniture/object in the living world.',
+      description:
+        'Move to a room or interact with a furniture/device object in the living world and receive concrete stateful observation of what happens.',
       args: Schema.object({
         presetId: Schema.string().description('Character preset ID'),
         roomName: Schema.string().description('Optional room name to move into'),
         objectName: Schema.string().description('Optional object name to use'),
-        note: Schema.string().description('Short note describing what you do')
+        note: Schema.string().description('What you do or check on this object (e.g. "打开电脑看看上次停在哪个页面")')
       }),
       run: async ({ presetId, roomName, objectName, note }) => {
         const resident = service.residentOf(presetId) ?? service.residents()[0]
@@ -331,7 +427,32 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
           presetId: resident.presetId,
           roomId: targetObject?.roomId ?? targetRoom?.id ?? resident.currentRoomId,
           objectId: targetObject?.id,
-          note
+          note,
+          allowWhileGroggy: true
+        })
+      }
+    })
+  )
+
+  ctx.tools.define(
+    defineTool({
+      name: 'world_order_delivery',
+      description: 'Order a takeout/food delivery to the home front door (arrives in ~20-30 minutes).',
+      args: Schema.object({
+        presetId: Schema.string().description('Character preset ID'),
+        dish: Schema.string().required().description('Dish name (e.g. "日式豚骨拉面", "焦糖布丁芭菲")'),
+        shop: Schema.string().description('Optional restaurant/shop name'),
+        note: Schema.string().description('Optional delivery note')
+      }),
+      run: async ({ presetId, dish, shop, note }) => {
+        const resident = service.residentOf(presetId) ?? service.residents()[0]
+        if (!resident) return { ok: false, message: 'Character world not initialized.' }
+        return service.orderDelivery({
+          presetId: resident.presetId,
+          dish,
+          shop,
+          note,
+          orderedBy: 'resident'
         })
       }
     })

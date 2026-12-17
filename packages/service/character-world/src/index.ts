@@ -10,15 +10,30 @@ export { generateWorldDraft, collectCharacterPresets, buildResidentForExistingWo
 export type { GenerateDraftInput } from './bootstrap'
 export {
   defaultNeeds,
+  normalizeNeeds,
+  defaultSleepInfo,
+  normalizeSleepInfo,
   decayNeeds,
   applyNeedEffects,
   needUrgency,
   upsertThought,
   deriveMoodLabel,
+  weatherLabelFor,
+  initialWeatherFor,
+  mealWindowOf,
+  mealWindowLabel,
   logicalDayKey,
   timeOfDayOf,
   formatClock
 } from './needs'
+export {
+  ObjectDriverRegistry,
+  describeObjectState,
+  type AvailableToolSummary,
+  type RegisteredDriverSummary,
+  type BoundChannelSummary,
+  type GroupDigest
+} from './drivers'
 export { generateDeterministicBlocks } from './schedule'
 export { PLAN_ELEMENT, WORLD_TOOLS, WorldEngineConfigSchema } from './engine'
 
@@ -64,6 +79,7 @@ export const inject = {
     'tools',
     'memory',
     'schedule',
+    'sessions',
     'routing'
   ]
 }

@@ -1,5 +1,7 @@
 import type {
   ActivityKind,
+  ResidentSleepInfo,
+  WeatherKind,
   WorldNeedKey,
   WorldNeeds,
   WorldThought
@@ -7,6 +9,7 @@ import type {
 
 export const NEED_KEYS: readonly WorldNeedKey[] = [
   'energy',
+  'hunger',
   'mood',
   'social',
   'curiosity',
@@ -17,11 +20,44 @@ export const NEED_KEYS: readonly WorldNeedKey[] = [
 export function defaultNeeds(): WorldNeeds {
   return {
     energy: 78,
+    hunger: 75,
     mood: 74,
     social: 68,
     curiosity: 65,
     creativity: 62,
     comfort: 76
+  }
+}
+
+export function normalizeNeeds(raw: Partial<WorldNeeds> | undefined): WorldNeeds {
+  const base = defaultNeeds()
+  if (!raw) return base
+  return {
+    energy: clampNeed(raw.energy ?? base.energy),
+    hunger: clampNeed(raw.hunger ?? base.hunger),
+    mood: clampNeed(raw.mood ?? base.mood),
+    social: clampNeed(raw.social ?? base.social),
+    curiosity: clampNeed(raw.curiosity ?? base.curiosity),
+    creativity: clampNeed(raw.creativity ?? base.creativity),
+    comfort: clampNeed(raw.comfort ?? base.comfort)
+  }
+}
+
+export function defaultSleepInfo(): ResidentSleepInfo {
+  return {
+    state: 'awake',
+    grumpiness: 0,
+    disturbedCount: 0
+  }
+}
+
+export function normalizeSleepInfo(raw: ResidentSleepInfo | undefined): ResidentSleepInfo {
+  if (!raw) return defaultSleepInfo()
+  return {
+    ...raw,
+    state: raw.state === 'asleep' || raw.state === 'groggy' ? raw.state : 'awake',
+    grumpiness: Number.isFinite(raw.grumpiness) ? Math.max(0, Math.min(3, Math.round(raw.grumpiness))) : 0,
+    disturbedCount: Number.isFinite(raw.disturbedCount) ? Math.max(0, Math.round(raw.disturbedCount)) : 0
   }
 }
 
@@ -39,39 +75,71 @@ export function needUrgency(value: number, exponent = 1.8): number {
   return Math.pow(deficit, exponent)
 }
 
+export type MealWindow = 'breakfast' | 'lunch' | 'tea' | 'dinner' | 'late_snack'
+
+export function mealWindowOf(hour: number): MealWindow | undefined {
+  if (hour >= 7 && hour < 10) return 'breakfast'
+  if (hour >= 11 && hour < 14) return 'lunch'
+  if (hour >= 15 && hour < 17) return 'tea'
+  if (hour >= 18 && hour < 21) return 'dinner'
+  if (hour >= 21 && hour < 24) return 'late_snack'
+  return undefined
+}
+
+export function mealWindowLabel(window: MealWindow | undefined): string {
+  switch (window) {
+    case 'breakfast':
+      return '早餐'
+    case 'lunch':
+      return '午饭'
+    case 'tea':
+      return '下午茶'
+    case 'dinner':
+      return '晚饭'
+    case 'late_snack':
+      return '夜宵'
+    default:
+      return '加餐'
+  }
+}
+
 /** Deterministic per-minute circadian-modulated need decay when idle or in routine activity. */
 export function decayNeeds(
-  needs: WorldNeeds,
+  rawNeeds: WorldNeeds,
   elapsedMin: number,
   hour: number,
   activityKind: ActivityKind
 ): WorldNeeds {
+  const needs = normalizeNeeds(rawNeeds)
   if (elapsedMin <= 0) return needs
   const isLateNight = hour >= 23 || hour < 6
-  const energyRate =
-    activityKind === 'sleep'
-      ? 0.22 // recovering while asleep
-      : isLateNight
-        ? -0.14
-        : activityKind === 'busy'
-          ? -0.09
-          : -0.055
+  const sleeping = activityKind === 'sleep'
+  const energyRate = sleeping
+    ? 0.24
+    : isLateNight
+      ? -0.14
+      : activityKind === 'busy'
+        ? -0.09
+        : -0.055
+  const hungerRate = sleeping ? -0.02 : activityKind === 'outing' ? -0.16 : -0.12
   return {
     energy: clampNeed(needs.energy + energyRate * elapsedMin),
-    mood: clampNeed(needs.mood + (activityKind === 'sleep' ? 0.03 : -0.025) * elapsedMin),
-    social: clampNeed(needs.social + (activityKind === 'sleep' ? -0.01 : -0.045) * elapsedMin),
-    curiosity: clampNeed(needs.curiosity + (activityKind === 'sleep' ? -0.005 : -0.05) * elapsedMin),
-    creativity: clampNeed(needs.creativity + (activityKind === 'sleep' ? 0.01 : -0.035) * elapsedMin),
-    comfort: clampNeed(needs.comfort + (activityKind === 'sleep' ? 0.06 : -0.03) * elapsedMin)
+    hunger: clampNeed(needs.hunger + hungerRate * elapsedMin),
+    mood: clampNeed(needs.mood + (sleeping ? 0.03 : -0.025) * elapsedMin),
+    social: clampNeed(needs.social + (sleeping ? -0.008 : -0.045) * elapsedMin),
+    curiosity: clampNeed(needs.curiosity + (sleeping ? -0.005 : -0.05) * elapsedMin),
+    creativity: clampNeed(needs.creativity + (sleeping ? 0.01 : -0.035) * elapsedMin),
+    comfort: clampNeed(needs.comfort + (sleeping ? 0.07 : -0.03) * elapsedMin)
   }
 }
 
 export function applyNeedEffects(
-  needs: WorldNeeds,
+  rawNeeds: WorldNeeds,
   effects: Partial<Record<WorldNeedKey, number>>,
   durationMin: number
 ): WorldNeeds {
-  const scale = Math.max(0.25, Math.min(3, durationMin / 30))
+  const needs = normalizeNeeds(rawNeeds)
+  const scale = Math.max(0.2, Math.min(2.5, durationMin / 30))
   const next: WorldNeeds = { ...needs }
   for (const key of NEED_KEYS) {
     const delta = effects[key]
@@ -108,16 +176,65 @@ export function upsertThought(
     .slice(0, maxSlots)
 }
 
-export function deriveMoodLabel(needs: WorldNeeds, thoughts: readonly WorldThought[], now: number): string {
+export function deriveMoodLabel(
+  rawNeeds: WorldNeeds,
+  thoughts: readonly WorldThought[],
+  now: number,
+  sleep?: ResidentSleepInfo
+): string {
+  const needs = normalizeNeeds(rawNeeds)
+  if (sleep?.state === 'asleep') return '安稳熟睡'
+  if (sleep?.state === 'groggy') {
+    if (sleep.grumpiness >= 3) return '起床气爆表'
+    if (sleep.grumpiness >= 2) return '有起床气'
+    return '迷糊困倦'
+  }
   const activeThoughts = thoughts.filter((thought) => thought.expiresAt > now)
   const thoughtBonus = activeThoughts.reduce((sum, item) => sum + item.valence, 0)
-  const score = clampNeed(needs.mood * 0.55 + needs.comfort * 0.25 + needs.energy * 0.2 + thoughtBonus * 0.6)
+  const score = clampNeed(
+    needs.mood * 0.45 + needs.comfort * 0.2 + needs.energy * 0.2 + needs.hunger * 0.15 + thoughtBonus * 0.6
+  )
   if (needs.energy < 22) return '困倦'
+  if (needs.hunger < 24) return '有点饿'
   if (score >= 82) return '开心'
   if (score >= 68) return '惬意'
   if (score >= 52) return '平静'
   if (score >= 36) return '有点闷'
   return '疲惫'
+}
+
+/** Time-of-day aware weather phrasing so 2:00 AM never claims "太阳挺好 / 晴朗微暖". */
+export function weatherLabelFor(weather: WeatherKind, hour: number): string {
+  const isNight = hour >= 20 || hour < 6
+  if (isNight) {
+    switch (weather) {
+      case 'sunny':
+      case 'starry':
+        return '晴朗夜空'
+      case 'cloudy':
+        return '多云微凉的夜色'
+      case 'rainy':
+        return '细雨夜色'
+      case 'breezy':
+        return '微凉晚风'
+    }
+  }
+  switch (weather) {
+    case 'sunny':
+      return hour < 10 ? '晨光微暖' : hour >= 17 ? '柔和落日' : '晴朗微暖'
+    case 'starry':
+      return '晴朗清爽'
+    case 'cloudy':
+      return '多云柔和'
+    case 'rainy':
+      return '细雨淅沥'
+    case 'breezy':
+      return '微风轻拂'
+  }
+}
+
+export function initialWeatherFor(hour: number): WeatherKind {
+  return hour >= 20 || hour < 6 ? 'starry' : 'sunny'
 }
 
 /** Deterministic 32-bit FNV-1a hash for seeded PRNG offline catch-up. */

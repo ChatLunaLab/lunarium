@@ -1,21 +1,29 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from 'cordis'
 import { Schema } from '@chatluna/schema'
+import { isRecord } from '@chatluna/utils/object'
 import type {} from '@chatluna/core'
 import type {} from '@chatluna/memory'
 import type {} from '@chatluna/tool'
 import type {} from '@chatluna/chat'
 import type { WorldStore } from './database'
+import { type ObjectDriverRegistry, toJsonValue } from './drivers'
 import {
   applyNeedEffects,
   deriveMoodLabel,
+  formatClock,
   inHourWindow,
   logicalDayKey,
-  upsertThought
+  normalizeNeeds,
+  normalizeSleepInfo,
+  upsertThought,
+  weatherLabelFor
 } from './needs'
 import { appendPendingShare } from './simulator'
 import type {
+  ThoughtCategory,
   WorldCharacter,
+  WorldDeliveryOrder,
   WorldEvent,
   WorldItem,
   WorldObject,
@@ -25,16 +33,23 @@ import type {
 const AutonomousDecisionSchema = Schema.object({
   action: Schema.enum([
     'idle',
+    'explore_tool',
     'web_search',
+    'browse_groups',
+    'order_delivery',
     'write_diary',
     'leave_note',
     'draw_sketch',
     'reflect_memory',
     'outing_discovery',
-    'tidy_room'
+    'tidy_room',
+    'custom_action'
   ]).description('Choose idle if nothing interesting needs to happen right now'),
-  queryOrTopic: Schema.string().default('').description('Search query (for web_search), art prompt (for draw_sketch), or topic'),
-  title: Schema.string().default('').description('Short title for the note, diary, sketch, or keepsake'),
+  toolName: Schema.string().default('').description('Registered tool name to call when action is explore_tool'),
+  toolArgsJson: Schema.string().default('').description('Optional JSON object of arguments for explore_tool'),
+  customActionId: Schema.string().default('').description('ID of the chosen custom heartbeat action when action is custom_action'),
+  queryOrTopic: Schema.string().default('').description('Search query (web_search), dish name (order_delivery), art prompt (draw_sketch), or topic'),
+  title: Schema.string().default('').description('Short title for the note, diary, sketch, group-lurk takeaway, or keepsake'),
   content: Schema.string().default('').description('In-character reflection, diary text, note, or discovery story'),
   shareSummary: Schema.string().default('').description('One casual sentence to mention next time you chat with the user'),
   salience: Schema.number().default(0.4).description('0..1 importance; >= 0.85 may proactively message user if allowed')
@@ -43,13 +58,20 @@ const AutonomousDecisionSchema = Schema.object({
 interface AutonomousDecision {
   action:
     | 'idle'
+    | 'explore_tool'
     | 'web_search'
+    | 'browse_groups'
+    | 'order_delivery'
     | 'write_diary'
     | 'leave_note'
     | 'draw_sketch'
     | 'reflect_memory'
     | 'outing_discovery'
     | 'tidy_room'
+    | 'custom_action'
+  toolName?: string
+  toolArgsJson?: string
+  customActionId?: string
   queryOrTopic?: string
   title?: string
   content?: string
@@ -67,29 +89,33 @@ export interface AutonomousRunResult {
 
 /**
  * Tier 1 preset-coupled autonomous heartbeat:
- * runs only in `autonomous` mode (or manual trigger), respects quiet hours, idle-day freeze,
- * daily per-resident budget caps, and OpenClaw-style default-silent (`NO_REPLY`) accumulation.
+ * supports built-in actions, multi-group read-only browsing, food delivery ordering,
+ * and user-defined custom heartbeat actions; strictly obeys Hard Sleep Lock.
  */
 export class AutonomousHeartbeat {
   constructor(
     private readonly ctx: Context,
-    private readonly store: WorldStore
+    private readonly store: WorldStore,
+    private readonly drivers: ObjectDriverRegistry
   ) {}
 
   async runForResident(
     world: WorldRecord,
-    char: WorldCharacter,
-    options: { now?: number; force?: boolean; presetPersona?: string } = {}
+    rawChar: WorldCharacter,
+    options: { now?: number; force?: boolean; presetPersona?: string; customActionId?: string } = {}
   ): Promise<AutonomousRunResult> {
     const now = options.now ?? Date.now()
     const force = options.force === true
     const day = logicalDayKey(now, world.settings.dayStartHour)
+    const sleep = normalizeSleepInfo(rawChar.sleep)
+    const char: WorldCharacter = { ...rawChar, needs: normalizeNeeds(rawChar.needs), sleep }
 
+    // HARD SLEEP LOCK: never run autonomous actions while asleep, even on manual trigger
+    if (sleep.state === 'asleep' || char.activityKind === 'sleep') {
+      return { ran: false, action: 'idle', reason: 'sleeping' }
+    }
     if (!force && world.settings.mode !== 'autonomous') {
       return { ran: false, action: 'idle', reason: 'mode-not-autonomous' }
-    }
-    if (!force && char.activityKind === 'sleep') {
-      return { ran: false, action: 'idle', reason: 'sleeping' }
     }
     const hour = new Date(now).getHours()
     if (!force && inHourWindow(hour, world.settings.quietHours)) {
@@ -113,18 +139,66 @@ export class AutonomousHeartbeat {
     }
 
     const room = this.store.rooms.get(char.currentRoomId) ?? this.store.rooms.get(char.homeRoomId)
-    const roomObjects = [...this.store.objects.values()].filter((obj) => obj.roomId === room?.id)
+    const roomObjects = [...this.store.objects.values()].filter(
+      (obj) => obj.roomId === room?.id && obj.binding?.mode !== 'disabled'
+    )
     const charItems = [...this.store.items.values()]
       .filter((item) => item.ownerPresetId === char.presetId || item.roomId === char.homeRoomId)
       .slice(0, 8)
     const recentEvents = this.store.events
       .filter((evt) => evt.presetId === char.presetId)
       .slice(0, 6)
+
+    const allTools = this.drivers.listAvailableTools()
+    const toolAllowSet =
+      world.settings.allowedAutonomousTools && world.settings.allowedAutonomousTools.length > 0
+        ? new Set(world.settings.allowedAutonomousTools)
+        : undefined
+    const explorableTools = allTools
+      .filter((tool) => !toolAllowSet || toolAllowSet.has(tool.name))
+      .slice(0, 16)
     const canSearch = world.settings.allowAutonomousSearch && this.hasTool('web_search')
+    const canDraw = world.settings.allowAutonomousDraw
+    const canOrderDelivery = world.settings.allowAutonomousDelivery !== false && !char.activeDelivery && char.needs.hunger < 70
+    const canBrowseGroups = world.settings.allowAutonomousGroupBrowse !== false
+    const groupDigests = canBrowseGroups
+      ? await this.drivers.readMultiGroupDigest(char.presetId, world.settings.browseChannels, 3)
+      : []
+    const customActions = (world.settings.customHeartbeatActions ?? []).filter((a) => a.enabled)
+    const forcedCustom = options.customActionId
+      ? customActions.find((a) => a.id === options.customActionId)
+      : undefined
     const memorySnippets = await this.readRecentMemorySnippets(char.presetId)
 
+    const clock = formatClock(now)
+    const weatherText = weatherLabelFor(world.weather, hour)
+    const isNight = hour >= 20 || hour < 6
+
+    const allowedActions = forcedCustom
+      ? [`custom_action (MUST use customActionId="${forcedCustom.id}": ${forcedCustom.name} — ${forcedCustom.prompt})`]
+      : [
+          'idle',
+          ...(explorableTools.length > 0
+            ? [
+                `explore_tool (invoke ANY of your available tools to explore, look up, create, or check something real: ${explorableTools.map((t) => `${t.name}${t.description ? `(${t.description.slice(0, 32)})` : ''}`).join(', ')})`
+              ]
+            : []),
+          ...(canSearch ? ['web_search (secretly search something you are curious about on your desk computer)'] : []),
+          ...(groupDigests.length > 0
+            ? ['browse_groups (quietly lurk/scroll recent chat messages across your bound groups and react in-character)']
+            : []),
+          ...(canOrderDelivery ? ['order_delivery (order a takeout dish you crave right now on your phone)'] : []),
+          'write_diary',
+          'leave_note (leave a sticky note on the desk for the user)',
+          ...(canDraw ? ['draw_sketch'] : []),
+          'reflect_memory',
+          ...(!isNight ? ['outing_discovery (short daytime outing to bring back a keepsake/postcard)'] : []),
+          'tidy_room',
+          ...customActions.map((a) => `custom_action[id=${a.id}] (${a.name}: ${a.prompt})`)
+        ]
+
     const prompt = [
-      `You are "${char.displayName}" living in "${world.name}". It is your free time right now.`,
+      `You are "${char.displayName}" living in "${world.name}". Current real clock: ${clock} (${isNight ? 'NIGHTTIME — do NOT mention sunshine/bright sun!' : 'daytime'}).`,
       options.presetPersona ? `Persona core:\n${options.presetPersona.slice(0, 600)}` : '',
       `Traits: ${char.personaProfile.traits.join(', ') || 'natural'}`,
       `Voice style: ${char.personaProfile.voiceHint}`,
@@ -132,21 +206,15 @@ export class AutonomousHeartbeat {
       `Current room: ${room?.name ?? 'Room'} (${room?.description ?? ''})`,
       `Available room objects: ${roomObjects.map((o) => `${o.name}[${o.pluginKind}]`).join(', ')}`,
       `Your items & user gifts: ${charItems.map((i) => `${i.name}(${i.kind})`).join(', ') || 'none'}`,
-      `Current mood: ${char.mood}; needs: energy=${Math.round(char.needs.energy)}, curiosity=${Math.round(char.needs.curiosity)}, creativity=${Math.round(char.needs.creativity)}, social=${Math.round(char.needs.social)}`,
-      `Weather: ${world.weather}`,
+      `Current mood: ${char.mood}; vitals: energy=${Math.round(char.needs.energy)}, hunger=${Math.round(char.needs.hunger)}, curiosity=${Math.round(char.needs.curiosity)}, social=${Math.round(char.needs.social)}`,
+      `Outside weather right now: ${weatherText}`,
+      groupDigests.length > 0
+        ? `Recent chat activity across your groups (read-only lurk):\n${groupDigests.map((g) => `[Group ${g.label}]\n${g.snippets.map((s) => `  - ${s}`).join('\n')}`).join('\n')}`
+        : '',
       memorySnippets.length > 0 ? `Recent memories from bookshelf:\n${memorySnippets.join('\n')}` : '',
       recentEvents.length > 0 ? `Recent life logs (avoid repeating!):\n${recentEvents.map((e) => `- ${e.summary}`).join('\n')}` : '',
-      `Allowed autonomous actions: ${[
-        'idle',
-        ...(canSearch ? ['web_search (secretly search something you are curious about on your desk computer)'] : []),
-        'write_diary',
-        'leave_note (leave a sticky note on the desk for the user)',
-        'draw_sketch',
-        'reflect_memory',
-        'outing_discovery (short outing to bring back a keepsake/postcard)',
-        'tidy_room'
-      ].join(', ')}`,
-      'Decide ONE authentic, persona-faithful thing to do right now (or idle if nothing feels natural). Stay strictly in character.'
+      `Allowed autonomous actions:\n${allowedActions.map((a) => `- ${a}`).join('\n')}`,
+      'Decide ONE authentic, time-appropriate, persona-faithful thing to do right now (or idle). Write all output in Simplified Chinese.'
     ]
       .filter(Boolean)
       .join('\n\n')
@@ -156,7 +224,7 @@ export class AutonomousHeartbeat {
       decision = await chatluna.extract<AutonomousDecision>(AutonomousDecisionSchema, {
         prompt,
         system:
-          'You control one character’s autonomous free-time heartbeat in a cozy virtual world. Return concise, grounded, in-character JSON.',
+          'You control one character’s autonomous free-time heartbeat in a cozy virtual world. Strictly respect the real clock time (day vs night) and return concise, grounded, in-character JSON.',
         model: world.settings.model || '@chat'
       })
     } catch (error) {
@@ -176,15 +244,15 @@ export class AutonomousHeartbeat {
       return { ran: true, action: 'idle' }
     }
 
-    const outcome = await this.executeDecision(world, nextChar, decision, now, day)
-    const needs = applyNeedEffects(nextChar.needs, outcome.needDelta, 30)
+    const outcome = await this.executeDecision(world, nextChar, decision, now, day, customActions)
+    const needs = applyNeedEffects(nextChar.needs, outcome.needDelta, 25)
     const thoughts = upsertThought(
       nextChar.thoughts,
       {
         id: `th_${randomUUID().slice(0, 6)}`,
         category: outcome.thoughtCategory,
         label: outcome.event.title.slice(0, 32),
-        valence: 11,
+        valence: 10,
         createdAt: now,
         expiresAt: now + 10 * 3_600_000,
         source: `autonomous:${decision.action}`
@@ -192,7 +260,7 @@ export class AutonomousHeartbeat {
       now
     )
     const shareText = decision.shareSummary?.trim() || outcome.event.summary
-    const salience = Math.max(0, Math.min(1, decision.salience ?? 0.55))
+    const salience = Math.max(0, Math.min(1, decision.salience ?? 0.5))
     const pendingShares = appendPendingShare(nextChar.pendingShares, {
       id: `share_${randomUUID().slice(0, 6)}`,
       eventId: outcome.event.id,
@@ -206,9 +274,10 @@ export class AutonomousHeartbeat {
       currentObjectId: outcome.targetObject?.id ?? nextChar.currentObjectId,
       activity: outcome.activityLabel,
       activityDetail: outcome.event.content.slice(0, 140),
+      activeDelivery: outcome.delivery ?? nextChar.activeDelivery,
       needs,
       thoughts,
-      mood: deriveMoodLabel(needs, thoughts, now),
+      mood: deriveMoodLabel(needs, thoughts, now, sleep),
       pendingShares
     }
     await this.store.saveCharacter(nextChar)
@@ -218,12 +287,14 @@ export class AutonomousHeartbeat {
       await this.store.saveObject({
         ...outcome.targetObject,
         badgeCount: outcome.targetObject.badgeCount + 1,
+        state: outcome.objectStatePatch
+          ? { ...outcome.targetObject.state, ...outcome.objectStatePatch }
+          : outcome.targetObject.state,
         lastUsedAt: now,
         lastUsedBy: char.presetId
       })
     }
 
-    // Optional proactive outreach only when explicitly enabled, high-salience, and outside quiet hours
     if (world.settings.allowProactiveShare && salience >= 0.85 && !inHourWindow(hour, world.settings.quietHours)) {
       await this.tryProactiveShare(nextChar, shareText)
     }
@@ -241,19 +312,177 @@ export class AutonomousHeartbeat {
     char: WorldCharacter,
     decision: AutonomousDecision,
     now: number,
-    day: string
+    day: string,
+    customActions: readonly NonNullable<WorldRecord['settings']['customHeartbeatActions']>[number][]
   ): Promise<{
     event: WorldEvent
     item?: WorldItem
+    delivery?: WorldDeliveryOrder
     targetObject?: WorldObject
+    objectStatePatch?: Record<string, string | number | boolean>
     activityLabel: string
     needDelta: Partial<WorldCharacter['needs']>
-    thoughtCategory: 'discovery' | 'creative' | 'routine'
+    thoughtCategory: ThoughtCategory
   }> {
     const findObject = (pluginKind: WorldObject['pluginKind']) =>
       [...this.store.objects.values()].find(
         (obj) => obj.pluginKind === pluginKind && (obj.roomId === char.homeRoomId || obj.roomId === char.currentRoomId)
       ) ?? [...this.store.objects.values()].find((obj) => obj.pluginKind === pluginKind)
+
+    if (decision.action === 'explore_tool' && decision.toolName?.trim()) {
+      const toolName = decision.toolName.trim()
+      const computer = findObject('computer') ?? findObject('phone')
+      const query = decision.queryOrTopic?.trim() || decision.title?.trim() || char.personaProfile.curiosityTopics[0] || '探索'
+      const toolOutput = await this.runAnyRegisteredTool(toolName, decision.toolArgsJson, query)
+      const title = decision.title?.trim() || `用 ${toolName} 探索：${query.slice(0, 18)}`
+      const reflection = decision.content?.trim() || toolOutput || `悄悄用了 ${toolName} 查了点东西。`
+      const content = toolOutput ? `工具：${toolName}\n结果：${toolOutput}\n感想：${reflection}` : reflection
+      const item: WorldItem = {
+        id: `item_${randomUUID().slice(0, 8)}`,
+        worldId: world.id,
+        ownerPresetId: char.presetId,
+        roomId: computer?.roomId ?? char.homeRoomId,
+        objectId: computer?.id,
+        name: title.slice(0, 28),
+        kind: 'bookmark',
+        description: content.slice(0, 320),
+        tags: ['explore', 'tool', toolName],
+        lureWeights: { curiosity: 1.25 },
+        meta: { toolName },
+        createdAt: now
+      }
+      return {
+        targetObject: computer,
+        objectStatePatch: {
+          power: 'on',
+          activeApp: toolName,
+          screenSummary: `${toolName}：${(toolOutput || reflection).slice(0, 110)}`,
+          lastUpdatedAt: now
+        },
+        item,
+        activityLabel: `探索 ${toolName}`.slice(0, 18),
+        needDelta: { curiosity: 22, mood: 10 },
+        thoughtCategory: 'discovery',
+        event: {
+          id: `evt_${randomUUID().slice(0, 8)}`,
+          worldId: world.id,
+          presetId: char.presetId,
+          roomId: computer?.roomId ?? char.homeRoomId,
+          objectId: computer?.id,
+          kind: 'search',
+          title,
+          content,
+          summary: `用 ${toolName} 探索了「${query.slice(0, 20)}」`,
+          day,
+          createdAt: now,
+          meta: { toolName }
+        }
+      }
+    }
+
+    if (decision.action === 'browse_groups') {
+      const phone = findObject('phone') ?? findObject('computer')
+      const title = decision.title?.trim() || '偷偷刷了一圈群聊'
+      const content = decision.content?.trim() || '滑了滑几个群里的聊天记录，默默吃了个瓜。'
+      return {
+        targetObject: phone,
+        objectStatePatch: {
+          power: 'on',
+          activeApp: '群聊潜水',
+          screenSummary: `刚刷完群聊：${title}`,
+          lastUpdatedAt: now
+        },
+        activityLabel: '刷群聊吃瓜',
+        needDelta: { social: 18, curiosity: 14, mood: 10 },
+        thoughtCategory: 'social',
+        event: {
+          id: `evt_${randomUUID().slice(0, 8)}`,
+          worldId: world.id,
+          presetId: char.presetId,
+          roomId: phone?.roomId ?? char.homeRoomId,
+          objectId: phone?.id,
+          kind: 'group_lurk',
+          title,
+          content,
+          summary: `偷偷刷了群聊：${title}`,
+          day,
+          createdAt: now
+        }
+      }
+    }
+
+    if (decision.action === 'order_delivery') {
+      const phone = findObject('phone')
+      const dish = decision.queryOrTopic?.trim() || decision.title?.trim() || '暖胃盖饭与热饮'
+      const etaMin = 25
+      const delivery: WorldDeliveryOrder = {
+        id: `ord_${randomUUID().slice(0, 6)}`,
+        dish: dish.slice(0, 28),
+        orderedBy: 'resident',
+        status: 'ordered',
+        orderedAt: now,
+        arrivesAt: now + etaMin * 60_000,
+        hungerRestore: 52
+      }
+      const content = decision.content?.trim() || `肚子有点饿了，手机下单了一份「${delivery.dish}」，预计 ${etaMin} 分钟送达门口。`
+      return {
+        targetObject: phone,
+        delivery,
+        objectStatePatch: {
+          power: 'on',
+          activeApp: '外卖订单',
+          screenSummary: `已下单「${delivery.dish}」，骑手配送中`,
+          lastUpdatedAt: now
+        },
+        activityLabel: `等外卖：${delivery.dish}`.slice(0, 20),
+        needDelta: { mood: 10, comfort: 6 },
+        thoughtCategory: 'food',
+        event: {
+          id: `evt_${randomUUID().slice(0, 8)}`,
+          worldId: world.id,
+          presetId: char.presetId,
+          roomId: phone?.roomId ?? char.homeRoomId,
+          objectId: phone?.id,
+          kind: 'delivery',
+          title: `点了外卖：${delivery.dish}`,
+          content,
+          summary: `手机点了份「${delivery.dish}」外卖`,
+          day,
+          createdAt: now
+        }
+      }
+    }
+
+    if (decision.action === 'custom_action') {
+      const matched =
+        customActions.find((a) => a.id === decision.customActionId) ?? customActions[0]
+      const targetObj = matched?.objectKind ? findObject(matched.objectKind) : undefined
+      const title = decision.title?.trim() || matched?.name || '自定义日常心动'
+      const content = decision.content?.trim() || '按自己的小习惯完成了一件心血来潮的事。'
+      return {
+        targetObject: targetObj,
+        objectStatePatch: targetObj
+          ? { power: 'on', activeApp: title, screenSummary: content.slice(0, 110), lastUpdatedAt: now }
+          : undefined,
+        activityLabel: title.slice(0, 18),
+        needDelta: { mood: 14, curiosity: 12, comfort: 10 },
+        thoughtCategory: 'discovery',
+        event: {
+          id: `evt_${randomUUID().slice(0, 8)}`,
+          worldId: world.id,
+          presetId: char.presetId,
+          roomId: targetObj?.roomId ?? char.homeRoomId,
+          objectId: targetObj?.id,
+          kind: 'custom_heartbeat',
+          title,
+          content,
+          summary: `自定义心跳：${title}`,
+          day,
+          createdAt: now,
+          meta: matched ? { customActionId: matched.id } : undefined
+        }
+      }
+    }
 
     if (decision.action === 'web_search') {
       const computer = findObject('computer')
@@ -276,9 +505,15 @@ export class AutonomousHeartbeat {
       }
       return {
         targetObject: computer,
+        objectStatePatch: {
+          power: 'on',
+          activeApp: '浏览器',
+          screenSummary: `浏览器正停在「${query.slice(0, 24)}」的搜索页面：${summary.slice(0, 90)}`,
+          lastUpdatedAt: now
+        },
         item,
         activityLabel: `查「${query.slice(0, 12)}」`,
-        needDelta: { curiosity: 24, mood: 10 },
+        needDelta: { curiosity: 22, mood: 10 },
         thoughtCategory: 'discovery',
         event: {
           id: `evt_${randomUUID().slice(0, 8)}`,
@@ -319,6 +554,7 @@ export class AutonomousHeartbeat {
         : undefined
       return {
         targetObject: diary,
+        objectStatePatch: { lastEntry: `${title}：${content.slice(0, 80)}`, lastUpdatedAt: now },
         item,
         activityLabel: isNote ? '写便利贴' : '写日记',
         needDelta: { mood: 14, comfort: 12, creativity: 10 },
@@ -341,8 +577,8 @@ export class AutonomousHeartbeat {
 
     if (decision.action === 'draw_sketch') {
       const easel = findObject('album') ?? findObject('easel')
-      const title = decision.title?.trim() || '午后小涂鸦'
-      const content = decision.content?.trim() || decision.queryOrTopic?.trim() || '随手画下了此刻窗外的光影。'
+      const title = decision.title?.trim() || '随手小涂鸦'
+      const content = decision.content?.trim() || decision.queryOrTopic?.trim() || '随手画下了此刻脑海里的画面。'
       const item: WorldItem = {
         id: `item_${randomUUID().slice(0, 8)}`,
         worldId: world.id,
@@ -358,9 +594,10 @@ export class AutonomousHeartbeat {
       }
       return {
         targetObject: easel,
+        objectStatePatch: { currentCanvas: title, lastUpdatedAt: now },
         item,
         activityLabel: '画架涂鸦',
-        needDelta: { creativity: 26, mood: 14 },
+        needDelta: { creativity: 24, mood: 14 },
         thoughtCategory: 'creative',
         event: {
           id: `evt_${randomUUID().slice(0, 8)}`,
@@ -384,6 +621,7 @@ export class AutonomousHeartbeat {
       const content = decision.content?.trim() || '翻到了几张夹在书里的旧便签，心里暖暖的。'
       return {
         targetObject: shelf,
+        objectStatePatch: { currentBook: title, lastUpdatedAt: now },
         activityLabel: '翻书回味',
         needDelta: { comfort: 16, mood: 12, curiosity: 10 },
         thoughtCategory: 'routine',
@@ -424,7 +662,7 @@ export class AutonomousHeartbeat {
         targetObject: door,
         item,
         activityLabel: '出门寻宝',
-        needDelta: { curiosity: 20, mood: 18, energy: -10 },
+        needDelta: { curiosity: 20, mood: 16, energy: -10 },
         thoughtCategory: 'discovery',
         event: {
           id: `evt_${randomUUID().slice(0, 8)}`,
@@ -442,12 +680,11 @@ export class AutonomousHeartbeat {
       }
     }
 
-    // tidy_room
     const title = decision.title?.trim() || '收拾整理房间'
     const content = decision.content?.trim() || '把桌面和抱枕重新摆整齐了，房间清爽了不少。'
     return {
       activityLabel: '整理房间',
-      needDelta: { comfort: 18, mood: 10, energy: -6 },
+      needDelta: { comfort: 16, mood: 10, energy: -5 },
       thoughtCategory: 'routine',
       event: {
         id: `evt_${randomUUID().slice(0, 8)}`,
@@ -457,7 +694,7 @@ export class AutonomousHeartbeat {
         kind: 'activity',
         title,
         content,
-        summary: `把房间重新整理了一遍`,
+        summary: '把房间重新整理了一遍',
         day,
         createdAt: now
       }
@@ -467,6 +704,38 @@ export class AutonomousHeartbeat {
   private hasTool(name: string): boolean {
     const tools = this.ctx.get('tools')
     return tools ? tools.list().some((tool) => tool.name === name) : false
+  }
+
+  private async runAnyRegisteredTool(
+    toolName: string,
+    argsJson: string | undefined,
+    fallbackQuery: string
+  ): Promise<string | undefined> {
+    const tools = this.ctx.get('tools')
+    if (!tools || !this.hasTool(toolName)) return undefined
+    let args: Record<string, unknown> = { query: fallbackQuery }
+    if (argsJson?.trim()) {
+      try {
+        const parsed: unknown = JSON.parse(argsJson)
+        if (isRecord(parsed)) {
+          args = parsed
+        }
+      } catch {
+        args = { query: fallbackQuery }
+      }
+    }
+    try {
+      const record = await tools.execute({
+        name: toolName,
+        args: toJsonValue(args),
+        signal: AbortSignal.timeout(15_000)
+      })
+      if (!record.ok) return undefined
+      const text = typeof record.value === 'string' ? record.value : JSON.stringify(record.value)
+      return text.slice(0, 500)
+    } catch {
+      return undefined
+    }
   }
 
   private async runReadOnlySearch(query: string): Promise<string | undefined> {

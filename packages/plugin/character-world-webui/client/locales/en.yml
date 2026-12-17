@@ -27,6 +27,7 @@ timeOfDay:
   night: Night
 needs:
   energy: Energy
+  hunger: Hunger
   mood: Mood
   social: Social
   curiosity: Curiosity

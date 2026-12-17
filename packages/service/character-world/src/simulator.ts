@@ -7,20 +7,28 @@ import {
   applyNeedEffects,
   createRng,
   decayNeeds,
+  defaultSleepInfo,
   deriveMoodLabel,
   hashSeed,
   inHourWindow,
   logicalDayKey,
+  mealWindowLabel,
+  mealWindowOf,
   NEED_KEYS,
   needUrgency,
-  upsertThought
+  normalizeNeeds,
+  normalizeSleepInfo,
+  upsertThought,
+  weatherLabelFor
 } from './needs'
 import type { ScheduleManager } from './schedule'
 import type {
   PendingShare,
+  ResidentSleepInfo,
   WeatherKind,
   WorldAffordance,
   WorldCharacter,
+  WorldDeliveryOrder,
   WorldItem,
   WorldObject,
   WorldRecord,
@@ -28,18 +36,13 @@ import type {
   WorldRoom
 } from './types'
 
-const WEATHERS: readonly WeatherKind[] = ['sunny', 'cloudy', 'rainy', 'breezy', 'starry']
-const WEATHER_LABEL: Record<WeatherKind, string> = {
-  sunny: '晴朗微暖',
-  cloudy: '多云柔和',
-  rainy: '细雨淅沥',
-  breezy: '微风轻拂',
-  starry: '星夜清朗'
-}
+const DAY_WEATHERS: readonly WeatherKind[] = ['sunny', 'cloudy', 'rainy', 'breezy']
+const NIGHT_WEATHERS: readonly WeatherKind[] = ['starry', 'cloudy', 'rainy', 'breezy']
 
 const MAX_CATCHUP_HOURS = 48
 const CATCHUP_STEP_MIN = 30
-const HYSTERESIS_BONUS = 0.2
+const HYSTERESIS_BONUS = 0.35
+const ROOM_SWITCH_PENALTY = 0.22
 const SOCIAL_COOLDOWN_MS = 90 * 60_000
 
 const MicroSceneSchema = Schema.object({
@@ -65,6 +68,15 @@ interface MicroSceneResult {
   sharedMemory?: string
 }
 
+const DEFAULT_DISHES = [
+  { dish: '日式豚骨拉面', shop: '街角拉面馆', hunger: 55 },
+  { dish: '焦糖布丁配厚吐司', shop: '云朵甜品屋', hunger: 42 },
+  { dish: '番茄滑蛋盖饭', shop: '巷口小食堂', hunger: 58 },
+  { dish: '热腾腾的鲜虾云吞面', shop: '老广面家', hunger: 52 },
+  { dish: '烤芝士三明治与热拿铁', shop: '早安烘焙坊', hunger: 46 },
+  { dish: '香辣小酥肉与冰奶茶', shop: '夜色零食铺', hunger: 45 }
+]
+
 export class WorldSimulator {
   private dailySocialScenes = 0
   private dailySocialDay = ''
@@ -76,16 +88,21 @@ export class WorldSimulator {
   ) {}
 
   /** Lazy milestone catch-up + live single tick. Deterministic PRNG guarantees zero token burn while catching up. */
-  async tickWorld(now = Date.now(), options: { allowSocialLlm?: boolean } = {}): Promise<number> {
+  async tickWorld(
+    now = Date.now(),
+    options: { allowSocialLlm?: boolean; forceStep?: boolean; excludeCurrentAffordance?: boolean } = {}
+  ): Promise<number> {
     const world = this.store.world
     if (!world) return 0
 
-    // Rotate ambient weather every ~4 hours deterministically
-    if (now - world.weatherUpdatedAt >= 4 * 3_600_000) {
+    // Rotate ambient weather every ~4 hours, strictly matching day vs night
+    const hour = new Date(now).getHours()
+    const isNight = hour >= 20 || hour < 6
+    const weatherNeedsNightFix = (isNight && world.weather === 'sunny') || (!isNight && world.weather === 'starry')
+    if (weatherNeedsNightFix || now - world.weatherUpdatedAt >= 4 * 3_600_000) {
       const rng = createRng(hashSeed(world.id, Math.floor(now / (4 * 3_600_000)), 'weather'))
-      const hour = new Date(now).getHours()
-      const pool: readonly WeatherKind[] = hour >= 20 || hour < 5 ? ['starry', 'rainy', 'breezy', 'cloudy'] : WEATHERS
-      const nextWeather = pool[Math.floor(rng() * pool.length)] ?? 'sunny'
+      const pool = isNight ? NIGHT_WEATHERS : DAY_WEATHERS
+      const nextWeather = pool[Math.floor(rng() * pool.length)] ?? (isNight ? 'starry' : 'sunny')
       await this.store.saveWorld({ ...world, weather: nextWeather, weatherUpdatedAt: now, updatedAt: now })
     }
 
@@ -101,20 +118,31 @@ export class WorldSimulator {
     for (const resident of residents) {
       await this.schedules.ensureToday(activeWorld, resident, now)
       const deltaMs = Math.max(0, now - resident.lastTickAt)
-      if (deltaMs > CATCHUP_STEP_MIN * 60_000 * 2) {
+      if (!options.forceStep && deltaMs > CATCHUP_STEP_MIN * 60_000 * 2) {
         await this.catchUpResident(activeWorld, resident, now)
         advancedCount += 1
       } else {
-        await this.stepResident(activeWorld, resident, now, Math.max(1, deltaMs / 60_000), false)
+        await this.stepResident(activeWorld, resident, now, Math.max(1, deltaMs / 60_000), false, options)
         advancedCount += 1
       }
     }
 
-    // Co-living social encounters (shared room or visit)
+    // Co-living social encounters (only among awake, non-outing residents)
     const updatedResidents = [...this.store.characters.values()]
     await this.simulateCoLivingInteractions(activeWorld, updatedResidents, now, options.allowSocialLlm ?? true)
 
     return advancedCount
+  }
+
+  /** Reconcile one resident immediately (used after schedule regeneration, reroll, or bootstrap). */
+  async stepSingleResident(
+    world: WorldRecord,
+    resident: WorldCharacter,
+    now: number,
+    options: { forceStep?: boolean; excludeCurrentAffordance?: boolean; elapsedMin?: number } = {}
+  ): Promise<WorldCharacter> {
+    const elapsedMin = options.elapsedMin ?? Math.max(1, (now - resident.lastTickAt) / 60_000)
+    return this.stepResident(world, resident, now, elapsedMin, false, options)
   }
 
   private async catchUpResident(world: WorldRecord, initial: WorldCharacter, now: number): Promise<void> {
@@ -124,7 +152,7 @@ export class WorldSimulator {
     for (let cursor = cappedStart + CATCHUP_STEP_MIN * 60_000; cursor <= now; cursor += CATCHUP_STEP_MIN * 60_000) {
       const beforeAct = current.activity
       current = await this.stepResident(world, current, cursor, CATCHUP_STEP_MIN, true)
-      if (current.activity !== beforeAct && highlights.length < 4) {
+      if (current.activity !== beforeAct && current.activityKind !== 'sleep' && highlights.length < 4) {
         highlights.push(current.activity)
       }
     }
@@ -151,24 +179,102 @@ export class WorldSimulator {
 
   private async stepResident(
     world: WorldRecord,
-    char: WorldCharacter,
+    rawChar: WorldCharacter,
     now: number,
     elapsedMin: number,
-    silentCatchUp: boolean
+    silentCatchUp: boolean,
+    options: { forceStep?: boolean; excludeCurrentAffordance?: boolean } = {}
   ): Promise<WorldCharacter> {
     const hour = new Date(now).getHours()
     const day = logicalDayKey(now, world.settings.dayStartHour)
-    let needs = decayNeeds(char.needs, elapsedMin, hour, char.activityKind)
+    let sleep = normalizeSleepInfo(rawChar.sleep)
+    let char: WorldCharacter = {
+      ...rawChar,
+      needs: normalizeNeeds(rawChar.needs),
+      sleep
+    }
+
     const schedule = this.store.schedules.get(this.store.scheduleKey(world.id, char.presetId, day))
     const blockInfo = this.schedules.activeBlockOf(schedule, world.settings.dayStartHour, now)
+    const inSleepBlock = blockInfo?.current.kind === 'sleep'
 
-    // Respect current activity dwell time unless schedule block forces sleep or activity finished
-    const forcedSleep = blockInfo?.current.kind === 'sleep' && char.activityKind !== 'sleep'
-    const shouldSwitch = forcedSleep || now >= char.activityUntil
+    // 1. Decay/recover needs smoothly according to actual sleep vs awake state
+    let needs = decayNeeds(char.needs, elapsedMin, hour, sleep.state === 'asleep' ? 'sleep' : char.activityKind)
+    char = { ...char, needs }
 
+    // 2. Progress any active food delivery first (even while asleep, courier still arrives at front door)
+    const deliveryResult = await this.progressDelivery(world, char, now, day, silentCatchUp, options.forceStep === true)
+    char = deliveryResult.char
+    needs = char.needs
+    if (deliveryResult.handledTurn) {
+      return char
+    }
+
+    // 3. HARD SLEEP GATE — sleeping characters NEVER wander or use other furniture
+    if (inSleepBlock) {
+      // If temporarily woken up (`groggy`), honor the wake-up grace window before falling back asleep
+      if (sleep.state === 'groggy') {
+        const graceUntil = sleep.awakeUntil ?? sleep.inertiaUntil ?? 0
+        if (now < graceUntil && !options.forceStep) {
+          const mood = deriveMoodLabel(needs, char.thoughts, now, sleep)
+          const next: WorldCharacter = { ...char, mood, lastTickAt: now }
+          await this.store.saveCharacter(next)
+          return next
+        }
+        // Grace period elapsed -> go back to sleep peacefully
+        return this.enterSleepLock(world, char, blockInfo, now, day, silentCatchUp, '聊完/安静下来后又迷糊着重新睡了过去。')
+      }
+
+      if (sleep.state === 'asleep') {
+        // Already sleeping: stay anchored to own bedroom bed until naturalWakeAt
+        const bed = this.findOwnBed(char)
+        const expectedUntil = blockInfo?.until ?? sleep.naturalWakeAt ?? now + 60 * 60_000
+        const nextSleep: ResidentSleepInfo = { ...sleep, naturalWakeAt: expectedUntil }
+        const next: WorldCharacter = {
+          ...char,
+          currentRoomId: char.homeRoomId,
+          currentObjectId: bed?.id ?? char.currentObjectId,
+          activity: blockInfo?.current.activity || '睡觉',
+          activityKind: 'sleep',
+          activityUntil: expectedUntil,
+          mood: deriveMoodLabel(needs, char.thoughts, now, nextSleep),
+          sleep: nextSleep,
+          lastTickAt: now
+        }
+        await this.store.saveCharacter(next)
+        return next
+      }
+
+      // Just entered sleep window -> move cleanly to own bed and engage hard sleep lock
+      return this.enterSleepLock(world, char, blockInfo, now, day, silentCatchUp)
+    }
+
+    // 4. Left sleep block -> natural wake-up!
+    if (sleep.state === 'asleep' || (sleep.state === 'groggy' && now >= (sleep.inertiaUntil ?? 0))) {
+      const wasAsleep = sleep.state === 'asleep'
+      sleep = defaultSleepInfo()
+      char = { ...char, sleep, activityKind: 'free' }
+      if (wasAsleep && !silentCatchUp) {
+        await this.store.appendEvent({
+          id: `evt_${randomUUID().slice(0, 8)}`,
+          worldId: world.id,
+          presetId: char.presetId,
+          roomId: char.homeRoomId,
+          kind: 'wakeup',
+          title: `${char.displayName}自然睡醒了`,
+          content: `${char.displayName}伸了个懒腰从床上爬起来，窗外正值${weatherLabelFor(world.weather, hour)}。`,
+          summary: '自然睡醒，准备开始新的一天',
+          day,
+          createdAt: now
+        })
+      }
+    }
+
+    // 5. Dwell time check (unless forceStep or current activity finished)
+    const shouldSwitch = options.forceStep === true || now >= char.activityUntil || char.activityKind === 'sleep'
     if (!shouldSwitch) {
-      const mood = deriveMoodLabel(needs, char.thoughts, now)
-      const next: WorldCharacter = { ...char, needs, mood, lastTickAt: now }
+      const mood = deriveMoodLabel(needs, char.thoughts, now, sleep)
+      const next: WorldCharacter = { ...char, needs, mood, sleep, lastTickAt: now }
       await this.store.saveCharacter(next)
       return next
     }
@@ -176,14 +282,23 @@ export class WorldSimulator {
     // Release previous object reservation
     await this.releaseObject(char.currentObjectId, char.presetId)
 
-    const choice = this.selectBestAffordance(world, char, needs, blockInfo?.current, now)
-    const rng = createRng(hashSeed(world.id, char.presetId, Math.floor(now / 60_000), 'act'))
+    // 6. Schedule-guided Utility AI (Awake only!)
+    const choice = this.selectBestAffordance(
+      world,
+      char,
+      needs,
+      blockInfo?.current,
+      now,
+      options.excludeCurrentAffordance === true ? char.recentAffordanceIds[0] : undefined
+    )
+    const rng = createRng(hashSeed(world.id, char.presetId, Math.floor(now / 60_000), options.forceStep ? now : 'act'))
 
     if (!choice) {
-      const fallbackMood = blockInfo?.current.mood ?? deriveMoodLabel(needs, char.thoughts, now)
+      const fallbackMood = deriveMoodLabel(needs, char.thoughts, now, sleep)
       const fallback: WorldCharacter = {
         ...char,
         needs,
+        sleep,
         mood: fallbackMood,
         activity: blockInfo?.current.activity ?? '安静发呆',
         activityKind: blockInfo?.current.kind ?? 'free',
@@ -198,21 +313,59 @@ export class WorldSimulator {
     const { room, obj, affordance } = choice
     const [minDur, maxDur] = affordance.durationRangeMin
     const durationMin = Math.round(minDur + rng() * Math.max(5, maxDur - minDur))
-    needs = applyNeedEffects(needs, affordance.needEffects, durationMin)
 
+    // Apply modest immediate effect (scaled gently so needs don't snap to 100 in 1 second)
+    needs = applyNeedEffects(needs, affordance.needEffects, Math.min(25, durationMin * 0.6))
     await this.reserveObject(obj, char.presetId, now)
 
-    // Pick a lure-matching item if any is present in the room for flavor & discovery
     const roomItems = [...this.store.items.values()].filter(
       (item) => item.roomId === room.id || item.ownerPresetId === char.presetId
     )
     const favoredItem = roomItems.find((item) => item.tags.some((t) => affordance.tags.includes(t))) ?? roomItems[0]
 
+    // Autonomous takeout ordering when utility AI picks `order_takeout`
+    let activeDelivery = char.activeDelivery
+    if (
+      affordance.id === 'order_takeout' &&
+      !activeDelivery &&
+      world.settings.allowAutonomousDelivery !== false
+    ) {
+      const pickedDish = pickPersonaDish(char, rng)
+      const etaMin = 20 + Math.floor(rng() * 15)
+      activeDelivery = {
+        id: `ord_${randomUUID().slice(0, 6)}`,
+        dish: pickedDish.dish,
+        shop: pickedDish.shop,
+        orderedBy: 'resident',
+        status: 'ordered',
+        orderedAt: now,
+        arrivesAt: now + etaMin * 60_000,
+        hungerRestore: pickedDish.hunger
+      }
+      if (!silentCatchUp) {
+        await this.store.appendEvent({
+          id: `evt_${randomUUID().slice(0, 8)}`,
+          worldId: world.id,
+          presetId: char.presetId,
+          roomId: room.id,
+          objectId: obj.id,
+          kind: 'delivery',
+          title: `点了外卖：${pickedDish.dish}`,
+          content: `${char.displayName}在手机上从「${pickedDish.shop}」点了份「${pickedDish.dish}」，预计 ${etaMin} 分钟送到门口。`,
+          summary: `点了份「${pickedDish.dish}」外卖（约 ${etaMin} 分钟达）`,
+          day,
+          createdAt: now
+        })
+      }
+    }
+
     const activityTitle =
-      blockInfo && (blockInfo.current.kind === 'sleep' || blockInfo.current.kind === 'busy')
-        ? blockInfo.current.activity
-        : affordance.label
-    const activityKind = blockInfo?.current.kind === 'sleep' ? 'sleep' : affordance.activityKind
+      affordance.id === 'order_takeout' && activeDelivery
+        ? `等外卖：${activeDelivery.dish}`
+        : blockInfo && blockInfo.current.kind === 'busy'
+          ? blockInfo.current.activity
+          : affordance.label
+    const activityKind = affordance.activityKind === 'sleep' ? 'free' : affordance.activityKind
 
     let thoughts = char.thoughts
     let pendingShares = char.pendingShares
@@ -223,12 +376,29 @@ export class WorldSimulator {
         name: char.displayName,
         room: room.name,
         object: obj.name,
-        weather: WEATHER_LABEL[world.weather],
+        weather: weatherLabelFor(world.weather, hour),
         item: favoredItem?.name ?? '小物件'
       }
     )
 
-    // Travel-Frog style outing discovery in Zero-LLM / Hybrid mode!
+    if (affordance.id === 'cook_meal' || affordance.id === 'make_snack') {
+      const mealName = mealWindowLabel(mealWindowOf(hour))
+      thoughts = upsertThought(
+        thoughts,
+        {
+          id: `th_${randomUUID().slice(0, 6)}`,
+          category: 'food',
+          label: `吃了顿舒服的${mealName}`,
+          valence: 9,
+          createdAt: now,
+          expiresAt: now + 6 * 3_600_000,
+          source: 'meal'
+        },
+        now
+      )
+    }
+
+    // Travel-Frog style outing discovery
     if (affordance.activityKind === 'outing' && rng() < 0.45) {
       const discovery = await this.createOutingArtifact(world, char, room, obj, favoredItem, now, rng)
       detail = `${detail} ${discovery.note}`
@@ -253,7 +423,7 @@ export class WorldSimulator {
       })
     }
 
-    const mood = deriveMoodLabel(needs, thoughts, now)
+    const mood = deriveMoodLabel(needs, thoughts, now, sleep)
     const recentAffordanceIds = [
       affordance.id,
       ...char.recentAffordanceIds.filter((id) => id !== affordance.id)
@@ -270,6 +440,8 @@ export class WorldSimulator {
       activityUntil: Math.min(blockInfo?.until ?? now + durationMin * 60_000, now + durationMin * 60_000),
       mood,
       needs,
+      sleep,
+      activeDelivery,
       thoughts,
       recentAffordanceIds,
       pendingShares,
@@ -277,14 +449,20 @@ export class WorldSimulator {
     }
     await this.store.saveCharacter(updated)
 
-    if (!silentCatchUp) {
+    if (!silentCatchUp && affordance.id !== 'order_takeout') {
+      const evtKind =
+        affordance.activityKind === 'outing'
+          ? 'discovery'
+          : affordance.id === 'cook_meal' || affordance.id === 'make_snack'
+            ? 'meal'
+            : 'activity'
       await this.store.appendEvent({
         id: `evt_${randomUUID().slice(0, 8)}`,
         worldId: world.id,
         presetId: char.presetId,
         roomId: room.id,
         objectId: obj.id,
-        kind: affordance.activityKind === 'outing' ? 'discovery' : 'activity',
+        kind: evtKind,
         title: `${char.displayName} · ${activityTitle}`,
         content: detail,
         summary: `在${room.name}${activityTitle}`,
@@ -295,17 +473,237 @@ export class WorldSimulator {
     return updated
   }
 
+  private async enterSleepLock(
+    world: WorldRecord,
+    char: WorldCharacter,
+    blockInfo: { current: { activity: string }; until: number } | undefined,
+    now: number,
+    day: string,
+    silentCatchUp: boolean,
+    customDetail?: string
+  ): Promise<WorldCharacter> {
+    await this.releaseObject(char.currentObjectId, char.presetId)
+    const bed = this.findOwnBed(char)
+    if (bed) await this.reserveObject(bed, char.presetId, now)
+
+    const prevSleep = normalizeSleepInfo(char.sleep)
+    const nextSleep: ResidentSleepInfo = {
+      state: 'asleep',
+      asleepSince: prevSleep.asleepSince ?? now,
+      naturalWakeAt: blockInfo?.until ?? now + 6 * 3_600_000,
+      grumpiness: 0,
+      disturbedCount: prevSleep.disturbedCount
+    }
+    const hour = new Date(now).getHours()
+    const weatherText = weatherLabelFor(world.weather, hour)
+    const detail = customDetail ?? `${char.displayName}关掉灯窝进床铺里安稳地睡着了，窗外正值${weatherText}。`
+    const updated: WorldCharacter = {
+      ...char,
+      currentRoomId: char.homeRoomId,
+      currentObjectId: bed?.id,
+      activity: blockInfo?.current.activity || '睡觉',
+      activityDetail: detail,
+      activityKind: 'sleep',
+      activityStartedAt: now,
+      activityUntil: nextSleep.naturalWakeAt!,
+      mood: deriveMoodLabel(char.needs, char.thoughts, now, nextSleep),
+      sleep: nextSleep,
+      lastTickAt: now
+    }
+    await this.store.saveCharacter(updated)
+
+    if (!silentCatchUp) {
+      await this.store.appendEvent({
+        id: `evt_${randomUUID().slice(0, 8)}`,
+        worldId: world.id,
+        presetId: char.presetId,
+        roomId: char.homeRoomId,
+        objectId: bed?.id,
+        kind: 'activity',
+        title: `${char.displayName} · 睡觉`,
+        content: detail,
+        summary: '盖好被子睡着了',
+        day,
+        createdAt: now
+      })
+    }
+    return updated
+  }
+
+  private async progressDelivery(
+    world: WorldRecord,
+    char: WorldCharacter,
+    now: number,
+    day: string,
+    silentCatchUp: boolean,
+    forceStep: boolean
+  ): Promise<{ char: WorldCharacter; handledTurn: boolean }> {
+    const order = char.activeDelivery
+    if (!order) return { char, handledTurn: false }
+
+    const sleep = normalizeSleepInfo(char.sleep)
+    const doorObj = [...this.store.objects.values()].find((o) => o.pluginKind === 'door')
+
+    // ordered -> arrived
+    if (order.status === 'ordered' && now >= order.arrivesAt) {
+      const arrivedOrder: WorldDeliveryOrder = {
+        ...order,
+        status: 'arrived',
+        arrivedAt: now
+      }
+      if (doorObj) {
+        await this.store.saveObject({
+          ...doorObj,
+          badgeCount: doorObj.badgeCount + 1,
+          state: { ...doorObj.state, deliveryWaiting: true, deliveryDish: order.dish }
+        })
+      }
+      if (!silentCatchUp) {
+        await this.store.appendEvent({
+          id: `evt_${randomUUID().slice(0, 8)}`,
+          worldId: world.id,
+          presetId: char.presetId,
+          roomId: doorObj?.roomId ?? char.currentRoomId,
+          objectId: doorObj?.id,
+          kind: 'delivery',
+          title: `外卖已送达：${order.dish}`,
+          content: `骑手把「${order.dish}」放在了门口${order.note ? `（留言：${order.note}）` : ''}。`,
+          summary: `外卖「${order.dish}」送到门口了`,
+          day,
+          createdAt: now
+        })
+      }
+      char = { ...char, activeDelivery: arrivedOrder }
+      // If asleep, leave at door without waking!
+      if (sleep.state === 'asleep') {
+        await this.store.saveCharacter(char)
+        return { char, handledTurn: false }
+      }
+    }
+
+    const currentOrder = char.activeDelivery
+    if (!currentOrder) return { char, handledTurn: false }
+
+    // arrived -> eating (only when awake)
+    if (currentOrder.status === 'arrived' && sleep.state !== 'asleep') {
+      const eatingOrder: WorldDeliveryOrder = {
+        ...currentOrder,
+        status: 'eating',
+        startedEatingAt: now
+      }
+      if (doorObj) {
+        await this.store.saveObject({
+          ...doorObj,
+          badgeCount: Math.max(0, doorObj.badgeCount - 1),
+          state: { ...doorObj.state, deliveryWaiting: false }
+        })
+      }
+      const eatingRoom =
+        [...this.store.rooms.values()].find((r) => r.kind === 'common' || r.kind === 'kitchen') ??
+        this.store.rooms.get(char.homeRoomId)
+      const detail = `${char.displayName}去门口取了「${currentOrder.dish}」${currentOrder.orderedBy === 'user' ? '（你点的外卖！）' : ''}，正在津津有味地开吃。`
+      const updated: WorldCharacter = {
+        ...char,
+        currentRoomId: eatingRoom?.id ?? char.currentRoomId,
+        activity: `吃外卖：${currentOrder.dish}`.slice(0, 24),
+        activityDetail: detail,
+        activityKind: 'free',
+        activityStartedAt: now,
+        activityUntil: now + 20 * 60_000,
+        activeDelivery: eatingOrder,
+        lastTickAt: now
+      }
+      await this.store.saveCharacter(updated)
+      if (!silentCatchUp) {
+        await this.store.appendEvent({
+          id: `evt_${randomUUID().slice(0, 8)}`,
+          worldId: world.id,
+          presetId: char.presetId,
+          roomId: updated.currentRoomId,
+          kind: 'meal',
+          title: `开吃外卖：${currentOrder.dish}`,
+          content: detail,
+          summary: `取了外卖「${currentOrder.dish}」开吃`,
+          day,
+          createdAt: now
+        })
+      }
+      return { char: updated, handledTurn: true }
+    }
+
+    // eating -> completed
+    if (
+      currentOrder.status === 'eating' &&
+      (forceStep || now >= (currentOrder.startedEatingAt ?? now) + 18 * 60_000)
+    ) {
+      const needs = applyNeedEffects(
+        char.needs,
+        { hunger: currentOrder.hungerRestore, mood: currentOrder.orderedBy === 'user' ? 18 : 12, comfort: 12 },
+        30
+      )
+      const thoughts = upsertThought(
+        char.thoughts,
+        {
+          id: `th_${randomUUID().slice(0, 6)}`,
+          category: 'food',
+          label:
+            currentOrder.orderedBy === 'user'
+              ? `吃了你点的「${currentOrder.dish}」，超幸福`
+              : `吃到了「${currentOrder.dish}」，心满意足`,
+          valence: currentOrder.orderedBy === 'user' ? 15 : 10,
+          createdAt: now,
+          expiresAt: now + 8 * 3_600_000,
+          source: 'delivery'
+        },
+        now
+      )
+      const pendingShares = appendPendingShare(char.pendingShares, {
+        id: `share_${randomUUID().slice(0, 6)}`,
+        summary:
+          currentOrder.orderedBy === 'user'
+            ? `刚把你点的「${currentOrder.dish}」吃光了，好好吃！`
+            : `刚点了一份「${currentOrder.dish}」外卖，吃得超满足`,
+        salience: currentOrder.orderedBy === 'user' ? 0.78 : 0.45,
+        createdAt: now
+      })
+      const updated: WorldCharacter = {
+        ...char,
+        needs,
+        thoughts,
+        pendingShares,
+        activeDelivery: undefined,
+        mood: deriveMoodLabel(needs, thoughts, now, sleep),
+        activityUntil: now,
+        lastTickAt: now
+      }
+      await this.store.saveCharacter(updated)
+      return { char: updated, handledTurn: false }
+    }
+
+    return { char, handledTurn: false }
+  }
+
+  private findOwnBed(char: WorldCharacter): WorldObject | undefined {
+    const homeObjects = [...this.store.objects.values()].filter((o) => o.roomId === char.homeRoomId)
+    return (
+      homeObjects.find((o) => o.icon === 'bed' || o.affordances.some((a) => a.activityKind === 'sleep')) ??
+      homeObjects[0]
+    )
+  }
+
   private selectBestAffordance(
     world: WorldRecord,
     char: WorldCharacter,
     needs: WorldCharacter['needs'],
     block: { kind: WorldCharacter['activityKind']; activity: string } | undefined,
-    now: number
+    now: number,
+    excludeAffordanceId?: string
   ): { room: WorldRoom; obj: WorldObject; affordance: WorldAffordance } | undefined {
     const hour = new Date(now).getHours()
-    const rng = createRng(hashSeed(world.id, char.presetId, Math.floor(now / 60_000), 'score'))
+    const mealWin = mealWindowOf(hour)
+    const blockTags = inferBlockIntentTags(block?.activity)
+    const rng = createRng(hashSeed(world.id, char.presetId, Math.floor(now / 60_000), excludeAffordanceId ?? 'score'))
 
-    // Collect Travel-Frog lure weights from items in home/current room or owned by char
     const lureMap = new Map<string, number>()
     for (const item of this.store.items.values()) {
       if (item.ownerPresetId === char.presetId || item.roomId === char.currentRoomId || item.roomId === char.homeRoomId) {
@@ -322,22 +720,22 @@ export class WorldSimulator {
     let best: { score: number; room: WorldRoom; obj: WorldObject; affordance: WorldAffordance } | undefined
 
     for (const obj of this.store.objects.values()) {
+      if (obj.binding?.mode === 'disabled') continue
       const room = this.store.rooms.get(obj.roomId)
       if (!room) continue
-      // Respect room ownership: prefer own room or common rooms; allow visiting neighbor rooms when social need is low
       const isOthersPrivate = room.ownerPresetId !== undefined && room.ownerPresetId !== char.presetId
       if (isOthersPrivate && needs.social > 55) continue
-      // Check reservation capacity
       const occupied = obj.reservedBy.filter((id) => id !== char.presetId).length
       if (occupied >= obj.maxUsers) continue
 
       for (const affordance of obj.affordances) {
+        if (affordance.id === excludeAffordanceId) continue
+        if (affordance.activityKind === 'sleep') continue // Sleep is exclusively governed by Hard Sleep Lock
         if (affordance.mode === 'llm_only' && world.settings.mode === 'deterministic') continue
         if (affordance.timeWindow && !inHourWindow(hour, affordance.timeWindow)) continue
-
-        // Hard alignment with sleep schedule block
-        if (block?.kind === 'sleep' && affordance.activityKind !== 'sleep') continue
-        if (block?.kind !== 'sleep' && affordance.activityKind === 'sleep' && needs.energy > 30) continue
+        if (affordance.id === 'order_takeout' && (char.activeDelivery || world.settings.allowAutonomousDelivery === false)) {
+          continue
+        }
 
         let score = 0.25
         // 1. Need urgency satisfaction via Dave Mark response curves
@@ -347,32 +745,41 @@ export class WorldSimulator {
             score += needUrgency(needs[key]) * (effect / 25) * 1.4
           }
         }
-        // 2. Schedule kind alignment
-        if (block && affordance.activityKind === block.kind) score += 0.45
-        // 3. Persona interest affinity & item lure multipliers
+        // 2. Circadian meal window & hunger boost (prevents random 3 AM cooking, prioritizes meals when hungry)
+        const isFoodAffordance = affordance.tags.includes('food') || affordance.tags.includes('meal')
+        if (isFoodAffordance) {
+          if (mealWin && needs.hunger < 72) score += 0.55 + needUrgency(needs.hunger) * 0.8
+          else if (needs.hunger < 38) score += 0.9
+          else score -= 0.45 // Don't obsessively eat when full!
+        }
+        // 3. Schedule kind & block-title alignment
+        if (block && affordance.activityKind === block.kind) score += 0.4
         for (const tag of affordance.tags) {
           const lower = tag.toLowerCase()
-          if (interestTokens.has(lower)) score += 0.22
+          if (blockTags.has(lower)) score += 0.5
+          if (interestTokens.has(lower)) score += 0.2
           const lure = lureMap.get(lower)
-          if (lure && lure > 1) score *= Math.min(1.6, lure)
+          if (lure && lure > 1) score *= Math.min(1.5, lure)
         }
-        // 4. Co-living gravity: if another awake resident is in a common room and social need < 65, boost social pull
+        // 4. Co-living gravity
         if (!room.ownerPresetId && needs.social < 65) {
           const othersHere = [...this.store.characters.values()].filter(
-            (other) => other.presetId !== char.presetId && other.currentRoomId === room.id && other.activityKind !== 'sleep'
+            (other) =>
+              other.presetId !== char.presetId &&
+              other.currentRoomId === room.id &&
+              normalizeSleepInfo(other.sleep).state !== 'asleep'
           ).length
           if (othersHere > 0) score += 0.35
         }
-        // 5. IAUS Hysteresis & room-switch cost
+        // 5. Stronger IAUS hysteresis & room-switch cost (prevents furniture ping-pong)
         if (char.currentObjectId === obj.id) score += HYSTERESIS_BONUS
-        if (char.currentRoomId !== room.id) score -= 0.08
-        // 6. Recency novelty decay (avoid repeating the exact same activity back-to-back)
+        if (char.currentRoomId !== room.id) score -= ROOM_SWITCH_PENALTY
+        // 6. Gentle recency decay
         const recentIndex = char.recentAffordanceIds.indexOf(affordance.id)
         if (recentIndex !== -1) {
-          score -= Math.max(0.1, 0.45 - recentIndex * 0.08)
+          score -= Math.max(0.08, 0.32 - recentIndex * 0.06)
         }
-        // 7. Gentle deterministic jitter for organic variety
-        score += rng() * 0.18
+        score += rng() * 0.16
 
         if (!best || score > best.score) {
           best = { score, room, obj, affordance }
@@ -438,6 +845,7 @@ export class WorldSimulator {
       for (let j = i + 1; j < residents.length; j += 1) {
         const a = residents[i]!
         const b = residents[j]!
+        if (normalizeSleepInfo(a.sleep).state === 'asleep' || normalizeSleepInfo(b.sleep).state === 'asleep') continue
         if (a.activityKind === 'sleep' || b.activityKind === 'sleep') continue
         if (a.activityKind === 'outing' || b.activityKind === 'outing') continue
 
@@ -445,7 +853,6 @@ export class WorldSimulator {
         const existing = this.store.relations.get(relKey)
         if (existing && now - existing.lastInteractionAt < SOCIAL_COOLDOWN_MS) continue
 
-        // Trigger when in same room OR occasionally visit neighbor when social need is low
         const sameRoom = a.currentRoomId === b.currentRoomId
         const rng = createRng(hashSeed(world.id, relKey, Math.floor(now / (30 * 60_000)), 'social'))
         const visitChance = !sameRoom && (a.needs.social < 58 || b.needs.social < 58) && rng() < 0.25
@@ -462,7 +869,7 @@ export class WorldSimulator {
           this.dailySocialScenes < world.settings.dailySocialSceneCap &&
           this.ctx.get('chatluna') !== undefined
 
-        const scene = canRunLlm ? await this.runMicroScene(world, a, b, room, existing) : undefined
+        const scene = canRunLlm ? await this.runMicroScene(world, a, b, room, existing, now) : undefined
         if (scene) this.dailySocialScenes += 1
 
         const title = scene?.title ?? (sameRoom ? `${a.displayName}与${b.displayName}在${room.name}偶遇` : `${a.displayName}去${room.name}串门`)
@@ -517,7 +924,7 @@ export class WorldSimulator {
     delta: number,
     now: number
   ): Promise<void> {
-    const needs = applyNeedEffects(self.needs, { social: 20, mood: delta >= 0 ? 10 : -4 }, 30)
+    const needs = applyNeedEffects(self.needs, { social: 18, mood: delta >= 0 ? 10 : -4 }, 30)
     const thoughts = upsertThought(
       self.thoughts,
       {
@@ -542,7 +949,7 @@ export class WorldSimulator {
       currentRoomId: room.id,
       needs,
       thoughts,
-      mood: deriveMoodLabel(needs, thoughts, now),
+      mood: deriveMoodLabel(needs, thoughts, now, self.sleep),
       pendingShares
     })
   }
@@ -552,13 +959,15 @@ export class WorldSimulator {
     a: WorldCharacter,
     b: WorldCharacter,
     room: WorldRoom,
-    relation: WorldRelation | undefined
+    relation: WorldRelation | undefined,
+    now: number
   ): Promise<MicroSceneResult | undefined> {
     const chatluna = this.ctx.get('chatluna')
     if (!chatluna) return undefined
+    const hour = new Date(now).getHours()
     const prompt = [
       `Write a brief cozy co-living micro-scene (2-4 short lines) between two roommates/neighbors meeting in "${room.name}" of "${world.name}".`,
-      `Weather: ${WEATHER_LABEL[world.weather]}`,
+      `Weather & time: ${weatherLabelFor(world.weather, hour)} (${hour}:00)`,
       `Character A: ${a.displayName} (traits: ${a.personaProfile.traits.join(', ')}; voice: ${a.personaProfile.voiceHint}; doing: ${a.activity}; mood: ${a.mood})`,
       `Character B: ${b.displayName} (traits: ${b.personaProfile.traits.join(', ')}; voice: ${b.personaProfile.voiceHint}; doing: ${b.activity}; mood: ${b.mood})`,
       `Relationship: ${relation?.label ?? '室友'} (affinity ${relation?.affinity ?? 55}/100)`,
@@ -594,6 +1003,31 @@ export class WorldSimulator {
 
 export function appendPendingShare(list: readonly PendingShare[], incoming: PendingShare): PendingShare[] {
   return [incoming, ...list].slice(0, 8)
+}
+
+function inferBlockIntentTags(activity: string | undefined): Set<string> {
+  const tags = new Set<string>()
+  if (!activity) return tags
+  if (/饭|餐|食|点心|茶|咖啡|布丁|甜|吃|外卖|宵夜/.test(activity)) tags.add('food').add('meal')
+  if (/书|读|学|工作|代码|事务|笔记|写/.test(activity)) tags.add('study').add('work').add('reading')
+  if (/画|涂鸦|速写|创作/.test(activity)) tags.add('art').add('draw')
+  if (/出门|散步|巡礼|逛|街|公园/.test(activity)) tags.add('outing').add('walk')
+  if (/歌|音乐|音游|听/.test(activity)) tags.add('music')
+  if (/日记|手账/.test(activity)) tags.add('diary')
+  if (/手机|群|聊/.test(activity)) tags.add('phone').add('social')
+  if (/午休|小憩|打盹/.test(activity)) tags.add('nap').add('rest')
+  return tags
+}
+
+function pickPersonaDish(
+  char: WorldCharacter,
+  rng: () => number
+): { dish: string; shop: string; hunger: number } {
+  const text = [...char.personaProfile.interests, ...char.personaProfile.traits].join(' ')
+  if (/甜|布丁|芭菲|蛋糕/.test(text) && rng() < 0.55) {
+    return { dish: '焦糖布丁芭菲与热牛奶', shop: '街角甜品屋', hunger: 45 }
+  }
+  return DEFAULT_DISHES[Math.floor(rng() * DEFAULT_DISHES.length)]!
 }
 
 function relationLabelOf(affinity: number): string {

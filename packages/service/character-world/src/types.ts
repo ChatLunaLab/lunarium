@@ -1,3 +1,5 @@
+import type { Context } from 'cordis'
+
 export type WorldMode = 'deterministic' | 'hybrid' | 'autonomous'
 
 export type WorldTemplate = 'shared_apartment' | 'neighborhood'
@@ -9,6 +11,7 @@ export type ActivityKind = 'sleep' | 'busy' | 'free' | 'outing'
 export type ObjectPluginKind =
   | 'calendar'
   | 'computer'
+  | 'phone'
   | 'diary'
   | 'bookshelf'
   | 'album'
@@ -19,7 +22,7 @@ export type ObjectPluginKind =
   | 'furniture'
   | 'custom'
 
-export type WorldNeedKey = 'energy' | 'mood' | 'social' | 'curiosity' | 'creativity' | 'comfort'
+export type WorldNeedKey = 'energy' | 'hunger' | 'mood' | 'social' | 'curiosity' | 'creativity' | 'comfort'
 
 export type WorldNeeds = Record<WorldNeedKey, number>
 
@@ -31,6 +34,8 @@ export type ThoughtCategory =
   | 'social'
   | 'routine'
   | 'creative'
+  | 'sleep'
+  | 'food'
 
 export interface WorldThought {
   readonly id: string
@@ -41,6 +46,124 @@ export interface WorldThought {
   readonly expiresAt: number
   readonly createdAt: number
   readonly source?: string
+}
+
+export type SleepState = 'awake' | 'asleep' | 'groggy'
+
+export type WakeUpStyle = 'natural' | 'gentle' | 'abrupt' | 'chat' | 'delivery'
+
+export interface ResidentSleepInfo {
+  readonly state: SleepState
+  readonly asleepSince?: number
+  readonly naturalWakeAt?: number
+  /** Sleep inertia end timestamp; while groggy, mood/thoughts reflect grogginess & grumpiness. */
+  readonly inertiaUntil?: number
+  /** Temporary awake grace window during sleep blocks so follow-up chat messages don't immediately turn-skip. */
+  readonly awakeUntil?: number
+  /** 0 = calm, 1 = sleepy/drowsy, 2 = annoyed/grumpy, 3 = really grumpy (起床气). */
+  readonly grumpiness: number
+  /** How many times sleep was disturbed tonight; resets after natural wake or new day. */
+  readonly disturbedCount: number
+  readonly wokenBy?: WakeUpStyle
+  readonly lastWokenAt?: number
+}
+
+export type DeliveryStatus = 'ordered' | 'arrived' | 'eating' | 'completed' | 'missed'
+
+export interface WorldDeliveryOrder {
+  readonly id: string
+  readonly dish: string
+  readonly shop?: string
+  readonly note?: string
+  readonly orderedBy: 'resident' | 'user'
+  readonly status: DeliveryStatus
+  readonly orderedAt: number
+  readonly arrivesAt: number
+  readonly arrivedAt?: number
+  readonly startedEatingAt?: number
+  readonly hungerRestore: number
+}
+
+export type ObjectDriverMode = 'device' | 'tool' | 'simulator' | 'rule' | 'disabled'
+
+export interface WorldObjectBinding {
+  readonly mode: ObjectDriverMode
+  /** Registered external device driver id (e.g., future `plugin:computer-use`, `plugin:browser`, IoT). */
+  readonly driverId?: string
+  /** Registered ChatLuna tool name when `mode === 'tool'` (e.g., `web_search`, `draw`, `memory_search`). */
+  readonly toolName?: string
+  /** Optional per-object override for world-simulator LLM; falls back to `world.settings.simModel || smallModel`. */
+  readonly simModel?: string
+  /** Optional flavor prompt hint when `mode === 'simulator'`. */
+  readonly simPrompt?: string
+  /** Fallback strategy when bound device/tool is temporarily unavailable. */
+  readonly fallbackMode?: 'simulator' | 'rule' | 'disabled'
+}
+
+export interface ObjectCapability {
+  readonly id: string
+  readonly label: string
+  readonly description: string
+  readonly effect: 'read' | 'write'
+}
+
+export interface ObjectDriverContext {
+  readonly world: WorldRecord
+  readonly room: WorldRoom
+  readonly object: WorldObject
+  readonly resident: WorldCharacter
+  readonly now: number
+  readonly action?: string
+  readonly args?: Record<string, unknown>
+}
+
+export interface ObjectArtifact {
+  readonly kind: 'image' | 'link' | 'audio' | 'text'
+  readonly title: string
+  readonly content: string
+}
+
+export interface ObjectObservation {
+  readonly ok: boolean
+  readonly usedMode: ObjectDriverMode
+  readonly driverLabel: string
+  readonly summary: string
+  /** Rich stateful observation returned to character LLM (`world_look` / `world_interact`) and WebUI. */
+  readonly observation: string
+  /** Persisted onto `object.state` so subsequent inspections see consistent device/screen/object state. */
+  readonly statePatch?: Record<string, string | number | boolean>
+  readonly createdItem?: Omit<WorldItem, 'id' | 'worldId' | 'createdAt'>
+  readonly needDelta?: Partial<Record<WorldNeedKey, number>>
+  readonly thought?: {
+    readonly category: ThoughtCategory
+    readonly label: string
+    readonly valence: number
+  }
+  readonly shareSummary?: string
+  readonly artifacts?: readonly ObjectArtifact[]
+}
+
+export interface ObjectDriverAvailability {
+  readonly available: boolean
+  readonly reason?: string
+  readonly resolvedTarget?: string
+}
+
+/**
+ * Pluggable object execution driver interface.
+ * External plugins (such as future real-device / `computer_use` / browser / IoT plugins)
+ * register via `ctx.chatluna_character_world.registerObjectDriver(driver)` with zero core edits.
+ */
+export interface WorldObjectDriver {
+  readonly id: string
+  readonly mode: ObjectDriverMode
+  readonly label: string
+  readonly description: string
+  readonly supportedKinds?: readonly ObjectPluginKind[]
+  availability(ctx: Context, obj: WorldObject, world: WorldRecord): ObjectDriverAvailability
+  capabilities(ctx: Context, obj: WorldObject): readonly ObjectCapability[]
+  inspect(ctx: Context, req: ObjectDriverContext): Promise<ObjectObservation>
+  interact(ctx: Context, req: ObjectDriverContext): Promise<ObjectObservation>
 }
 
 export interface WorldAffordance {
@@ -93,6 +216,8 @@ export interface WorldObject {
   readonly pluginId?: string
   readonly uiRoute?: string
   readonly toolNames?: readonly string[]
+  /** Execution driver binding: real device / registered tool / simulator LLM / deterministic rule / disabled. */
+  readonly binding?: WorldObjectBinding
   /** Normalized position inside its room (10..90). */
   readonly pos: {
     readonly x: number
@@ -107,7 +232,7 @@ export interface WorldObject {
   readonly lastUsedBy?: string
 }
 
-export type WorldItemKind = 'personal' | 'gift' | 'artifact' | 'postcard' | 'bookmark' | 'note' | 'artwork'
+export type WorldItemKind = 'personal' | 'gift' | 'artifact' | 'postcard' | 'bookmark' | 'note' | 'artwork' | 'food'
 
 export interface WorldItem {
   readonly id: string
@@ -163,6 +288,8 @@ export interface WorldCharacter {
   readonly mood: string
   readonly needs: WorldNeeds
   readonly thoughts: readonly WorldThought[]
+  readonly sleep?: ResidentSleepInfo
+  readonly activeDelivery?: WorldDeliveryOrder
   readonly personaProfile: ResidentPersonaProfile
   readonly recentAffordanceIds: readonly string[]
   readonly pendingShares: readonly PendingShare[]
@@ -239,6 +366,11 @@ export type WorldEventKind =
   | 'plan'
   | 'schedule'
   | 'offline_summary'
+  | 'meal'
+  | 'delivery'
+  | 'wakeup'
+  | 'group_lurk'
+  | 'custom_heartbeat'
 
 export interface WorldEvent {
   readonly id: string
@@ -258,6 +390,15 @@ export interface WorldEvent {
 
 export type WeatherKind = 'sunny' | 'cloudy' | 'rainy' | 'breezy' | 'starry'
 
+export interface CustomHeartbeatAction {
+  readonly id: string
+  readonly name: string
+  readonly prompt: string
+  readonly enabled: boolean
+  /** Optional preferred object kind (e.g. 'phone', 'computer', 'diary') */
+  readonly objectKind?: ObjectPluginKind
+}
+
 export interface WorldSettings {
   readonly mode: WorldMode
   readonly dayStartHour: number
@@ -269,9 +410,23 @@ export interface WorldSettings {
   readonly quietHours: readonly [number, number]
   readonly allowAutonomousSearch: boolean
   readonly allowAutonomousDraw: boolean
+  readonly allowAutonomousGroupBrowse: boolean
+  readonly allowAutonomousDelivery: boolean
   readonly allowProactiveShare: boolean
+  /** Optional allowlist of tool names for autonomous exploration; empty means ALL registered tools are available. */
+  readonly allowedAutonomousTools?: readonly string[]
+  /** Optional channel/conversationKey allowlist for multi-group lurking; empty means all channels bound to that preset. */
+  readonly browseChannels?: readonly string[]
+  /** User-defined custom autonomous heartbeat actions & prompts. */
+  readonly customHeartbeatActions?: readonly CustomHeartbeatAction[]
+  /** Global default execution strategy for interactive objects without explicit binding. */
+  readonly defaultObjectMode?: ObjectDriverMode
+  /** Wake-up grace period (minutes) when woken during sleep before automatically falling back asleep. */
+  readonly wakeGraceMinutes?: number
   readonly model?: string
   readonly smallModel?: string
+  /** Dedicated model for stateful world/furniture simulation (defaults to smallModel || model). */
+  readonly simModel?: string
   readonly customPrompt?: string
 }
 
@@ -369,5 +524,12 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   quietHours: [23, 7],
   allowAutonomousSearch: true,
   allowAutonomousDraw: false,
-  allowProactiveShare: false
+  allowAutonomousGroupBrowse: true,
+  allowAutonomousDelivery: true,
+  allowProactiveShare: false,
+  allowedAutonomousTools: [],
+  browseChannels: [],
+  customHeartbeatActions: [],
+  defaultObjectMode: 'simulator',
+  wakeGraceMinutes: 15
 }

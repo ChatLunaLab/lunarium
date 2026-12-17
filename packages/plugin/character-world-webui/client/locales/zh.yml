@@ -27,6 +27,7 @@ timeOfDay:
   night: 深夜
 needs:
   energy: 精力
+  hunger: 饱腹
   mood: 心情
   social: 社交
   curiosity: 好奇
