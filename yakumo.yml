@@ -4,7 +4,9 @@
       build:
         - tsc
         - rolldown
+        - chatluna-webui
       clean:
         - tsc --clean
 - name: '@dingyi222666/yakumo-rolldown'
 - name: yakumo-tsc
+- name: '@chatluna/ui-client/yakumo'
