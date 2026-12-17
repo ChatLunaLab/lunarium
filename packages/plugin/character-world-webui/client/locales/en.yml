@@ -86,7 +86,41 @@ timeline:
   planActivity: Activity
   planMood: Mood (optional)
   planSubmit: Save Plan
-  emptyEvents: No world records match this filter yet.
+  planActivityPlaceholder: e.g. game night with everyone
+  planKind: Block type
+  planMoodPlaceholder: excited / relaxed
+  applyPlan: Adjust Schedule
+  emptyEvents: No activity matches this filter yet.
+  emptyScheduleTitle: No schedule for today yet
+  emptyScheduleHint: Click "Regenerate Schedule" to plan today from the preset.
+  regenDone: Regenerated today's schedule
+  sourceGenerated: Model planned
+  sourceDeterministic: Deterministic routine
+  idle: Idle
+  calm: Calm
+  next: 'Next {time} {activity}'
+  nowMarker: 'Now {time}'
+  events: Activity
+  filterLabel: Filter activity type
+  asleep: Asleep
+  groggy: 'Just woken · grumpiness {level}/3'
+  deliveryOrdered: 'Takeout "{dish}" arrives in ~{eta} min'
+  deliveryArrived: 'Takeout "{dish}" is at the door'
+  deliveryEating: 'Eating "{dish}"'
+kinds:
+  sleep: Sleep
+  busy: Busy
+  free: Free
+  outing: Outing
+layers:
+  all: All
+  food: Food
+  group_lurk: Group chats
+  explore: Exploring
+  diary: Diary
+  social: Visits
+  plan: Plans
+  gift: Items
 residents:
   moveInTitle: Move In Another Preset
   moveInBtn: Move In

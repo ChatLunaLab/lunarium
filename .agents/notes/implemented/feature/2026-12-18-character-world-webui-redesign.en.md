@@ -37,6 +37,15 @@ The UI also exposed data bugs:
 - Dialog, toast, and placeholder strings live under `page.*` and `delivery.*` in `client/locales/{zh,en}.yml`. The
   quick-dish presets stay in code because they are order content sent to the server.
 
+### Timeline
+
+- `client/timeline-view.tsx` shows one status badge per resident by priority: asleep, then groggy, then takeout.
+- A 24-hour overview strip starts at `dayStartHour`, marks the current time, and jumps to a block when clicked. The
+  list scrolls the current block into view, and the current block's rail turns primary instead of showing an
+  English `NOW` label.
+- "Adjust schedule" and "Regenerate" live in the schedule `Section` actions. Block kinds, log layers, and the
+  previously missing `timeline.events` / `timeline.applyPlan` keys are now locale strings.
+
 ## Alternatives considered
 
 - Validating deliveries in the WebUI only: this hides the corrupt record but leaves it to break prompts and ticks.

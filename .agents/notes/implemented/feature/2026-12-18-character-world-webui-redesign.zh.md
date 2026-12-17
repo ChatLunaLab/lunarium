@@ -31,6 +31,14 @@ Status: implemented
 - 对话框、toast 与占位文案移入 `client/locales/{zh,en}.yml` 的 `page.*`、`delivery.*`；快捷菜品预设是发给服务端
   的订单内容，仍留在代码中。
 
+### 时间线
+
+- `client/timeline-view.tsx` 每位居民只显示一个状态徽章，按优先级取熟睡、起床气、外卖其一。
+- 新增从 `dayStartHour` 起算的 24 小时总览条，标出当前时刻，点击即跳到对应时段；列表会把当前时段滚入视野，当前
+  时段的竖条改用主色，不再显示英文 `NOW`。
+- 「调整日程」「重新生成」放进日程 `Section` 的 actions；时段类型、记录图层，以及此前缺失的 `timeline.events` /
+  `timeline.applyPlan` 都改为 locale 文案。
+
 ## Alternatives considered
 
 - 只在 WebUI 里校验外卖：能藏住坏数据，但它仍会破坏提示词和 tick。

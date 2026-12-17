@@ -86,7 +86,41 @@ timeline:
   planActivity: 安排内容
   planMood: 预期心情（可选）
   planSubmit: 保存安排
-  emptyEvents: 该筛选下暂无世界记录。
+  planActivityPlaceholder: 例如：陪大家打游戏 / 吃顿好的
+  planKind: 时段类型
+  planMoodPlaceholder: 期待 / 放松
+  applyPlan: 调整日程
+  emptyEvents: 该筛选下暂无活动记录。
+  emptyScheduleTitle: 尚未生成今日日程
+  emptyScheduleHint: 点击「重新生成日程」按角色预设规划今日安排。
+  regenDone: 已重新生成今日日程
+  sourceGenerated: 模型规划
+  sourceDeterministic: 确定性作息
+  idle: 空闲中
+  calm: 平静
+  next: '下一段 {time} {activity}'
+  nowMarker: '现在 {time}'
+  events: 活动记录
+  filterLabel: 筛选记录类型
+  asleep: 熟睡中
+  groggy: '刚被吵醒 · 起床气 {level}/3'
+  deliveryOrdered: '外卖「{dish}」约 {eta} 分钟送达'
+  deliveryArrived: '外卖「{dish}」已到门口'
+  deliveryEating: '正在吃「{dish}」'
+kinds:
+  sleep: 睡眠
+  busy: 忙碌
+  free: 空闲
+  outing: 外出
+layers:
+  all: 全部
+  food: 饮食外卖
+  group_lurk: 刷群聊
+  explore: 探索搜索
+  diary: 日记
+  social: 串门
+  plan: 日程
+  gift: 物品
 residents:
   moveInTitle: 办理新角色入住
   moveInBtn: 搬进世界

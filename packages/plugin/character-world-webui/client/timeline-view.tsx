@@ -29,9 +29,9 @@ import {
   Spinner,
   useNow
 } from '@chatluna/ui-kit'
-import { apiErrorMessage, callAction, toast, useTranslate } from '@chatluna/ui-client/client'
+import { apiErrorMessage, callAction, toast, type Translate, useTranslate } from '@chatluna/ui-client/client'
 import { IconChevronDown, IconMoon, IconMoped, IconPlus, IconRefresh } from '@tabler/icons-react'
-import type { ActivityKind, WorldScheduleBlock } from 'chatluna-plugin-character-world'
+import type { ActivityKind, WorldCharacter, WorldScheduleBlock } from 'chatluna-plugin-character-world'
 import type { CharacterWorldWebuiState } from '../src/types'
 import { EventKindIcon } from './icons'
 
@@ -49,37 +49,21 @@ const KIND_TINT: Record<ActivityKind, string> = {
   outing: 'bg-status-info/8'
 }
 
-const KIND_LABEL: Record<ActivityKind, string> = {
-  sleep: '睡眠',
-  busy: '忙碌',
-  free: '空闲',
-  outing: '外出'
-}
+const PLAN_KINDS = ['free', 'busy', 'outing', 'sleep'] as const
+const LOG_LAYERS = ['all', 'food', 'group_lurk', 'explore', 'diary', 'social', 'plan', 'gift'] as const
+const OVERVIEW_TICKS = [0, 6, 12, 18] as const
 
-const LOG_LAYERS = [
-  { value: 'all', label: '全部' },
-  { value: 'food', label: '饮食外卖' },
-  { value: 'group_lurk', label: '刷群聊' },
-  { value: 'explore', label: '探索搜索' },
-  { value: 'diary', label: '日记' },
-  { value: 'social', label: '串门' },
-  { value: 'plan', label: '日程' },
-  { value: 'gift', label: '物品' }
-] as const
-
-type LogLayer = (typeof LOG_LAYERS)[number]['value']
+type LogLayer = (typeof LOG_LAYERS)[number]
 
 function parseMinutes(clock: string): number {
   const [h, m] = clock.split(':').map(Number)
   return ((h || 0) * 60 + (m || 0)) % 1440
 }
 
-function isBlockActive(block: WorldScheduleBlock, nowMin: number, originMin: number): boolean {
-  const relNow = (nowMin - originMin + 1440) % 1440
-  const relStart = (parseMinutes(block.start) - originMin + 1440) % 1440
-  let relEnd = (parseMinutes(block.end) - originMin + 1440) % 1440
-  if (relEnd <= relStart) relEnd += 1440
-  return relNow >= relStart && relNow < relEnd
+function relativeSpan(block: WorldScheduleBlock, originMin: number) {
+  const start = (parseMinutes(block.start) - originMin + 1440) % 1440
+  const end = (parseMinutes(block.end) - originMin + 1440) % 1440
+  return { start, end: end <= start ? end + 1440 : end }
 }
 
 export interface ScheduleViewProps {
@@ -89,11 +73,6 @@ export interface ScheduleViewProps {
   readonly onSelectBlock: (index: number | undefined) => void
 }
 
-/**
- * Issue #342-aligned Daily Schedule + Quiet Activity Stream:
- * coherent Now & Next strip (macro schedule block + live activity), editable/regenerable time-rail blocks,
- * and collapsible hairline activity stream.
- */
 export function ScheduleView({ state, presetId, selectedBlockIndex, onSelectBlock }: ScheduleViewProps) {
   const t = useTranslate('character-world')
   const { snapshot } = state
@@ -102,8 +81,8 @@ export function ScheduleView({ state, presetId, selectedBlockIndex, onSelectBloc
   const [layer, setLayer] = React.useState<LogLayer>('all')
   const [logsOpen, setLogsOpen] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
+  const rowRefs = React.useRef<(HTMLButtonElement | null)[]>([])
 
-  // Quick plan adjustment dialog
   const [planOpen, setPlanOpen] = React.useState(false)
   const [planAt, setPlanAt] = React.useState('20:00-22:00')
   const [planActivity, setPlanActivity] = React.useState('')
@@ -120,11 +99,24 @@ export function ScheduleView({ state, presetId, selectedBlockIndex, onSelectBloc
   const nowMin = nowDate.getHours() * 60 + nowDate.getMinutes()
   const nowClock = `${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')}`
   const originMin = world.settings.dayStartHour * 60
+  const relNow = (nowMin - originMin + 1440) % 1440
 
   const blocks = schedule?.blocks ?? []
-  const activeIdx = blocks.findIndex((b) => isBlockActive(b, nowMin, originMin))
+  const activeIdx = blocks.findIndex((b) => {
+    const span = relativeSpan(b, originMin)
+    return relNow >= span.start && relNow < span.end
+  })
   const currentBlock = activeIdx >= 0 ? blocks[activeIdx] : blocks[0]
   const nextBlock = activeIdx >= 0 && blocks.length > 1 ? blocks[(activeIdx + 1) % blocks.length] : blocks[1]
+
+  React.useEffect(() => {
+    rowRefs.current[activeIdx]?.scrollIntoView({ block: 'nearest' })
+  }, [activeIdx, presetId])
+
+  const jumpToBlock = (index: number) => {
+    onSelectBlock(index)
+    rowRefs.current[index]?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
 
   const filteredEvents = snapshot.events
     .filter((evt) => {
@@ -146,7 +138,7 @@ export function ScheduleView({ state, presetId, selectedBlockIndex, onSelectBloc
         presetId: resident.presetId,
         forceLlm: state.hasLlm
       })
-      toast.success('已重新生成今日日程并同步当前状态')
+      toast.success(t('timeline.regenDone'))
     } catch (error) {
       toast.error(apiErrorMessage(error))
     } finally {
@@ -180,158 +172,151 @@ export function ScheduleView({ state, presetId, selectedBlockIndex, onSelectBloc
     }
   }
 
-  const kindOptions = (['free', 'busy', 'outing', 'sleep'] as const).map((value) => ({
-    value,
-    label: KIND_LABEL[value]
-  }))
-
-  const isAsleep = resident?.sleep?.state === 'asleep'
-  const isGroggy = resident?.sleep?.state === 'groggy'
-  const delivery = resident?.activeDelivery
-  const deliveryEta =
-    delivery?.status === 'ordered' ? Math.max(1, Math.round((delivery.arrivesAt - now) / 60_000)) : undefined
+  const kindOptions = PLAN_KINDS.map((value) => ({ value, label: t(`kinds.${value}`) }))
+  const layerOptions = LOG_LAYERS.map((value) => ({ value, label: t(`layers.${value}`) }))
+  const sourceLabel = schedule?.source === 'generated' ? t('timeline.sourceGenerated') : t('timeline.sourceDeterministic')
+  const scheduleTitle = [t('timeline.todaySchedule'), schedule?.day, schedule && sourceLabel].filter(Boolean).join(' · ')
 
   return (
     <div className="space-y-6">
-      {/* Coherent Now & Next Strip: macro schedule block + live activity */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <span
-            className={cn(
-              'h-9 w-[3px] shrink-0 rounded-full',
-              currentBlock ? KIND_RAIL[currentBlock.kind] : 'bg-muted-foreground/30'
-            )}
-          />
-          <div className="min-w-0 space-y-0.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium">
-                {currentBlock?.activity ?? resident?.activity ?? '空闲中'}
+      <div className="flex min-w-0 items-center gap-3 border-b pb-3">
+        <span
+          className={cn(
+            'h-9 w-[3px] shrink-0 rounded-full',
+            currentBlock ? KIND_RAIL[currentBlock.kind] : 'bg-muted-foreground/30'
+          )}
+        />
+        <div className="min-w-0 space-y-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium">{currentBlock?.activity ?? resident?.activity ?? t('timeline.idle')}</span>
+            {currentBlock && (
+              <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                {currentBlock.start} – {currentBlock.end}
               </span>
-              {currentBlock && (
-                <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                  {currentBlock.start} – {currentBlock.end}
-                </span>
-              )}
-              <Badge variant="secondary" className="text-xs">
-                {resident?.mood ?? currentBlock?.mood ?? '平静'}
-              </Badge>
-              {isAsleep && (
-                <Badge variant="outline" className="gap-1 text-[11px] font-normal text-muted-foreground">
-                  <IconMoon className="size-3" />
-                  熟睡锁定
-                </Badge>
-              )}
-              {isGroggy && (
-                <Badge variant="outline" className="text-[11px] font-normal text-status-warning">
-                  被吵醒 · 起床气 {resident?.sleep?.grumpiness ?? 0}/3
-                </Badge>
-              )}
-              {delivery && (
-                <Badge variant="outline" className="gap-1 text-[11px] font-normal text-status-warning">
-                  <IconMoped className="size-3" />
-                  {delivery.status === 'ordered'
-                    ? `外卖「${delivery.dish}」约 ${deliveryEta}m`
-                    : delivery.status === 'arrived'
-                      ? `外卖「${delivery.dish}」已到门口`
-                      : `正在吃「${delivery.dish}」`}
-                </Badge>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              {resident && (
-                <span>
-                  此刻：{room?.name ?? '房间'} · {resident.activity}
-                </span>
-              )}
-              {nextBlock && (
-                <>
-                  <span>·</span>
-                  <span>
-                    下一段 {nextBlock.start} {nextBlock.activity}
-                  </span>
-                </>
-              )}
-            </div>
+            )}
+            <Badge variant="secondary" className="text-xs">
+              {resident?.mood ?? currentBlock?.mood ?? t('timeline.calm')}
+            </Badge>
+            {resident && <ResidentStatusBadge resident={resident} now={now} />}
           </div>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <Button variant="outline" size="sm" onClick={() => setPlanOpen(true)}>
-            <IconPlus />
-            调整日程
-          </Button>
-          <Button variant="ghost" size="sm" onClick={handleRegen} disabled={busy || !resident}>
-            {busy ? <Spinner /> : <IconRefresh />}
-            重新生成
-          </Button>
+          <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            {resident && <span>{[room?.name, resident.activity].filter(Boolean).join(' · ')}</span>}
+            {nextBlock && (
+              <span>{t('timeline.next', { time: nextBlock.start, activity: nextBlock.activity })}</span>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Vertical Time-Rail Schedule */}
       <Section
-        title={`${t('timeline.todaySchedule')}${schedule ? ` · ${schedule.day}` : ''}`}
+        title={scheduleTitle}
         actions={
-          <span className="text-xs text-muted-foreground">
-            点击时段可编辑或单独重生成
-            {schedule ? ` · ${schedule.source === 'generated' ? '模型规划' : '确定性作息'}` : ''}
-          </span>
+          <>
+            <Button variant="outline" size="xs" onClick={() => setPlanOpen(true)} disabled={!resident}>
+              <IconPlus />
+              {t('timeline.addPlan')}
+            </Button>
+            <Button variant="ghost" size="xs" onClick={handleRegen} disabled={busy || !resident}>
+              {busy ? <Spinner /> : <IconRefresh />}
+              {t('timeline.regenSchedule')}
+            </Button>
+          </>
         }
       >
         {blocks.length === 0 ? (
-          <EmptyState title="尚未生成今日日程" hint="点击右上角「重新生成」即可按角色预设规划今日安排。" />
+          <EmptyState title={t('timeline.emptyScheduleTitle')} hint={t('timeline.emptyScheduleHint')} />
         ) : (
-          <div className="divide-y rounded-(--card-radius) border bg-card">
-            {blocks.map((block, index) => {
-              const isNow = index === activeIdx
-              const isSelected = selectedBlockIndex === index
-              return (
-                <button
-                  key={`${block.start}-${index}`}
-                  type="button"
-                  onClick={() => onSelectBlock(isSelected ? undefined : index)}
-                  className={cn(
-                    'group relative flex w-full items-stretch gap-3 px-4 py-3 text-left transition-colors',
-                    isNow ? KIND_TINT[block.kind] : 'hover:bg-muted/35',
-                    isSelected && 'bg-accent/60'
-                  )}
-                >
-                  <span className={cn('w-[3px] shrink-0 rounded-full', KIND_RAIL[block.kind])} />
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <div className="relative h-3 overflow-hidden rounded-full bg-muted/40">
+                {blocks.map((block, index) => {
+                  const span = relativeSpan(block, originMin)
+                  return (
+                    <button
+                      key={`${block.start}-${index}`}
+                      type="button"
+                      aria-label={`${block.start}–${block.end} ${block.activity}`}
+                      title={`${block.start}–${block.end} ${block.activity}`}
+                      onClick={() => jumpToBlock(index)}
+                      className={cn(
+                        'absolute inset-y-0 border-r border-background transition-opacity hover:opacity-80',
+                        KIND_RAIL[block.kind],
+                        selectedBlockIndex === index && 'ring-2 ring-primary ring-inset'
+                      )}
+                      style={{
+                        left: `${(span.start / 1440) * 100}%`,
+                        width: `${((Math.min(span.end, 1440) - span.start) / 1440) * 100}%`
+                      }}
+                    />
+                  )
+                })}
+                <span
+                  className="pointer-events-none absolute inset-y-0 w-0.5 bg-primary"
+                  style={{ left: `${(relNow / 1440) * 100}%` }}
+                />
+              </div>
+              <div className="relative h-3 font-mono text-[10px] tabular-nums text-muted-foreground">
+                {OVERVIEW_TICKS.map((offset) => (
+                  <span key={offset} className="absolute" style={{ left: `${(offset / 24) * 100}%` }}>
+                    {String((world.settings.dayStartHour + offset) % 24).padStart(2, '0')}:00
+                  </span>
+                ))}
+              </div>
+            </div>
 
-                  <div className="w-24 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-                    <div>
-                      {block.start}–{block.end}
-                    </div>
-                    {isNow && (
-                      <div className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-medium text-primary">
-                        <span className="size-1.5 rounded-full bg-primary" />
-                        NOW {nowClock}
-                      </div>
+            <div className="divide-y rounded-(--card-radius) border bg-card">
+              {blocks.map((block, index) => {
+                const isNow = index === activeIdx
+                const isSelected = selectedBlockIndex === index
+                return (
+                  <button
+                    key={`${block.start}-${index}`}
+                    ref={(el) => {
+                      rowRefs.current[index] = el
+                    }}
+                    type="button"
+                    onClick={() => onSelectBlock(isSelected ? undefined : index)}
+                    className={cn(
+                      'group relative flex w-full items-stretch gap-3 px-4 py-3 text-left transition-colors',
+                      isNow ? KIND_TINT[block.kind] : 'hover:bg-muted/35',
+                      isSelected && 'bg-accent/60'
                     )}
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-medium text-foreground">{block.activity}</span>
-                      <span className="text-xs text-muted-foreground">{KIND_LABEL[block.kind]}</span>
-                      <span className="text-xs text-muted-foreground">· {block.mood}</span>
+                  >
+                    <span className={cn('w-[3px] shrink-0 rounded-full', isNow ? 'bg-primary' : KIND_RAIL[block.kind])} />
+                    <div className="w-24 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+                      <div>
+                        {block.start}–{block.end}
+                      </div>
+                      {isNow && (
+                        <div className="mt-0.5 text-[10px] font-medium text-primary">
+                          {t('timeline.nowMarker', { time: nowClock })}
+                        </div>
+                      )}
                     </div>
-                    {block.detail && <p className="mt-0.5 text-xs text-muted-foreground">{block.detail}</p>}
-                  </div>
-                </button>
-              )
-            })}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium text-foreground">{block.activity}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {t(`kinds.${block.kind}`)} · {block.mood}
+                        </span>
+                      </div>
+                      {block.detail && <p className="mt-0.5 text-xs text-muted-foreground">{block.detail}</p>}
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
           </div>
         )}
       </Section>
 
-      {/* Collapsible Things-3 Flat Hairline Activity Stream */}
       <Collapsible open={logsOpen} onOpenChange={setLogsOpen}>
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
           <CollapsibleTrigger
             render={
               <button
                 type="button"
-                className="flex items-center gap-1.5 text-xs font-medium tracking-wider text-muted-foreground uppercase transition-colors hover:text-foreground"
+                className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
               />
             }
           >
@@ -340,22 +325,19 @@ export function ScheduleView({ state, presetId, selectedBlockIndex, onSelectBloc
               {t('timeline.events')} ({filteredEvents.length})
             </span>
           </CollapsibleTrigger>
-
           {logsOpen && (
             <FilterChips<LogLayer>
-              options={LOG_LAYERS}
+              options={layerOptions}
               value={layer}
-              onChange={(next) => setLayer(next)}
-              label="筛选记录类型"
+              onChange={setLayer}
+              label={t('timeline.filterLabel')}
             />
           )}
         </div>
 
         <CollapsibleContent>
           {filteredEvents.length === 0 ? (
-            <div className="rounded-(--card-radius) border border-dashed px-4 py-6 text-center text-xs text-muted-foreground">
-              暂无此类活动记录。
-            </div>
+            <EmptyState title={t('timeline.emptyEvents')} />
           ) : (
             <div className="divide-y rounded-(--card-radius) border bg-card">
               {filteredEvents.map((evt) => {
@@ -387,7 +369,6 @@ export function ScheduleView({ state, presetId, selectedBlockIndex, onSelectBloc
         </CollapsibleContent>
       </Collapsible>
 
-      {/* Quick Plan Adjustment Dialog */}
       <Dialog open={planOpen} onOpenChange={setPlanOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -396,25 +377,26 @@ export function ScheduleView({ state, presetId, selectedBlockIndex, onSelectBloc
           <form onSubmit={handlePlanSubmit} className="space-y-4">
             <FieldGroup>
               <Field>
-                <FieldLabel>时间段（支持明天）</FieldLabel>
-                <Input value={planAt} onChange={(e) => setPlanAt(e.target.value)} placeholder="20:00-22:00 或 tomorrow 10:00-12:00" />
+                <FieldLabel>{t('timeline.planAt')}</FieldLabel>
+                <Input value={planAt} onChange={(e) => setPlanAt(e.target.value)} placeholder="20:00-22:00" />
               </Field>
               <Field>
-                <FieldLabel>安排内容</FieldLabel>
+                <FieldLabel>{t('timeline.planActivity')}</FieldLabel>
                 <Input
                   value={planActivity}
                   onChange={(e) => setPlanActivity(e.target.value)}
-                  placeholder="例如：陪大家打游戏 / 吃顿好的"
+                  placeholder={t('timeline.planActivityPlaceholder')}
                 />
               </Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field>
-                  <FieldLabel>时段类型</FieldLabel>
+                  <FieldLabel>{t('timeline.planKind')}</FieldLabel>
                   <Select
                     items={kindOptions}
                     value={planKind}
                     onValueChange={(next) => {
-                      if (next === 'free' || next === 'busy' || next === 'outing' || next === 'sleep') setPlanKind(next)
+                      const kind = PLAN_KINDS.find((item) => item === next)
+                      if (kind) setPlanKind(kind)
                     }}
                   >
                     <SelectTrigger className="w-full">
@@ -432,16 +414,20 @@ export function ScheduleView({ state, presetId, selectedBlockIndex, onSelectBloc
                   </Select>
                 </Field>
                 <Field>
-                  <FieldLabel>心情（可选）</FieldLabel>
-                  <Input value={planMood} onChange={(e) => setPlanMood(e.target.value)} placeholder="期待 / 放松" />
+                  <FieldLabel>{t('timeline.planMood')}</FieldLabel>
+                  <Input
+                    value={planMood}
+                    onChange={(e) => setPlanMood(e.target.value)}
+                    placeholder={t('timeline.planMoodPlaceholder')}
+                  />
                 </Field>
               </div>
             </FieldGroup>
             <DialogFooter>
-              <DialogClose render={<Button type="button" variant="outline" />}>取消</DialogClose>
+              <DialogClose render={<Button type="button" variant="outline" />}>{t('page.cancel')}</DialogClose>
               <Button type="submit" disabled={busy || !planActivity.trim()}>
                 {busy && <Spinner />}
-                保存日程
+                {t('timeline.planSubmit')}
               </Button>
             </DialogFooter>
           </form>
@@ -449,4 +435,39 @@ export function ScheduleView({ state, presetId, selectedBlockIndex, onSelectBloc
       </Dialog>
     </div>
   )
+}
+
+function ResidentStatusBadge({ resident, now }: { resident: WorldCharacter; now: number }) {
+  const t = useTranslate('character-world')
+  const sleep = resident.sleep?.state
+  const delivery = resident.activeDelivery
+
+  if (sleep === 'asleep') {
+    return (
+      <Badge variant="outline" className="gap-1 text-[11px] font-normal text-muted-foreground">
+        <IconMoon className="size-3" />
+        {t('timeline.asleep')}
+      </Badge>
+    )
+  }
+  if (sleep === 'groggy') {
+    return (
+      <Badge variant="outline" className="text-[11px] font-normal text-status-warning">
+        {t('timeline.groggy', { level: resident.sleep?.grumpiness ?? 0 })}
+      </Badge>
+    )
+  }
+  if (!delivery) return null
+  return (
+    <Badge variant="outline" className="gap-1 text-[11px] font-normal text-status-warning">
+      <IconMoped className="size-3" />
+      {deliveryLabel(t, delivery.status, delivery.dish, Math.max(1, Math.round((delivery.arrivesAt - now) / 60_000)))}
+    </Badge>
+  )
+}
+
+function deliveryLabel(t: Translate, status: string, dish: string, eta: number) {
+  if (status === 'ordered') return t('timeline.deliveryOrdered', { dish, eta })
+  if (status === 'arrived') return t('timeline.deliveryArrived', { dish })
+  return t('timeline.deliveryEating', { dish })
 }
