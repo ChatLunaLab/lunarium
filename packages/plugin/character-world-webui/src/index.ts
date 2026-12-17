@@ -28,6 +28,7 @@ const GenerateDraftSchema = Schema.object({
     Schema.const('autonomous' as const)
   ]).optional(),
   useLlm: Schema.boolean().default(true),
+  model: Schema.string().optional(),
   worldName: Schema.string().optional(),
   customPrompt: Schema.string().optional()
 })

@@ -33,6 +33,7 @@ export interface GenerateDraftPayload {
   readonly presetIds: readonly string[]
   readonly mode?: WorldMode
   readonly useLlm?: boolean
+  readonly model?: string
   readonly worldName?: string
   readonly customPrompt?: string
 }
