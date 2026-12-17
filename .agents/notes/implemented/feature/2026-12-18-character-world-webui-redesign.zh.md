@@ -39,6 +39,13 @@ Status: implemented
 - 「调整日程」「重新生成」放进日程 `Section` 的 actions；时段类型、记录图层，以及此前缺失的 `timeline.events` /
   `timeline.applyPlan` 都改为 locale 文案。
 
+### 检查器
+
+- `client/inspector.tsx` 的居民面板标题行显示「心情 · 房间 · 活动」；精力、饱腹、心情三条只出现一次，折叠区只放
+  其余数值和心绪；外卖收成一行状态；所有操作统一为 `xs` outline 按钮。
+- 驱动模式、时段类型、实体类型、物品类型分别通过 `driverModes.*`、`kinds.*`、`objectKinds.*`、`itemKinds.*`
+  渲染；房间归属显示居民名而非预设 id；去掉了裸 `void` 调用。
+
 ## Alternatives considered
 
 - 只在 WebUI 里校验外卖：能藏住坏数据，但它仍会破坏提示词和 tick。

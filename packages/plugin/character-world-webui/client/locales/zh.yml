@@ -155,6 +155,94 @@ delivery:
   eta: 预计送达（分钟）
   wake: 若正在睡觉，顺便轻声叫醒（否则放门口等醒来）
   submit: 下单
+inspector:
+  close: 返回角色概览
+  interactDone: 互动完成
+  bindingSaved: '已保存「{name}」的驱动配置'
+  objectRemoved: '已移除「{name}」'
+  itemRemoved: 已移除物品
+  removeObject: 移除此家具
+  removeItem: 移除物品
+  autonomousRan: '已执行自主行动：{action}'
+  autonomousSleeping: 正在熟睡，请先叫醒再进行自主行动
+  autonomousSkipped: '未触发：{reason}'
+  wokeUp: '{message}（起床气 {level}/3）'
+  observation: 当前状态
+  interactPlaceholder: 想让角色做什么（如：打开电脑看看屏幕 / 翻翻冰箱）
+  interactAs: '让 {name} 互动'
+  inspect: 查看状态
+  sleepGuard: 角色正在熟睡，睡觉时不会去用家具。要先叫醒吗？可能会有起床气。
+  wakeAndUse: 轻声叫醒并互动
+  letSleep: 让角色继续睡
+  driverSection: 驱动与交互方式
+  driverMode: 执行模式
+  toolLabel: '绑定已注册工具（{count} 个可用）'
+  toolPlaceholder: 选择一个工具
+  noTools: 当前没有检测到已注册的工具。
+  deviceLabel: 真实设备驱动
+  devicePlaceholder: 选择设备驱动
+  noDevices: 尚未安装外部设备驱动，建议改用「世界模拟模型」或「真实注册工具」。
+  simPrompt: 模拟提示补充（可选）
+  simPromptPlaceholder: 例如：这台电脑常开着音游论坛和代码编辑器
+  saveBinding: 保存驱动设置
+  room: 所在房间
+  objectKind: 实体类型
+  plugin: 关联插件
+  owner: 归属
+  commonSpace: 公共空间
+  nobody: 无人
+  contents: 物件
+  contentsValue: '{objects} 件家具 · {items} 件小物'
+  regenRoom: 重新布置此房间
+  roomObjects: 房间物件
+  blockTitle: 编辑时段
+  blockMood: 预期心情
+  blockDetail: 备注
+  saveBlock: 保存时段
+  regenBlock: 重新生成此时段
+  delivery_ordered: '外卖「{dish}」配送中 · 约 {eta} 分钟'
+  delivery_arrived: '外卖「{dish}」已放门口'
+  delivery_eating: '正在吃「{dish}」'
+  delivery_completed: '外卖「{dish}」已吃完'
+  delivery_missed: '外卖「{dish}」已错过'
+  wakeGentle: 轻声叫醒
+  wakeAbrupt: 摇醒
+  sleepBack: 哄回去继续睡
+  reroll: 换件事做
+  autonomous: 自主探索一次
+  orderDelivery: 点外卖
+  gift: 送小物
+  items: 房间小物
+  moreNeeds: 更多数值与心绪
+  thoughts: 当前心绪
+driverModes:
+  simulator: 世界模拟模型
+  tool: 真实注册工具
+  device: 真实设备驱动
+  rule: 轻量规则模板
+  disabled: 停用互动
+objectKinds:
+  calendar: 日历
+  computer: 电脑
+  phone: 手机
+  diary: 日记本
+  bookshelf: 书架
+  album: 相册
+  easel: 画架
+  microphone: 麦克风
+  window: 窗户
+  door: 门
+  furniture: 家具
+  custom: 自定义
+itemKinds:
+  personal: 私人物品
+  gift: 礼物
+  artifact: 收藏
+  postcard: 明信片
+  bookmark: 书签
+  note: 便签
+  artwork: 画作
+  food: 食物
 widget:
   title: 角色世界
   empty: 尚未创建角色世界，点击进入向导开始搭建。

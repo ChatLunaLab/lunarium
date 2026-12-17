@@ -46,6 +46,15 @@ The UI also exposed data bugs:
 - "Adjust schedule" and "Regenerate" live in the schedule `Section` actions. Block kinds, log layers, and the
   previously missing `timeline.events` / `timeline.applyPlan` keys are now locale strings.
 
+### Inspector
+
+- In `client/inspector.tsx`, the resident pane header reads "mood · room · activity". Energy, hunger, and mood bars
+  appear once; the collapsible holds only the remaining needs and thoughts. Takeout is a single status row, and every
+  action is an `xs` outline button.
+- Driver modes, activity kinds, object kinds, and item kinds render through `driverModes.*`, `kinds.*`,
+  `objectKinds.*`, and `itemKinds.*`. The room owner shows the resident's display name instead of the preset id.
+  Naked `void` calls are gone.
+
 ## Alternatives considered
 
 - Validating deliveries in the WebUI only: this hides the corrupt record but leaves it to break prompts and ticks.

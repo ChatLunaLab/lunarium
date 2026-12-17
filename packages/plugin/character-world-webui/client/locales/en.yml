@@ -155,6 +155,94 @@ delivery:
   eta: ETA (minutes)
   wake: Gently wake them if asleep (otherwise it waits at the door)
   submit: Place order
+inspector:
+  close: Back to resident
+  interactDone: Interaction done
+  bindingSaved: 'Saved the driver for "{name}"'
+  objectRemoved: 'Removed "{name}"'
+  itemRemoved: Item removed
+  removeObject: Remove this object
+  removeItem: Remove item
+  autonomousRan: 'Ran autonomous action: {action}'
+  autonomousSleeping: Asleep; wake them before running an autonomous action
+  autonomousSkipped: 'Skipped: {reason}'
+  wokeUp: '{message} (grumpiness {level}/3)'
+  observation: Current state
+  interactPlaceholder: What should they do? (e.g. check the computer screen / look in the fridge)
+  interactAs: 'Use as {name}'
+  inspect: Inspect
+  sleepGuard: They are asleep and won't use furniture while sleeping. Wake them first? They may be grumpy.
+  wakeAndUse: Wake gently and use
+  letSleep: Let them sleep
+  driverSection: Driver & Interaction
+  driverMode: Execution mode
+  toolLabel: 'Registered tool ({count} available)'
+  toolPlaceholder: Pick a tool
+  noTools: No registered tools detected.
+  deviceLabel: Device driver
+  devicePlaceholder: Pick a device driver
+  noDevices: No device drivers installed. Use the world simulator or a registered tool instead.
+  simPrompt: Simulator hint (optional)
+  simPromptPlaceholder: e.g. this computer usually has a rhythm-game forum and a code editor open
+  saveBinding: Save driver
+  room: Room
+  objectKind: Type
+  plugin: Linked plugin
+  owner: Owner
+  commonSpace: Shared space
+  nobody: Nobody
+  contents: Contents
+  contentsValue: '{objects} furniture · {items} items'
+  regenRoom: Rearrange room
+  roomObjects: Objects
+  blockTitle: Edit block
+  blockMood: Expected mood
+  blockDetail: Notes
+  saveBlock: Save block
+  regenBlock: Regenerate block
+  delivery_ordered: 'Takeout "{dish}" on the way · ~{eta} min'
+  delivery_arrived: 'Takeout "{dish}" is at the door'
+  delivery_eating: 'Eating "{dish}"'
+  delivery_completed: 'Finished "{dish}"'
+  delivery_missed: 'Missed "{dish}"'
+  wakeGentle: Wake gently
+  wakeAbrupt: Shake awake
+  sleepBack: Coax back to sleep
+  reroll: Do something else
+  autonomous: Explore once
+  orderDelivery: Order takeout
+  gift: Give item
+  items: Items
+  moreNeeds: More needs & thoughts
+  thoughts: Thoughts
+driverModes:
+  simulator: World simulator
+  tool: Registered tool
+  device: Device driver
+  rule: Lightweight rule
+  disabled: Disabled
+objectKinds:
+  calendar: Calendar
+  computer: Computer
+  phone: Phone
+  diary: Diary
+  bookshelf: Bookshelf
+  album: Album
+  easel: Easel
+  microphone: Microphone
+  window: Window
+  door: Door
+  furniture: Furniture
+  custom: Custom
+itemKinds:
+  personal: Personal
+  gift: Gift
+  artifact: Keepsake
+  postcard: Postcard
+  bookmark: Bookmark
+  note: Note
+  artwork: Artwork
+  food: Food
 widget:
   title: Character World
   empty: No character world created yet. Click to launch the builder wizard.
