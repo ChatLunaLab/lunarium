@@ -27,16 +27,12 @@ export function parseBotKey(botKey: string): { platform: string; selfId: string 
   return { platform: botKey.slice(0, colon), selfId: botKey.slice(colon + 1) }
 }
 
-/**
- * Resolve an explicit cross-account user identity binding. Never guesses by nickname: returns the original
- * `(platform, userId)` unchanged when no explicit mapping matches.
- */
-export function resolveCanonicalUser(
+function matchBindingList(
   bindings: readonly UserIdentityBinding[],
   platform: string,
   userId: string,
   selfId?: string
-): { platform: string; userId: string; binding?: UserIdentityBinding | undefined } {
+): { platform: string; userId: string; binding: UserIdentityBinding } | undefined {
   // 1. Exact (platform, selfId, userId) match wins when selfId is known.
   if (selfId) {
     for (const binding of bindings) {
@@ -61,6 +57,26 @@ export function resolveCanonicalUser(
     const binding = candidates[0]
     if (binding) return { platform: binding.canonicalPlatform, userId: binding.canonicalUserId, binding }
   }
+  return undefined
+}
+
+/**
+ * Resolve an explicit or unified cross-account user identity binding. Never guesses by nickname: returns the original
+ * `(platform, userId)` unchanged when no mapping matches. Explicit (`config`/`database`) bindings take precedence over
+ * auto-synced `@chatluna/identity` bindings.
+ */
+export function resolveCanonicalUser(
+  bindings: readonly UserIdentityBinding[],
+  platform: string,
+  userId: string,
+  selfId?: string
+): { platform: string; userId: string; binding?: UserIdentityBinding | undefined } {
+  const explicit = bindings.filter((item) => item.source !== 'identity')
+  const explicitMatch = matchBindingList(explicit, platform, userId, selfId)
+  if (explicitMatch) return explicitMatch
+  const identity = bindings.filter((item) => item.source === 'identity')
+  const identityMatch = matchBindingList(identity, platform, userId, selfId)
+  if (identityMatch) return identityMatch
   return { platform, userId }
 }
 

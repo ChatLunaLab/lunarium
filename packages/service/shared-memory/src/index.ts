@@ -40,7 +40,7 @@ export const name = 'chatluna-shared-memory'
 
 export const inject = {
   required: ['satori'],
-  optional: ['memory', 'character', 'chat', 'chat_observer', 'schemas', 'database', 'model', 'koishi']
+  optional: ['memory', 'character', 'chat', 'chat_observer', 'chatluna_identity', 'schemas', 'database', 'model', 'koishi']
 }
 
 export function apply(ctx: Context, config: Config) {

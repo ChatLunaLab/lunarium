@@ -1,6 +1,6 @@
 {
   "name": "chatluna-plugin-shared-memory",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Explicit multi-bot shared memory and character impressions with failover continuity, cross-account identity binding, and conflict-previewed data adoption.",
   "type": "module",
   "license": "MIT",
@@ -48,9 +48,10 @@
     "schemastery": "^3.18.0"
   },
   "peerDependencies": {
+    "@chatluna/character": "^2.0.0-alpha.0",
     "@chatluna/chat": "^2.0.0-alpha.0",
     "@chatluna/chat-observer": "^2.0.0-alpha.0",
-    "@chatluna/engine-character": "^2.0.0-alpha.0",
+    "@chatluna/identity": "^2.0.0-alpha.0",
     "@chatluna/memory": "^2.0.0-alpha.0",
     "@chatluna/satori": "^2.0.0-alpha.0",
     "@chatluna/schema": "^2.0.0-alpha.0",
@@ -61,13 +62,16 @@
     "koishi": "*"
   },
   "peerDependenciesMeta": {
+    "@chatluna/character": {
+      "optional": true
+    },
     "@chatluna/chat": {
       "optional": true
     },
     "@chatluna/chat-observer": {
       "optional": true
     },
-    "@chatluna/engine-character": {
+    "@chatluna/identity": {
       "optional": true
     },
     "@chatluna/memory": {
@@ -84,9 +88,10 @@
     }
   },
   "devDependencies": {
+    "@chatluna/character": "workspace:*",
     "@chatluna/chat": "workspace:*",
     "@chatluna/chat-observer": "workspace:*",
-    "@chatluna/engine-character": "workspace:*",
+    "@chatluna/identity": "workspace:*",
     "@chatluna/memory": "workspace:*",
     "@chatluna/satori": "workspace:*",
     "@chatluna/schema": "workspace:*",
@@ -114,6 +119,7 @@
         "character",
         "chat",
         "chat_observer",
+        "chatluna_identity",
         "schemas",
         "database",
         "model",

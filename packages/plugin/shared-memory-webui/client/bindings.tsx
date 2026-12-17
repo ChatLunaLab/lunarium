@@ -118,7 +118,7 @@ export function BindingsTab({ snapshot }: { snapshot: SharedMemorySnapshot }) {
         <BindingDialog
           initial={editing.binding}
           isNew={editing.isNew}
-          readOnly={!editable || (!editing.isNew && editing.binding.source === 'config')}
+          readOnly={!editable || (!editing.isNew && (editing.binding.source === 'config' || editing.binding.source === 'identity'))}
           bots={snapshot.bots}
           onClose={() => setEditing(undefined)}
         />
@@ -164,9 +164,9 @@ function BindingRow({
           {t('bindings.accountCount', { count: binding.accounts.length })}
         </p>
       </div>
-      {binding.source === 'config' && (
+      {(binding.source === 'config' || binding.source === 'identity') && (
         <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
-          {t('common.configSource')}
+          {t(binding.source === 'identity' ? 'common.identitySource' : 'common.configSource')}
         </span>
       )}
     </button>
@@ -267,7 +267,11 @@ function BindingDialog({
             <DialogTitle>
               {readOnly ? t('bindings.dialogView') : t(isNew ? 'bindings.dialogCreate' : 'bindings.dialogEdit')}
             </DialogTitle>
-            {readOnly && <DialogDescription>{t('common.readOnlyHint')}</DialogDescription>}
+            {readOnly && (
+              <DialogDescription>
+                {t(initial.source === 'identity' ? 'common.identityReadOnlyHint' : 'common.readOnlyHint')}
+              </DialogDescription>
+            )}
           </DialogHeader>
 
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">

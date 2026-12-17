@@ -1,6 +1,6 @@
 {
   "name": "chatluna-plugin-platform-requests",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Handle Satori friend requests, group invitations, and join applications with per-bot rules, dynamic pickers, instant actions, and AI review.",
   "type": "module",
   "license": "MIT",

@@ -3,33 +3,48 @@ import { isBotOnline, type RouteIdentity, routeIdentityOf } from '@chatluna/sato
 import type { MemoryScope } from '@chatluna/memory'
 import type {} from '@chatluna/chat'
 import type {} from '@chatluna/chat-observer'
-import type {} from '@chatluna/engine-character'
-import { botKeyOf, isSharedConversationKey, matchSharingGroup, parseBotKey, resolveCanonicalUser } from './resolver'
+import type {} from '@chatluna/character'
+import { botKeyOf, isSharedConversationKey, matchSharingGroup, parseBotKey } from './resolver'
 import type { SharingGroup, UserIdentityBinding } from './types'
 
 export interface SharedMemoryHookSource {
   groups(): readonly SharingGroup[]
   userBindings(): readonly UserIdentityBinding[]
+  resolveUser(
+    platform: string,
+    userId: string,
+    selfId?: string
+  ): { platform: string; userId: string; binding?: UserIdentityBinding | undefined }
   resolveIdentity(conversationKey: string): RouteIdentity | undefined
 }
 
+function bindingsForIdentity(
+  source: SharedMemoryHookSource,
+  identity: RouteIdentity
+): readonly UserIdentityBinding[] {
+  const bindings = source.userBindings()
+  if (!identity.isDirect || !identity.userId) return bindings
+  const resolved = source.resolveUser(identity.platform, identity.userId, identity.selfId)
+  if (!resolved.binding || bindings.some((item) => item.id === resolved.binding?.id)) return bindings
+  return [...bindings, resolved.binding]
+}
+
 /**
- * Attach Koishi/Cordis waterfall & bail hooks onto `@chatluna/memory`, `@chatluna/engine-character`, and `@chatluna/chat`.
+ * Attach Koishi/Cordis waterfall & bail hooks onto `@chatluna/memory`, `@chatluna/character`, and `@chatluna/chat`.
  * Disposing this plugin immediately restores isolated per-bot behavior with zero core mutations.
  */
 export function registerSharedMemoryHooks(ctx: Context, source: SharedMemoryHookSource): void {
-  // 1. Long-term memory scope canonicalization (conversation memory + explicit cross-account user bindings).
+  // 1. Long-term memory scope canonicalization (conversation memory + unified/explicit cross-account user bindings).
   ctx.on('memory/resolve-scope', (scope, next) => {
     const base = next()
     const groups = source.groups()
-    const bindings = source.userBindings()
     let current: MemoryScope = base
 
     // Remap conversation-scoped memories when the conversation belongs to an enabled sharing group.
     if (current.conversationId && !isSharedConversationKey(current.conversationId)) {
       const identity = source.resolveIdentity(current.conversationId) ?? routeIdentityOf(current.conversationId)
       if (identity) {
-        const matched = matchSharingGroup(groups, identity, bindings, 'memory')
+        const matched = matchSharingGroup(groups, identity, bindingsForIdentity(source, identity), 'memory')
         if (matched) {
           current = {
             ...current,
@@ -40,10 +55,10 @@ export function registerSharedMemoryHooks(ctx: Context, source: SharedMemoryHook
       }
     }
 
-    // Remap user/speaker scopes through explicit administrator-configured cross-account bindings.
+    // Remap user/speaker scopes through explicit or `@chatluna/identity` cross-account bindings.
     const rawUser = current.userId ?? current.speakerId
     if (rawUser && current.platform) {
-      const canonical = resolveCanonicalUser(bindings, current.platform, rawUser)
+      const canonical = source.resolveUser(current.platform, rawUser)
       if (canonical.binding) {
         current = {
           ...current,
@@ -63,7 +78,7 @@ export function registerSharedMemoryHooks(ctx: Context, source: SharedMemoryHook
     if (isSharedConversationKey(base.conversationKey)) return base
     const identity = source.resolveIdentity(base.conversationKey) ?? routeIdentityOf(base.conversationKey)
     if (!identity) return base
-    const matched = matchSharingGroup(source.groups(), identity, source.userBindings(), 'characterMemory')
+    const matched = matchSharingGroup(source.groups(), identity, bindingsForIdentity(source, identity), 'characterMemory')
     if (!matched) return base
     return {
       conversationKey: matched.sharedKey,
@@ -74,7 +89,7 @@ export function registerSharedMemoryHooks(ctx: Context, source: SharedMemoryHook
   // 3. Character person identity canonicalization (impressions, nicknames, facts, favor).
   ctx.on('character/resolve-person', (person, next) => {
     const base = next()
-    const canonical = resolveCanonicalUser(source.userBindings(), base.platform, base.userId)
+    const canonical = source.resolveUser(base.platform, base.userId)
     if (!canonical.binding) return base
     return {
       preset: base.preset,

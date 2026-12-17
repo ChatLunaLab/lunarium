@@ -10,7 +10,9 @@ common:
   noPermission: 你没有查看权限。
   noDatabase: 未连接数据库，当前仅显示配置文件中的只读条目。
   readOnlyHint: 来自配置文件，这里只能查看。
+  identityReadOnlyHint: 由统一身份插件（/link 或主人管理）自动同步，请前往对应位置修改。
   configSource: 配置文件
+  identitySource: 统一身份
   enabled: 已启用
   disabled: 已停用
   online: 在线

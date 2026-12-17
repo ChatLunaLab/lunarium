@@ -3,7 +3,7 @@ import type {
   CharacterChatMigrationResult,
   CharacterPersonMigrationPlan,
   CharacterPersonMigrationResult
-} from '@chatluna/engine-character'
+} from '@chatluna/character'
 import type { MemoryMigrationPlan, MemoryMigrationResult, MemoryMigrationStrategy } from '@chatluna/memory'
 
 export type SharingTargetKind = 'guild' | 'direct'
@@ -18,7 +18,7 @@ export interface SharingTarget {
 export interface SharingOptions {
   /** Share `@chatluna/memory` conversation-scoped long-term memories. */
   readonly memory: boolean
-  /** Share `@chatluna/engine-character` chat memory (`chat_*` / fallback channel cell). */
+  /** Share `@chatluna/character` chat memory (`chat_*` / fallback channel cell). */
   readonly characterMemory: boolean
   /** Share character impressions, nicknames, facts, and person-scoped variables (e.g. favor). */
   readonly impression: boolean
@@ -38,7 +38,7 @@ export interface SharingGroup {
   readonly shares: SharingOptions
   /** Optional opt-in: route outbound delivery to an online sibling bot when the target bot is offline. */
   readonly failoverDelivery?: boolean | undefined
-  readonly source?: 'config' | 'database' | undefined
+  readonly source?: 'config' | 'database' | 'identity' | undefined
 }
 
 export interface LinkedAccount {
@@ -55,7 +55,7 @@ export interface UserIdentityBinding {
   readonly canonicalPlatform: string
   readonly canonicalUserId: string
   readonly accounts: readonly LinkedAccount[]
-  readonly source?: 'config' | 'database' | undefined
+  readonly source?: 'config' | 'database' | 'identity' | undefined
 }
 
 export interface SharingImpact {

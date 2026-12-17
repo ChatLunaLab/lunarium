@@ -31,7 +31,7 @@ export function registerRequestCapture(
       const info = normalizePlatformRequest(ctx, session, {
         kind,
         userId: session.userId || '',
-        username: session.username ?? session.author?.name ?? '',
+        username: session.event?.user?.name ?? session.author?.name ?? '',
         operatorId: session.operatorId ?? '',
         guildId: session.guildId ?? '',
         channelId: session.channelId ?? '',

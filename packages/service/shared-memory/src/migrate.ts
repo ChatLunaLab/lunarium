@@ -1,6 +1,6 @@
 import type { Context } from 'cordis'
 import { type RouteIdentity, routeIdOf } from '@chatluna/satori'
-import type {} from '@chatluna/engine-character'
+import type {} from '@chatluna/character'
 import type {} from '@chatluna/memory'
 import { parseBotKey, sharedConversationKey } from './resolver'
 import type {

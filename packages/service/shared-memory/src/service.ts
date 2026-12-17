@@ -1,7 +1,9 @@
 import { Context, Service } from 'cordis'
 import type { RouteIdentity } from '@chatluna/satori'
 import type {} from '@chatluna/chat-observer'
+import type {} from '@chatluna/identity'
 import type {} from '@cordisjs/plugin-database'
+import type { Binding, User } from 'koishi'
 import type { Config } from './config'
 import {
   bindingFromRow,
@@ -33,6 +35,7 @@ export default class SharedMemoryService extends Service {
   private readonly configBindings: readonly UserIdentityBinding[]
   private dbGroups: SharingGroup[] = []
   private dbBindings: UserIdentityBinding[] = []
+  private identityBindings: UserIdentityBinding[] = []
 
   constructor(ctx: Context, config: Config) {
     super(ctx, 'chatluna_shared_memory')
@@ -42,7 +45,20 @@ export default class SharedMemoryService extends Service {
     registerSharedMemoryHooks(ctx, {
       groups: () => this.listGroups(),
       userBindings: () => this.listUserBindings(),
+      resolveUser: (platform, userId, selfId) => this.resolveUser(platform, userId, selfId),
       resolveIdentity: (conversationKey) => this.resolveIdentity(conversationKey)
+    })
+    ctx.inject(['chatluna_identity'], (scoped) => {
+      const refresh = () => {
+        void this.reloadIdentityBindings().catch(() => {})
+      }
+      refresh()
+      scoped.on('chatluna/identity-change', refresh)
+      scoped.effect(() => () => {
+        if (this.identityBindings.length === 0) return
+        this.identityBindings = []
+        this.ctx.emit('shared-memory/change')
+      })
     })
   }
 
@@ -59,7 +75,57 @@ export default class SharedMemoryService extends Service {
     ])
     this.dbGroups = groupRows.map(groupFromRow)
     this.dbBindings = bindingRows.map(bindingFromRow)
+    await this.reloadIdentityBindings(false)
     this.ctx.emit('shared-memory/change')
+  }
+
+  async reloadIdentityBindings(emit = true): Promise<void> {
+    const identity = this.ctx.get('chatluna_identity')
+    const db = this.ctx.get('database')
+    if (!identity || !db) {
+      const changed = this.identityBindings.length > 0
+      this.identityBindings = []
+      if (emit && changed) this.ctx.emit('shared-memory/change')
+      return
+    }
+    const [bindingRows, userRows] = await Promise.all([
+      db.get('binding', {}).catch(() => [] as Binding[]),
+      db.get('user', {}).catch(() => [] as User[])
+    ])
+    const namesByUid = new Map<number, string>()
+    for (const user of userRows) {
+      if (user.name?.trim()) namesByUid.set(user.id, user.name.trim())
+    }
+    const grouped = new Map<number, Binding[]>()
+    for (const row of bindingRows) {
+      const list = grouped.get(row.aid) ?? []
+      list.push(row)
+      grouped.set(row.aid, list)
+    }
+    const next: UserIdentityBinding[] = []
+    for (const [aid, rows] of grouped) {
+      if (rows.length < 2) continue
+      rows.sort((a, b) => {
+        const aPrimary = a.aid === a.bid ? 0 : 1
+        const bPrimary = b.aid === b.bid ? 0 : 1
+        if (aPrimary !== bPrimary) return aPrimary - bPrimary
+        if (a.platform !== b.platform) return a.platform.localeCompare(b.platform)
+        return a.pid.localeCompare(b.pid)
+      })
+      const primary = rows[0]
+      if (!primary) continue
+      const userName = namesByUid.get(aid)
+      next.push({
+        id: `identity-uid-${aid}`,
+        label: userName ? `${userName} (UID #${aid})` : `UID #${aid}`,
+        canonicalPlatform: primary.platform,
+        canonicalUserId: primary.pid,
+        accounts: rows.map((row) => ({ platform: row.platform, userId: row.pid })),
+        source: 'identity'
+      })
+    }
+    this.identityBindings = next
+    if (emit) this.ctx.emit('shared-memory/change')
   }
 
   /** Merged groups: database-managed groups take precedence over same-id config groups. */
@@ -103,9 +169,10 @@ export default class SharedMemoryService extends Service {
     return true
   }
 
-  /** Merged cross-account user identity bindings: database bindings override same-id config bindings. */
+  /** Merged cross-account user identity bindings: database > config > auto-synced `@chatluna/identity`. */
   listUserBindings(): readonly UserIdentityBinding[] {
     const byId = new Map<string, UserIdentityBinding>()
+    for (const binding of this.identityBindings) byId.set(binding.id, binding)
     for (const binding of this.configBindings) byId.set(binding.id, binding)
     for (const binding of this.dbBindings) byId.set(binding.id, binding)
     return [...byId.values()]
@@ -154,14 +221,38 @@ export default class SharedMemoryService extends Service {
   }
 
   resolveUser(platform: string, userId: string, selfId?: string) {
-    return resolveCanonicalUser(this.listUserBindings(), platform, userId, selfId)
+    const resolved = resolveCanonicalUser(this.listUserBindings(), platform, userId, selfId)
+    if (resolved.binding) return resolved
+    const identity = this.ctx.get('chatluna_identity')
+    if (!identity) return resolved
+    const uid = identity.uidOf(platform, userId)
+    if (uid === undefined) return resolved
+    const accounts = identity.accountsByUidOf(uid)
+    const primary = accounts[0]
+    if (accounts.length < 2 || !primary) return resolved
+    const binding: UserIdentityBinding = {
+      id: `identity-uid-${uid}`,
+      label: `UID #${uid}`,
+      canonicalPlatform: primary.platform,
+      canonicalUserId: primary.user,
+      accounts: accounts.map((account) => ({ platform: account.platform, userId: account.user })),
+      source: 'identity'
+    }
+    return { platform: primary.platform, userId: primary.user, binding }
   }
 
   /** Inspect whether editing or clearing a conversation affects sibling bots in a sharing group. */
   impactOf(target: RouteIdentity | string): SharingImpact | undefined {
     const identity = typeof target === 'string' ? this.resolveIdentity(target) : target
     if (!identity) return undefined
-    return impactOfIdentity(this.listGroups(), identity, this.listUserBindings())
+    const bindings = this.listUserBindings()
+    if (identity.isDirect && identity.userId) {
+      const resolved = this.resolveUser(identity.platform, identity.userId, identity.selfId)
+      if (resolved.binding && !bindings.some((item) => item.id === resolved.binding?.id)) {
+        return impactOfIdentity(this.listGroups(), identity, [...bindings, resolved.binding])
+      }
+    }
+    return impactOfIdentity(this.listGroups(), identity, bindings)
   }
 
   previewAdoption(groupId: string, target: SharingTarget, presetId?: string): Promise<AdoptionPreview> {
@@ -193,7 +284,10 @@ export default class SharedMemoryService extends Service {
   }
 
   static override name = 'chatluna-shared-memory'
-  static inject = { required: ['satori'], optional: ['memory', 'character', 'chat', 'chat_observer', 'database', 'model'] }
+  static inject = {
+    required: ['satori'],
+    optional: ['memory', 'character', 'chat', 'chat_observer', 'chatluna_identity', 'database', 'model']
+  }
 }
 
 declare module 'cordis' {

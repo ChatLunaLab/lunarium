@@ -10,7 +10,9 @@ common:
   noPermission: You do not have permission to view this page.
   noDatabase: Database unavailable; showing read-only config entries.
   readOnlyHint: Defined in config file; view only here.
+  identityReadOnlyHint: Synced from Unified Identity (/link or Owners dialog); manage it there.
   configSource: Config
+  identitySource: Unified Identity
   enabled: Enabled
   disabled: Disabled
   online: Online

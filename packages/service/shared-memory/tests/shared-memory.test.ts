@@ -302,4 +302,134 @@ describe('chatluna-plugin-shared-memory', () => {
     expect(warnSpy).not.toHaveBeenCalled()
     await ctx.fiber.dispose()
   })
+
+  it('automatically inherits linked accounts from @chatluna/identity while letting explicit bindings take precedence', async () => {
+    const dir = makeTempDir()
+    const ctx = new Context()
+
+    const dmBotA: RouteIdentity = {
+      platform: 'qq',
+      selfId: 'botA',
+      userId: 'openid-A',
+      isDirect: true
+    }
+    const dmBotB: RouteIdentity = {
+      platform: 'qq',
+      selfId: 'botB',
+      userId: 'openid-B',
+      isDirect: true
+    }
+    const convA = routeIdOf(dmBotA)
+    const convB = routeIdOf(dmBotB)
+
+    ctx.provide('satori', { bots: [] } as unknown as Context['satori'])
+    ctx.provide('chatluna_watcher', { watch: () => () => {}, ignore: () => {} } as never)
+    ctx.provide('chat_observer', {
+      identityOfConversation: (key: string) => (key === convA ? dmBotA : key === convB ? dmBotB : undefined),
+      recentOfConversation: () => [],
+      rulesOf: () => undefined
+    } as never)
+
+    const accountsByUid = new Map<number, { platform: string; user: string }[]>([
+      [
+        7,
+        [
+          { platform: 'qq', user: 'openid-A' },
+          { platform: 'qq', user: 'openid-B' },
+          { platform: 'telegram', user: 'tg-7' }
+        ]
+      ],
+      [
+        8,
+        [
+          { platform: 'qq', user: 'openid-override-A' },
+          { platform: 'qq', user: 'openid-override-B' }
+        ]
+      ]
+    ])
+    const uidByKey = new Map<string, number>([
+      ['qq:openid-A', 7],
+      ['qq:openid-B', 7],
+      ['telegram:tg-7', 7],
+      ['qq:openid-override-A', 8],
+      ['qq:openid-override-B', 8]
+    ])
+    ctx.provide('chatluna_identity', {
+      available: true,
+      uidOf: (platform: string, user: string) => uidByKey.get(`${platform}:${user}`),
+      accountsOf: (platform: string, user: string) => {
+        const uid = uidByKey.get(`${platform}:${user}`)
+        return uid === undefined ? [{ platform, user }] : (accountsByUid.get(uid) ?? [{ platform, user }])
+      },
+      accountsByUidOf: (uid: number) => accountsByUid.get(uid) ?? []
+    } as never)
+
+    ctx.plugin(MemoryService, { dir })
+    ctx.plugin(
+      {
+        name: 'test-shared-memory',
+        inject: { required: ['satori'], optional: ['memory', 'chat_observer', 'chatluna_identity'] },
+        apply
+      },
+      Config.parse({
+        groups: [
+          {
+            id: 'qq-pair',
+            name: 'QQ Pair',
+            enabled: true,
+            bots: ['qq:botA', 'qq:botB'],
+            scopeMode: 'all-matched',
+            targets: [],
+            shares: { memory: true, characterMemory: true, impression: true }
+          }
+        ],
+        userBindings: [
+          {
+            id: 'manual-override',
+            label: 'Manual Override',
+            canonicalPlatform: 'qq',
+            canonicalUserId: 'manual-canonical',
+            accounts: [{ platform: 'qq', userId: 'openid-override-B' }]
+          }
+        ]
+      })
+    )
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    // 1. Bot A stores a DM memory for openid-A; Bot B talking to linked openid-B sees it immediately.
+    await ctx.memory.create(
+      { presetId: 'aris', conversationId: convA, platform: 'qq', userId: 'openid-A' },
+      [{ type: 'fact', topic: 'user', title: 'Drink', content: 'Likes oolong tea.' }],
+      { by: 'model' }
+    )
+    const seenByB = await ctx.memory.topic(
+      { presetId: 'aris', conversationId: convB, platform: 'qq', userId: 'openid-B' },
+      'user'
+    )
+    expect(seenByB).toHaveLength(1)
+    expect(seenByB[0]!.content).toBe('Likes oolong tea.')
+
+    // 2. Character person resolution canonicalizes openid-B and cross-platform tg-7 onto openid-A.
+    const personB = ctx.waterfall(
+      'character/resolve-person',
+      { preset: 'aris', platform: 'qq', userId: 'openid-B' },
+      () => ({ preset: 'aris', platform: 'qq', userId: 'openid-B' })
+    )
+    expect(personB).toEqual({ preset: 'aris', platform: 'qq', userId: 'openid-A' })
+
+    const personTg = ctx.waterfall(
+      'character/resolve-person',
+      { preset: 'aris', platform: 'telegram', userId: 'tg-7' },
+      () => ({ preset: 'aris', platform: 'telegram', userId: 'tg-7' })
+    )
+    expect(personTg).toEqual({ preset: 'aris', platform: 'qq', userId: 'openid-A' })
+
+    // 3. Explicit manual userBindings take precedence over @chatluna/identity.
+    expect(ctx.chatluna_shared_memory.resolveUser('qq', 'openid-override-B')).toMatchObject({
+      platform: 'qq',
+      userId: 'manual-canonical'
+    })
+
+    await ctx.fiber.dispose()
+  })
 })
