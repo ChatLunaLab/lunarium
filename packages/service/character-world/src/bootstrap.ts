@@ -5,7 +5,7 @@ import { CHARACTER_KIND, isCharacterPreset } from '@chatluna/character'
 import type {} from '@chatluna/core'
 import type {} from '@chatluna/preset'
 import { defaultNeeds, defaultSleepInfo, logicalDayKey } from './needs'
-import { instantiateObject } from './objects'
+import { arrangeObjects, instantiateObject } from './objects'
 import {
   DEFAULT_WORLD_SETTINGS,
   type PresetSummary,
@@ -335,11 +335,13 @@ function buildCommonRooms(
   }
 
   const objects: WorldObject[] = [
-    instantiateObject(worldId, hubId, 'sofa', { pos: { x: 48, y: 54 } }),
-    instantiateObject(worldId, hubId, 'calendar', { name: '社区日历板', pos: { x: 76, y: 22 } }),
-    instantiateObject(worldId, hubId, 'window', { name: isNeighborhood ? '晴雨风向标' : '大落地窗', pos: { x: 52, y: 86 } }),
-    instantiateObject(worldId, hubId, 'door', { name: isNeighborhood ? '社区路口' : '玄关大门', pos: { x: 14, y: 52 } }),
-    instantiateObject(worldId, kitchenId, 'kitchen_counter', { pos: { x: 52, y: 48 } })
+    ...arrangeObjects(hubId, [
+      instantiateObject(worldId, hubId, 'sofa'),
+      instantiateObject(worldId, hubId, 'calendar', { name: '社区日历板' }),
+      instantiateObject(worldId, hubId, 'window', { name: isNeighborhood ? '晴雨风向标' : '大落地窗' }),
+      instantiateObject(worldId, hubId, 'door', { name: isNeighborhood ? '社区路口' : '玄关大门' })
+    ]),
+    ...arrangeObjects(kitchenId, [instantiateObject(worldId, kitchenId, 'kitchen_counter')])
   ]
 
   return { rooms: [hubRoom, secondRoom], objects }
@@ -389,27 +391,21 @@ function buildResidentEntities(params: {
     ambience: { lighting: 'warm', soundscape: 'soft-lofi' }
   }
 
-  const objects: WorldObject[] = [
-    instantiateObject(worldId, roomId, 'bed', { pos: { x: 20, y: 28 } }),
-    instantiateObject(worldId, roomId, 'phone', { pos: { x: 38, y: 28 } }),
-    instantiateObject(worldId, roomId, 'computer', { pos: { x: 76, y: 26 } }),
-    instantiateObject(worldId, roomId, 'diary', { pos: { x: 64, y: 46 } }),
-    instantiateObject(worldId, roomId, 'bookshelf', { pos: { x: 20, y: 72 } }),
-    instantiateObject(worldId, roomId, 'easel', { pos: { x: 80, y: 72 } }),
-    instantiateObject(worldId, roomId, 'microphone', { pos: { x: 48, y: 56 } }),
-    instantiateObject(worldId, roomId, 'window', { pos: { x: 50, y: 86 } })
-  ]
-
-  if (llmResident?.extraObject?.name) {
-    objects.push(
-      instantiateObject(worldId, roomId, 'sofa', {
-        name: llmResident.extraObject.name,
-        description: llmResident.extraObject.description,
-        icon: 'sparkles',
-        pos: { x: 46, y: 26 }
-      })
-    )
-  }
+  const extra = llmResident?.extraObject?.name
+    ? [
+        instantiateObject(worldId, roomId, 'sofa', {
+          name: llmResident.extraObject.name,
+          description: llmResident.extraObject.description,
+          icon: 'sparkles'
+        })
+      ]
+    : []
+  const objects = arrangeObjects(roomId, [
+    ...['bed', 'phone', 'computer', 'diary', 'bookshelf', 'easel', 'microphone', 'window'].map((key) =>
+      instantiateObject(worldId, roomId, key)
+    ),
+    ...extra
+  ])
 
   const items = buildInitialItems(worldId, preset, roomId, profile, now, llmResident?.personalItems)
   const character: WorldCharacter = {

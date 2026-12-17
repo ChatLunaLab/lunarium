@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { ObjectPluginKind, WorldAffordance, WorldObject, WorldObjectAdapter, WorldObjectBinding } from './types'
-import type { LayoutHint } from './layout'
+import { type LayoutHint, layoutRoom } from './layout'
 
 export interface BuiltinObjectSpec {
   readonly key: string
@@ -13,7 +13,6 @@ export interface BuiltinObjectSpec {
   readonly toolNames?: readonly string[]
   readonly defaultBinding?: WorldObjectBinding
   readonly maxUsers: number
-  readonly defaultPos: { readonly x: number; readonly y: number }
   readonly layout: LayoutHint
   readonly defaultState: Record<string, string | number | boolean>
   readonly affordances: readonly WorldAffordance[]
@@ -28,7 +27,6 @@ export const BUILTIN_OBJECT_SPECS: readonly BuiltinObjectSpec[] = [
     pluginKind: 'furniture',
     defaultBinding: { mode: 'rule' },
     maxUsers: 1,
-    defaultPos: { x: 22, y: 28 },
     layout: { mount: 'floor', w: 2, d: 3, zone: 'corner' },
     defaultState: { made: true, cozy: true },
     affordances: [
@@ -71,7 +69,6 @@ export const BUILTIN_OBJECT_SPECS: readonly BuiltinObjectSpec[] = [
     toolNames: ['web_search', 'fetch'],
     defaultBinding: { mode: 'simulator', fallbackMode: 'rule' },
     maxUsers: 1,
-    defaultPos: { x: 76, y: 26 },
     layout: { mount: 'floor', w: 2, d: 1, zone: 'wall' },
     defaultState: {
       power: 'standby',
@@ -116,7 +113,6 @@ export const BUILTIN_OBJECT_SPECS: readonly BuiltinObjectSpec[] = [
     pluginKind: 'phone',
     defaultBinding: { mode: 'simulator', fallbackMode: 'rule' },
     maxUsers: 1,
-    defaultPos: { x: 36, y: 34 },
     layout: { mount: 'floor', w: 1, d: 1, zone: 'near:bed' },
     defaultState: {
       battery: 86,
@@ -163,7 +159,6 @@ export const BUILTIN_OBJECT_SPECS: readonly BuiltinObjectSpec[] = [
     uiRoute: '/automations',
     defaultBinding: { mode: 'rule' },
     maxUsers: 2,
-    defaultPos: { x: 52, y: 16 },
     layout: { mount: 'wall', side: 'north', w: 1 },
     defaultState: { markedToday: true },
     affordances: [
@@ -190,7 +185,6 @@ export const BUILTIN_OBJECT_SPECS: readonly BuiltinObjectSpec[] = [
     pluginKind: 'diary',
     defaultBinding: { mode: 'simulator', fallbackMode: 'rule' },
     maxUsers: 1,
-    defaultPos: { x: 66, y: 42 },
     layout: { mount: 'floor', w: 1, d: 1, zone: 'near:computer' },
     defaultState: { pagesWritten: 1, lastEntry: '刚安顿好房间' },
     affordances: [
@@ -220,7 +214,6 @@ export const BUILTIN_OBJECT_SPECS: readonly BuiltinObjectSpec[] = [
     uiRoute: '/memory',
     defaultBinding: { mode: 'simulator', fallbackMode: 'rule' },
     maxUsers: 2,
-    defaultPos: { x: 20, y: 68 },
     layout: { mount: 'floor', w: 2, d: 1, zone: 'wall' },
     defaultState: { tidy: true, currentBook: '常看的小说与随笔' },
     affordances: [
@@ -250,7 +243,6 @@ export const BUILTIN_OBJECT_SPECS: readonly BuiltinObjectSpec[] = [
     toolNames: ['draw'],
     defaultBinding: { mode: 'simulator', fallbackMode: 'rule' },
     maxUsers: 1,
-    defaultPos: { x: 80, y: 70 },
     layout: { mount: 'floor', w: 1, d: 1, zone: 'corner' },
     defaultState: { canvasReady: true, currentCanvas: '空白速写纸' },
     affordances: [
@@ -279,7 +271,6 @@ export const BUILTIN_OBJECT_SPECS: readonly BuiltinObjectSpec[] = [
     pluginId: '@chatluna/speak',
     defaultBinding: { mode: 'rule' },
     maxUsers: 1,
-    defaultPos: { x: 48, y: 52 },
     layout: { mount: 'floor', w: 1, d: 1 },
     defaultState: { playing: false, nowPlaying: '未播放' },
     affordances: [
@@ -306,7 +297,6 @@ export const BUILTIN_OBJECT_SPECS: readonly BuiltinObjectSpec[] = [
     pluginKind: 'window',
     defaultBinding: { mode: 'rule' },
     maxUsers: 2,
-    defaultPos: { x: 50, y: 84 },
     layout: { mount: 'wall', side: 'north', w: 2 },
     defaultState: { curtains: 'open' },
     affordances: [
@@ -333,7 +323,6 @@ export const BUILTIN_OBJECT_SPECS: readonly BuiltinObjectSpec[] = [
     pluginKind: 'door',
     defaultBinding: { mode: 'simulator', fallbackMode: 'rule' },
     maxUsers: 2,
-    defaultPos: { x: 14, y: 48 },
     layout: { mount: 'wall', side: 'west', w: 1 },
     defaultState: { packed: true, deliveryWaiting: false },
     affordances: [
@@ -362,7 +351,6 @@ export const BUILTIN_OBJECT_SPECS: readonly BuiltinObjectSpec[] = [
     pluginKind: 'furniture',
     defaultBinding: { mode: 'rule' },
     maxUsers: 4,
-    defaultPos: { x: 50, y: 54 },
     layout: { mount: 'floor', w: 3, d: 1, zone: 'center' },
     defaultState: { teaPotWarm: true },
     affordances: [
@@ -389,7 +377,6 @@ export const BUILTIN_OBJECT_SPECS: readonly BuiltinObjectSpec[] = [
     pluginKind: 'furniture',
     defaultBinding: { mode: 'simulator', fallbackMode: 'rule' },
     maxUsers: 2,
-    defaultPos: { x: 74, y: 42 },
     layout: { mount: 'floor', w: 3, d: 1, zone: 'wall' },
     defaultState: { snacks: 'stocked', fridgeSummary: '牛奶、鸡蛋、布丁、吐司和几袋茶包' },
     affordances: [
@@ -439,6 +426,7 @@ export function instantiateObject(
     id: `obj_${randomUUID().slice(0, 8)}`,
     worldId,
     roomId,
+    specKey: spec.key,
     name: overrides.name ?? spec.name,
     icon: overrides.icon ?? spec.icon,
     description: overrides.description ?? spec.description,
@@ -447,13 +435,27 @@ export function instantiateObject(
     uiRoute: spec.uiRoute,
     toolNames: spec.toolNames,
     binding: overrides.binding ?? spec.defaultBinding,
-    pos: overrides.pos ?? spec.defaultPos,
+    pos: overrides.pos ?? { x: 50, y: 50 },
     maxUsers: spec.maxUsers,
     reservedBy: [],
     state: { ...spec.defaultState, ...overrides.state },
     affordances: spec.affordances,
     badgeCount: 0
   }
+}
+
+const FALLBACK_LAYOUT: LayoutHint = { mount: 'floor', w: 1, d: 1 }
+
+/** Re-places every object of one room with the layout solver; the same seed yields the same arrangement. */
+export function arrangeObjects(seed: string, objects: readonly WorldObject[]): WorldObject[] {
+  const layout = layoutRoom(
+    seed,
+    objects.map((obj) => {
+      const spec = obj.specKey ? SPEC_BY_KEY.get(obj.specKey) : undefined
+      return { id: obj.id, key: spec?.key ?? obj.pluginKind, ...(spec?.layout ?? FALLBACK_LAYOUT) }
+    })
+  )
+  return objects.map((obj) => ({ ...obj, pos: layout.get(obj.id) ?? obj.pos }))
 }
 
 export function instantiateCustomAdapterObject(

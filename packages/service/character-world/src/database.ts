@@ -68,6 +68,7 @@ export function defineWorldTables(ctx: Context): void {
         id: 'string(64)',
         worldId: 'string(64)',
         roomId: 'string(64)',
+        specKey: 'string(64)',
         name: 'string(128)',
         icon: 'string(64)',
         description: 'text',

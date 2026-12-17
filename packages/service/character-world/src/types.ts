@@ -219,6 +219,8 @@ export interface WorldObject {
   readonly id: string
   readonly worldId: string
   readonly roomId: string
+  /** Built-in spec the object was created from; plugin adapter objects have none. */
+  readonly specKey?: string
   readonly name: string
   readonly icon: string
   readonly description: string

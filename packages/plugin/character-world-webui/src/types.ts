@@ -74,7 +74,6 @@ export interface ObjectAddPayload {
   readonly specKey: string
   readonly name?: string
   readonly description?: string
-  readonly pos?: { readonly x: number; readonly y: number }
   readonly binding?: WorldObjectBinding
 }
 

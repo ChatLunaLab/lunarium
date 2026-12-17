@@ -25,7 +25,7 @@ import {
   timeOfDayOf,
   upsertThought
 } from './needs'
-import { instantiateObject } from './objects'
+import { arrangeObjects, instantiateObject } from './objects'
 import { ScheduleManager } from './schedule'
 import { appendPendingShare, WorldSimulator } from './simulator'
 import { SpatialObserver } from './spatial'
@@ -808,13 +808,10 @@ export default class CharacterWorldService extends Service {
     }
     await this.store.saveRoom(updatedRoom)
 
-    // Ensure resident bedroom has a phone if missing from older v1 worlds
-    if (room.kind === 'bedroom') {
-      const roomObjs = [...this.store.objects.values()].filter((o) => o.roomId === room.id)
-      if (!roomObjs.some((o) => o.pluginKind === 'phone')) {
-        await this.store.saveObject(instantiateObject(world.id, room.id, 'phone', { pos: { x: 38, y: 28 } }))
-      }
-    }
+    const roomObjs = [...this.store.objects.values()].filter((o) => o.roomId === room.id)
+    const missingPhone = room.kind === 'bedroom' && !roomObjs.some((o) => o.pluginKind === 'phone')
+    const furnished = missingPhone ? [...roomObjs, instantiateObject(world.id, room.id, 'phone')] : roomObjs
+    for (const obj of arrangeObjects(`${room.id}:${now}`, furnished)) await this.store.saveObject(obj)
 
     const day = logicalDayKey(now, world.settings.dayStartHour)
     await this.store.appendEvent({
@@ -838,21 +835,21 @@ export default class CharacterWorldService extends Service {
     specKey: string
     name?: string
     description?: string
-    pos?: { x: number; y: number }
     binding?: WorldObjectBinding
   }): Promise<WorldObject> {
     await this.store.load()
     const world = this.store.world
     if (!world) throw new Error('World not initialized')
-    const obj = instantiateObject(world.id, input.roomId, input.specKey, {
+    const created = instantiateObject(world.id, input.roomId, input.specKey, {
       name: input.name,
       description: input.description,
-      pos: input.pos,
       binding: input.binding
     })
-    await this.store.saveObject(obj)
+    const roomObjs = [...this.store.objects.values()].filter((o) => o.roomId === input.roomId)
+    const arranged = arrangeObjects(input.roomId, [...roomObjs, created])
+    for (const obj of arranged) await this.store.saveObject(obj)
     this.emitChange('object:added')
-    return obj
+    return arranged.at(-1)!
   }
 
   async configureObject(

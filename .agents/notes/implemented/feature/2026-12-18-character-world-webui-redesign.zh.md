@@ -73,6 +73,10 @@ Status: implemented
   可达的空地；都不满足时依次退回任意空闲矩形、重叠最少的矩形，绝不丢弃物件。
 - `WorldObject.pos` 改为 `WorldObjectPos`：房间百分比坐标的中心点，外加可选的 `w`/`d` 占地格数与 `wall`。json 列
   无需迁移，没有占地信息的旧物件照常可用。
+- 物件持久化其来源规格 `specKey`。`objects.ts` 的 `arrangeObjects(seed, objects)` 把每个物件的规格布局提示（插件
+  物件与旧物件退回 1×1 落地）交给 `layoutRoom`。建世界时每个房间以房间 id 为种子排布；`regenerateRoom` 换新种子重排；
+  `addObject` 连同新物件一起重排所在房间，因此添加物件的 action 不再接受 `pos`。卧室不放门，因为外卖与外出都取世界中
+  第一扇 `door`。
 
 ## Alternatives considered
 

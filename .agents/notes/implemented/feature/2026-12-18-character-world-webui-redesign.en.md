@@ -86,6 +86,11 @@ The UI also exposed data bugs:
   rectangle and then to the least-overlapping one, so items are never dropped.
 - `WorldObject.pos` is now a `WorldObjectPos`: the center in room percent plus optional `w`/`d` footprint cells and
   `wall`. The json column needs no migration, and older objects without a footprint keep working.
+- Objects persist the `specKey` they were created from. `arrangeObjects(seed, objects)` in `objects.ts` feeds each
+  object's spec hint (or a 1×1 floor fallback for adapter and legacy objects) to `layoutRoom`. Bootstrap arranges every
+  generated room by room id. `regenerateRoom` re-arranges with a fresh seed, and `addObject` re-arranges the room
+  including the new object, so the object add action no longer accepts `pos`. Bedrooms get no door object, because
+  deliveries and outings resolve the first `door` in the world.
 
 ## Alternatives considered
 

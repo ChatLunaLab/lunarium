@@ -361,6 +361,12 @@ test('addObject rejects unknown spec keys instead of placing a fallback object',
   await service.commitDraft(draft, Date.now())
   const roomId = draft.rooms[0]!.id
   const before = draft.objects.length
+  for (const room of draft.rooms) {
+    const cells = draft.objects
+      .filter((obj) => obj.roomId === room.id && !obj.pos.wall)
+      .flatMap((obj) => floorCells(obj.pos))
+    assert.equal(new Set(cells).size, cells.length, `floor furniture overlaps in ${room.name}`)
+  }
 
   await assert.rejects(service.addObject({ roomId, specKey: 'no_such_spec' }), /Unknown object spec/)
   const added = await service.addObject({ roomId, specKey: 'sofa' })

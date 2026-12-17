@@ -84,10 +84,6 @@ const ObjectAddSchema = Schema.object({
   specKey: Schema.string().min(1).required(),
   name: Schema.string().optional(),
   description: Schema.string().optional(),
-  pos: Schema.object({
-    x: Schema.number(),
-    y: Schema.number()
-  }).optional(),
   binding: ObjectBindingSchema.optional()
 })
 
