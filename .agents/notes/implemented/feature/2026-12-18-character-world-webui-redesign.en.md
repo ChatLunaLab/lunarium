@@ -24,6 +24,8 @@ The UI also exposed data bugs:
 - `AutonomousRunner.runForResident` re-reads the character from the store after the LLM decision. It aborts with
   `sleeping` if the resident fell asleep meanwhile, and moves `currentRoomId` to the target object's room together
   with `currentObjectId`.
+- `instantiateObject` throws on an unknown spec key instead of silently placing the first built-in spec, so
+  `character-world.object.add` with a bad key fails visibly.
 - When a delivery moves from arrived to eating, the simulator releases the previous object and seats the resident on
   furniture in the eating room.
 

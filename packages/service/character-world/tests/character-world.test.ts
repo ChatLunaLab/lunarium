@@ -346,3 +346,23 @@ test('surgical schedule block update/regeneration, activity reroll, and room reg
 
   await ctx.fiber.dispose()
 })
+
+test('addObject rejects unknown spec keys instead of placing a fallback object', async () => {
+  const { ctx, service } = createService()
+  const draft = await service.generateDraft({
+    template: 'shared_apartment',
+    presetIds: ['luna'],
+    useLlm: false,
+    mode: 'deterministic'
+  })
+  await service.commitDraft(draft, Date.now())
+  const roomId = draft.rooms[0]!.id
+  const before = draft.objects.length
+
+  await assert.rejects(service.addObject({ roomId, specKey: 'no_such_spec' }), /Unknown object spec/)
+  const added = await service.addObject({ roomId, specKey: 'sofa' })
+  assert.equal(added.pluginKind, 'furniture')
+  assert.equal(service.snapshot().objects.length, before + 1)
+
+  await ctx.fiber.dispose()
+})

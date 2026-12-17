@@ -419,7 +419,8 @@ export function instantiateObject(
   specKey: string,
   overrides: Partial<Pick<WorldObject, 'name' | 'description' | 'pos' | 'icon' | 'state' | 'binding'>> = {}
 ): WorldObject {
-  const spec = SPEC_BY_KEY.get(specKey) ?? BUILTIN_OBJECT_SPECS[0]!
+  const spec = SPEC_BY_KEY.get(specKey)
+  if (!spec) throw new Error(`Unknown object spec: ${specKey}`)
   return {
     id: `obj_${randomUUID().slice(0, 8)}`,
     worldId,
@@ -435,7 +436,7 @@ export function instantiateObject(
     pos: overrides.pos ?? spec.defaultPos,
     maxUsers: spec.maxUsers,
     reservedBy: [],
-    state: { ...spec.defaultState, ...(overrides.state ?? {}) },
+    state: { ...spec.defaultState, ...overrides.state },
     affordances: spec.affordances,
     badgeCount: 0
   }
