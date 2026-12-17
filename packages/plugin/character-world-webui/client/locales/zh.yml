@@ -76,6 +76,15 @@ room:
   giftTags: 影响标签（逗号分隔，如 tea, art, outing, reading）
   giftTarget: 送给哪位角色
   giftSubmit: 放进房间
+  summary: '{rooms} 个房间 · {residents} 位居民'
+  refreshWeather: '刷新「{location}」实况天气'
+  deliveryAtDoor: 外卖已送达门口
+  deliveryShort_ordered: '外卖 {eta} 分钟'
+  deliveryShort_arrived: 外卖到了
+  deliveryShort_eating: 吃外卖中
+  deliveryShort_completed: 外卖吃完了
+  deliveryShort_missed: 外卖错过了
+  outing: 外出中
 timeline:
   allResidents: 全部居民
   allKinds: 全部图层

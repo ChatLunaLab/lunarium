@@ -46,6 +46,13 @@ Status: implemented
 - 驱动模式、时段类型、实体类型、物品类型分别通过 `driverModes.*`、`kinds.*`、`objectKinds.*`、`itemKinds.*`
   渲染；房间归属显示居民名而非预设 id；去掉了裸 `void` 调用。
 
+### 房间视图
+
+- `client/room-view.tsx` 的房间归属显示主人的名字（或「公共空间」），不再直接显示 `ownerPresetId ?? 'COMMON'`；
+  门只在自身 `deliveryWaiting` 状态为真时显示外卖标记，不再因任意居民外卖到达而亮起。
+- 天气兜底文案、驱动模式标签（补上 `rule`）、居民状态与外卖简写都来自 locale；地板纹理改为按房间类型查表，
+  不再用嵌套三元。
+
 ## Alternatives considered
 
 - 只在 WebUI 里校验外卖：能藏住坏数据，但它仍会破坏提示词和 tick。

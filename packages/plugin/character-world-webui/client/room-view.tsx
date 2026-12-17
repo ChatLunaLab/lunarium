@@ -1,25 +1,10 @@
 import * as React from 'react'
 import { Badge, cn, useNow } from '@chatluna/ui-kit'
-import { apiErrorMessage, callAction, toast } from '@chatluna/ui-client/client'
+import { apiErrorMessage, callAction, toast, type Translate, useTranslate } from '@chatluna/ui-client/client'
 import { IconMoon, IconMoped, IconRefresh, IconZzz } from '@tabler/icons-react'
-import type { WeatherKind, WorldObject, WorldRoom } from 'chatluna-plugin-character-world'
+import type { WorldCharacter, WorldObject, WorldRoom } from 'chatluna-plugin-character-world'
 import type { CharacterWorldWebuiState } from '../src/types'
 import { ObjectIcon, WeatherIcon } from './icons'
-
-function weatherLabelFor(weather: WeatherKind, hour: number): string {
-  const isNight = hour >= 20 || hour < 6
-  if (isNight) {
-    if (weather === 'sunny' || weather === 'starry') return '晴朗夜空'
-    if (weather === 'cloudy') return '多云夜色'
-    if (weather === 'rainy') return '细雨夜色'
-    return '微凉晚风'
-  }
-  if (weather === 'sunny') return hour < 10 ? '晨光微暖' : hour >= 17 ? '柔和落日' : '晴朗微暖'
-  if (weather === 'starry') return '晴朗清爽'
-  if (weather === 'cloudy') return '多云柔和'
-  if (weather === 'rainy') return '细雨淅沥'
-  return '微风轻拂'
-}
 
 export interface RoomViewProps {
   readonly state: CharacterWorldWebuiState
@@ -30,18 +15,23 @@ export interface RoomViewProps {
   readonly onSelectResident: (presetId: string) => void
 }
 
-const MODE_BADGE: Record<string, string> = {
-  device: '设备',
-  tool: '工具',
-  simulator: '模拟',
-  disabled: '停用'
+const FLOOR_STYLE: Partial<Record<WorldRoom['kind'], React.CSSProperties>> = {
+  kitchen: {
+    backgroundImage:
+      'linear-gradient(to right, color-mix(in oklab, var(--foreground) 4%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 4%, transparent) 1px, transparent 1px)',
+    backgroundSize: '18px 18px'
+  },
+  bedroom: {
+    backgroundImage:
+      'repeating-linear-gradient(0deg, transparent, transparent 15px, color-mix(in oklab, var(--foreground) 3.5%, transparent) 16px)'
+  }
 }
 
-/**
- * Architectural 2D Floorplan (Japanese madori × Apple Home):
- * distinct room textures, true circadian lighting (dim moonlit when sleeping, warm lamp only when awake),
- * structured non-overlapping furniture tiles with active-resident anchoring and delivery indicators.
- */
+const DEFAULT_FLOOR_STYLE: React.CSSProperties = {
+  backgroundImage: 'radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--foreground) 6%, transparent) 1px, transparent 0)',
+  backgroundSize: '20px 20px'
+}
+
 export function RoomView({
   state,
   selectedObjectId,
@@ -50,6 +40,7 @@ export function RoomView({
   onSelectRoom,
   onSelectResident
 }: RoomViewProps) {
+  const t = useTranslate('character-world')
   const { snapshot } = state
   const world = snapshot.world!
   const now = useNow(true)
@@ -57,7 +48,7 @@ export function RoomView({
   const hour = nowDate.getHours()
   const isNight = hour >= 20 || hour < 6
   const clock = nowDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  const weatherText = world.weatherDetail || weatherLabelFor(world.weather, hour)
+  const weatherText = world.weatherDetail || t(`weather.${isNight && world.weather === 'sunny' ? 'starry' : world.weather}`)
   const [refreshingWeather, setRefreshingWeather] = React.useState(false)
 
   const handleRefreshWeather = async () => {
@@ -81,18 +72,16 @@ export function RoomView({
   }
 
   const outingResidents = snapshot.residents.filter((r) => r.activityKind === 'outing')
-  const anyDeliveryArrived = snapshot.residents.some((r) => r.activeDelivery?.status === 'arrived')
 
   return (
     <div className="space-y-4">
       <div className="relative overflow-hidden rounded-(--card-radius) border bg-card">
-        {/* Top quiet architectural status strip */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5 text-xs">
           <div className="flex items-center gap-2">
             <span className="font-medium text-foreground">{world.name}</span>
             <span className="text-muted-foreground">·</span>
             <span className="text-muted-foreground">
-              {snapshot.rooms.length} 房间 · {snapshot.residents.length} 居民
+              {t('room.summary', { rooms: snapshot.rooms.length, residents: snapshot.residents.length })}
             </span>
           </div>
           <div className="flex items-center gap-2 font-mono tabular-nums text-muted-foreground">
@@ -102,8 +91,9 @@ export function RoomView({
               <button
                 type="button"
                 disabled={refreshingWeather}
-                onClick={() => void handleRefreshWeather()}
-                title={`刷新「${world.settings.weatherLocation}」实况天气`}
+                onClick={handleRefreshWeather}
+                aria-label={t('room.refreshWeather', { location: world.settings.weatherLocation })}
+                title={t('room.refreshWeather', { location: world.settings.weatherLocation })}
                 className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
               >
                 <IconRefresh className={cn('size-3', refreshingWeather && 'animate-spin')} />
@@ -114,7 +104,6 @@ export function RoomView({
           </div>
         </div>
 
-        {/* Floorplan Stage */}
         <div className="relative p-4">
           <div
             className={cn(
@@ -136,24 +125,7 @@ export function RoomView({
               const isSelected = selectedRoomId === room.id
               const warmLampAtNight = isNight && awakeHere.length > 0
               const moonlitSleepRoom = isNight && allSleepingHere
-
-              const floorStyle: React.CSSProperties =
-                room.kind === 'kitchen'
-                  ? {
-                      backgroundImage:
-                        'linear-gradient(to right, color-mix(in oklab, var(--foreground) 4%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 4%, transparent) 1px, transparent 1px)',
-                      backgroundSize: '18px 18px'
-                    }
-                  : room.kind === 'bedroom'
-                    ? {
-                        backgroundImage:
-                          'repeating-linear-gradient(0deg, transparent, transparent 15px, color-mix(in oklab, var(--foreground) 3.5%, transparent) 16px)'
-                      }
-                    : {
-                        backgroundImage:
-                          'radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--foreground) 6%, transparent) 1px, transparent 0)',
-                        backgroundSize: '20px 20px'
-                      }
+              const owner = snapshot.residents.find((r) => r.presetId === room.ownerPresetId)
 
               return (
                 <div
@@ -167,14 +139,13 @@ export function RoomView({
                       onSelectRoom(room)
                     }
                   }}
-                  style={floorStyle}
+                  style={FLOOR_STYLE[room.kind] ?? DEFAULT_FLOOR_STYLE}
                   className={cn(
                     'group relative flex min-h-60 cursor-pointer flex-col justify-between overflow-hidden rounded-lg border-[1.5px] bg-background/95 p-3 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     isSelected ? 'border-primary/70 bg-accent/15' : 'border-foreground/18 hover:border-foreground/35',
                     moonlitSleepRoom && 'bg-muted/60 dark:bg-background/70'
                   )}
                 >
-                  {/* Subtle vector architectural door arc & window mullion */}
                   <svg
                     aria-hidden="true"
                     viewBox="0 0 200 120"
@@ -192,7 +163,6 @@ export function RoomView({
                     />
                   </svg>
 
-                  {/* Night warm lamp ONLY when awake residents are present */}
                   {warmLampAtNight && (
                     <div
                       aria-hidden="true"
@@ -200,32 +170,27 @@ export function RoomView({
                     />
                   )}
 
-                  {/* Room header */}
                   <div className="relative z-10 flex items-center justify-between gap-2 pb-2">
                     <div className="flex min-w-0 items-center gap-1.5">
                       <span className="truncate text-xs font-medium text-foreground">{room.name}</span>
                       {allSleepingHere && (
                         <Badge variant="outline" className="h-4 gap-0.5 px-1.5 text-[10px] font-normal text-muted-foreground">
                           <IconMoon className="size-2.5" />
-                          熟睡中
+                          {t('timeline.asleep')}
                         </Badge>
                       )}
                     </div>
-                    <span className="shrink-0 font-mono text-[10px] text-muted-foreground/75">
-                      {room.ownerPresetId ?? 'COMMON'}
+                    <span className="shrink-0 truncate text-[10px] text-muted-foreground/75">
+                      {owner?.displayName ?? t('inspector.commonSpace')}
                     </span>
                   </div>
 
-                  {/* Structured non-overlapping furniture tiles */}
                   <div className="relative z-10 grid grid-cols-2 gap-1.5 py-1">
                     {roomObjects.map((obj) => {
                       const active = selectedObjectId === obj.id
                       const usersHere = residentsHere.filter((r) => r.currentObjectId === obj.id)
                       const mode = obj.binding?.mode
-                      const modeTag = mode && MODE_BADGE[mode] ? MODE_BADGE[mode] : undefined
-                      const isDoorWithDelivery =
-                        obj.pluginKind === 'door' && (obj.state['deliveryWaiting'] === true || anyDeliveryArrived)
-                      const isDisabled = mode === 'disabled'
+                      const isDoorWithDelivery = obj.pluginKind === 'door' && obj.state['deliveryWaiting'] === true
 
                       return (
                         <button
@@ -238,12 +203,10 @@ export function RoomView({
                           title={`${obj.name} — ${obj.description}`}
                           className={cn(
                             'flex items-center justify-between gap-1.5 rounded-md border px-2 py-1.5 text-left text-xs transition-colors',
-                            active
-                              ? 'border-primary bg-primary text-primary-foreground'
-                              : usersHere.length > 0
-                                ? 'border-primary/50 bg-primary/5 text-foreground hover:bg-primary/10'
-                                : 'border-border/80 bg-card/90 text-foreground hover:border-foreground/30 hover:bg-muted/50',
-                            isDisabled && 'opacity-50'
+                            'border-border/80 bg-card/90 text-foreground hover:border-foreground/30 hover:bg-muted/50',
+                            usersHere.length > 0 && 'border-primary/50 bg-primary/5 hover:bg-primary/10',
+                            active && 'border-primary bg-primary text-primary-foreground hover:bg-primary',
+                            mode === 'disabled' && 'opacity-50'
                           )}
                         >
                           <span className="flex min-w-0 items-center gap-1.5">
@@ -254,7 +217,7 @@ export function RoomView({
                             {isDoorWithDelivery && (
                               <IconMoped
                                 className={cn('size-3.5', active ? 'text-primary-foreground' : 'text-status-warning')}
-                                title="外卖已送达门口"
+                                title={t('room.deliveryAtDoor')}
                               />
                             )}
                             {usersHere.map((u) => (
@@ -266,7 +229,7 @@ export function RoomView({
                                     ? 'bg-primary-foreground/20 text-primary-foreground'
                                     : 'bg-primary/20 text-primary'
                                 )}
-                                title={`${u.displayName}正在这里：${u.activity}`}
+                                title={`${u.displayName} · ${u.activity}`}
                               >
                                 {u.sleep?.state === 'asleep' ? (
                                   <IconZzz className="size-2.5" />
@@ -275,14 +238,14 @@ export function RoomView({
                                 )}
                               </span>
                             ))}
-                            {!usersHere.length && modeTag && (
+                            {!usersHere.length && mode && mode !== 'simulator' && (
                               <span
                                 className={cn(
                                   'text-[10px]',
                                   active ? 'text-primary-foreground/80' : 'text-muted-foreground/75'
                                 )}
                               >
-                                {modeTag}
+                                {t(`driverModes.${mode}`)}
                               </span>
                             )}
                             {obj.badgeCount > 0 && (
@@ -299,18 +262,10 @@ export function RoomView({
                     })}
                   </div>
 
-                  {/* Residents live presence bubbles in room */}
                   {residentsHere.length > 0 && (
                     <div className="relative z-10 mt-2 flex flex-wrap gap-1.5 border-t border-border/50 pt-2">
                       {residentsHere.map((res) => {
-                        const isAsleep = res.sleep?.state === 'asleep'
-                        const isGroggy = res.sleep?.state === 'groggy'
                         const delivery = res.activeDelivery
-                        const etaMin =
-                          delivery?.status === 'ordered'
-                            ? Math.max(1, Math.round((delivery.arrivesAt - now) / 60_000))
-                            : undefined
-
                         return (
                           <button
                             key={res.presetId}
@@ -326,19 +281,13 @@ export function RoomView({
                             </span>
                             <span className="shrink-0 font-medium text-foreground">{res.displayName}</span>
                             <span className="truncate text-muted-foreground">
-                              {isAsleep
-                                ? 'Zzz 熟睡中'
-                                : isGroggy
-                                  ? `迷糊醒着${(res.sleep?.grumpiness ?? 0) >= 2 ? ' · 起床气' : ''}`
-                                  : res.activity}
+                              {residentStatus(t, res)}
                             </span>
                             {delivery && (
                               <span className="shrink-0 font-mono text-[10px] text-status-warning">
-                                {delivery.status === 'ordered'
-                                  ? `外卖 ${etaMin}m`
-                                  : delivery.status === 'arrived'
-                                    ? '外卖到了'
-                                    : '吃外卖中'}
+                                {t(`room.deliveryShort_${delivery.status}`, {
+                                  eta: Math.max(1, Math.round((delivery.arrivesAt - now) / 60_000))
+                                })}
                               </span>
                             )}
                           </button>
@@ -351,10 +300,9 @@ export function RoomView({
             })}
           </div>
 
-          {/* Exterior Porch Strip for Residents Currently Out */}
           {outingResidents.length > 0 && (
             <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-xs">
-              <span className="font-medium text-muted-foreground">外出中</span>
+              <span className="font-medium text-muted-foreground">{t('room.outing')}</span>
               {outingResidents.map((res) => (
                 <button
                   key={res.presetId}
@@ -372,10 +320,9 @@ export function RoomView({
         </div>
       </div>
 
-      {/* Co-Living Relations Summary Strip */}
       {snapshot.relations.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3.5 py-2.5 text-xs">
-          <span className="font-medium text-muted-foreground">邻里关系</span>
+          <span className="font-medium text-muted-foreground">{t('residents.relationsTitle')}</span>
           {snapshot.relations.map((rel) => {
             const a = snapshot.residents.find((r) => r.presetId === rel.presetA)
             const b = snapshot.residents.find((r) => r.presetId === rel.presetB)
@@ -392,4 +339,10 @@ export function RoomView({
       )}
     </div>
   )
+}
+
+function residentStatus(t: Translate, resident: WorldCharacter) {
+  if (resident.sleep?.state === 'asleep') return t('timeline.asleep')
+  if (resident.sleep?.state === 'groggy') return t('timeline.groggy', { level: resident.sleep.grumpiness ?? 0 })
+  return resident.activity
 }

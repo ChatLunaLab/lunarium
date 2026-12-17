@@ -76,6 +76,15 @@ room:
   giftTags: Lure Tags (comma-separated, e.g. tea, art, outing, reading)
   giftTarget: Recipient Resident
   giftSubmit: Place in Room
+  summary: '{rooms} rooms · {residents} residents'
+  refreshWeather: 'Refresh live weather for {location}'
+  deliveryAtDoor: Takeout is at the door
+  deliveryShort_ordered: 'Takeout {eta} min'
+  deliveryShort_arrived: Takeout arrived
+  deliveryShort_eating: Eating takeout
+  deliveryShort_completed: Takeout finished
+  deliveryShort_missed: Takeout missed
+  outing: Out
 timeline:
   allResidents: All Residents
   allKinds: All Layers
