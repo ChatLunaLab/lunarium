@@ -23,6 +23,10 @@ import {
 
 const AVATAR_PALETTE = ['#e07a5f', '#3d7ea6', '#81b29a', '#c97b84', '#d4a373', '#7f6a93', '#4ea8de', '#e5989b']
 
+/** Sleep and takeout need a bed and a phone in every bedroom; the rest is the resident's taste. */
+const BEDROOM_ESSENTIALS = ['bed', 'phone']
+const BEDROOM_OPTIONALS = ['computer', 'diary', 'bookshelf', 'easel', 'microphone', 'window']
+
 const LlmWorldDraftSchema = Schema.object({
   worldName: Schema.string().description('Cozy, evocative name for the home or neighborhood'),
   worldDescription: Schema.string().description('Short atmosphere summary (1-2 sentences)'),
@@ -50,6 +54,9 @@ const LlmWorldDraftSchema = Schema.object({
           description: Schema.string(),
           tags: Schema.array(Schema.string())
         })
+      ),
+      furniture: Schema.array(Schema.string()).description(
+        `Optional bedroom furniture keys fitting this character, chosen from: ${BEDROOM_OPTIONALS.join(', ')}`
       ),
       extraObject: Schema.object({
         name: Schema.string(),
@@ -82,6 +89,7 @@ interface LlmWorldDraftResult {
     outingDestinations: string[]
     curiosityTopics: string[]
     personalItems: { name: string; description: string; tags: string[] }[]
+    furniture?: string[]
     extraObject?: { name: string; description: string }
   }[]
   initialRelations: { presetA: string; presetB: string; label: string; affinity: number }[]
@@ -401,9 +409,7 @@ function buildResidentEntities(params: {
       ]
     : []
   const objects = arrangeObjects(roomId, [
-    ...['bed', 'phone', 'computer', 'diary', 'bookshelf', 'easel', 'microphone', 'window'].map((key) =>
-      instantiateObject(worldId, roomId, key)
-    ),
+    ...bedroomFurniture(llmResident?.furniture).map((key) => instantiateObject(worldId, roomId, key)),
     ...extra
   ])
 
@@ -447,6 +453,11 @@ function buildResidentEntities(params: {
   }
 
   return { room, objects, character, items }
+}
+
+function bedroomFurniture(picked: readonly string[] = []) {
+  const chosen = BEDROOM_OPTIONALS.filter((key) => picked.includes(key))
+  return [...BEDROOM_ESSENTIALS, ...(chosen.length > 0 ? chosen : BEDROOM_OPTIONALS)]
 }
 
 function derivePersonaProfile(

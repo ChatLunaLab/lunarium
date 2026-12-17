@@ -77,6 +77,8 @@ Status: implemented
   物件与旧物件退回 1×1 落地）交给 `layoutRoom`。建世界时每个房间以房间 id 为种子排布；`regenerateRoom` 换新种子重排；
   `addObject` 连同新物件一起重排所在房间，因此添加物件的 action 不再接受 `pos`。卧室不放门，因为外卖与外出都取世界中
   第一扇 `door`。
+- LLM 建世界时，每位居民可从 `bootstrap.ts` 的 `BEDROOM_OPTIONALS` 中挑选 `furniture` 键；未知键被忽略，挑空则保留全部
+  可选家具。`BEDROOM_ESSENTIALS`（床与手机）始终放置，因为睡眠与外卖依赖它们。模型只决定放哪些家具，位置仍由求解器决定。
 
 ## Alternatives considered
 

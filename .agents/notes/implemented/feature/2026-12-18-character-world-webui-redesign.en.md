@@ -91,6 +91,9 @@ The UI also exposed data bugs:
   generated room by room id. `regenerateRoom` re-arranges with a fresh seed, and `addObject` re-arranges the room
   including the new object, so the object add action no longer accepts `pos`. Bedrooms get no door object, because
   deliveries and outings resolve the first `door` in the world.
+- The LLM world draft lets each resident pick `furniture` keys from `BEDROOM_OPTIONALS` in `bootstrap.ts`. Unknown
+  keys are ignored, and an empty pick keeps every optional piece. `BEDROOM_ESSENTIALS` (bed and phone) are always placed
+  because sleep and takeout depend on them. The model chooses which pieces exist; positions stay with the solver.
 
 ## Alternatives considered
 
