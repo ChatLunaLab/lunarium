@@ -101,7 +101,7 @@ export function CharacterWorldPage() {
   if (!state.snapshot.world || rebuilding) {
     return (
       <div className="flex min-h-full flex-col gap-5 p-(--page-gutter)">
-        <PageHeader title={t('title')} description={t('subtitle')} />
+        <PageHeader title={t('wizard.title')} description={t('wizard.desc')} />
         <WorldWizard
           state={state}
           onCommitted={() => setRebuilding(false)}

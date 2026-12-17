@@ -55,7 +55,21 @@ wizard:
   editRooms: 房间与家具
   editItems: 私人物品与收藏
   addRoom: 新增房间
-  addItem: 新增物品
+  addItem: 添加
+  modelLabel: 规划模型
+  modelHint: 按预设生成房间草稿与日程，并负责每日规划；零 LLM 模式下仅在初始化时按需使用。
+  useLlmTitle: 使用模型生成
+  more: 空间形态、名称与补充说明
+  regenerate: 重新生成草稿
+  committed: 世界已落成
+  description: 简介
+  usedLlm: 模型生成
+  usedTemplate: 模板生成
+  roomName: 房间名称
+  removeRoom: 移除房间
+  removeObject: 移除家具
+  itemPlaceholder: 添加房间小物…
+  itemDefaultDescription: '{name}的房间小物'
 room:
   tickBtn: 推演一次
   giftBtn: 放置/送礼

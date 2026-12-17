@@ -63,6 +63,15 @@ The UI also exposed data bugs:
 - The weather fallback, driver-mode tags (now including `rule`), resident status, and the takeout shorthand all come
   from locales. Floor textures are a lookup by room kind instead of a nested ternary.
 
+### Wizard
+
+- `client/wizard.tsx` is a single centered column (`max-w-3xl`) in two steps instead of two side-by-side cards. The
+  setup step lists residents, mode, and the planning model, then a visible "Generate with the model" `SettingRow`;
+  template, name, and extra notes sit in a collapsible. The review step is a `DraftEditor` with labelled name and
+  description fields, rooms, and items. A bottom action bar holds back/cancel, regenerate, and commit.
+- Room and item owners show the resident's display name (or "shared space") instead of the raw preset id. Mode and
+  template selects narrow their value with `find` over constant lists. All strings come from `wizard.*`.
+
 ## Alternatives considered
 
 - Validating deliveries in the WebUI only: this hides the corrupt record but leaves it to break prompts and ticks.

@@ -55,7 +55,21 @@ wizard:
   editRooms: Rooms & Furniture
   editItems: Personal Items & Keepsakes
   addRoom: Add Room
-  addItem: Add Item
+  addItem: Add
+  modelLabel: Planning model
+  modelHint: Drafts rooms and schedules from presets and plans each day; deterministic mode only uses it on setup when needed.
+  useLlmTitle: Generate with the model
+  more: Layout, name & extra notes
+  regenerate: Regenerate draft
+  committed: The world is ready
+  description: Description
+  usedLlm: Model generated
+  usedTemplate: Template generated
+  roomName: Room name
+  removeRoom: Remove room
+  removeObject: Remove furniture
+  itemPlaceholder: Add a small item…
+  itemDefaultDescription: 'A small item in {name}''s room'
 room:
   tickBtn: Step Simulation
   giftBtn: Place / Gift Item
