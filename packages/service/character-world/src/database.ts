@@ -27,167 +27,168 @@ declare module '@cordisjs/plugin-database' {
   }
 }
 
+/** Registered synchronously so the store's first load already sees the tables. */
 export function defineWorldTables(ctx: Context): void {
-  ctx.inject(['model'], (scope) => {
-    scope.model.extend(
-      'chatluna_world',
-      {
-        id: 'string(64)',
-        name: 'string(128)',
-        description: 'text',
-        template: 'string(32)',
-        weather: 'string(32)',
-        weatherDetail: 'string(160)',
-        weatherUpdatedAt: 'double',
-        settings: 'json',
-        createdAt: 'double',
-        updatedAt: 'double'
-      },
-      { primary: 'id' }
-    )
-    scope.model.extend(
-      'chatluna_world_room',
-      {
-        id: 'string(64)',
-        worldId: 'string(64)',
-        name: 'string(128)',
-        kind: 'string(32)',
-        description: 'text',
-        ownerPresetId: 'string(128)',
-        theme: 'string(64)',
-        tags: 'json',
-        connectedRoomIds: 'json',
-        layout: 'json',
-        ambience: 'json'
-      },
-      { primary: 'id', indexes: ['worldId'] }
-    )
-    scope.model.extend(
-      'chatluna_world_object',
-      {
-        id: 'string(64)',
-        worldId: 'string(64)',
-        roomId: 'string(64)',
-        specKey: 'string(64)',
-        name: 'string(128)',
-        icon: 'string(64)',
-        description: 'text',
-        pluginKind: 'string(32)',
-        pluginId: 'string(128)',
-        uiRoute: 'string(128)',
-        toolNames: 'json',
-        binding: 'json',
-        pos: 'json',
-        maxUsers: 'integer',
-        reservedBy: 'json',
-        state: 'json',
-        affordances: 'json',
-        badgeCount: 'integer',
-        lastUsedAt: 'double',
-        lastUsedBy: 'string(128)'
-      },
-      { primary: 'id', indexes: ['worldId', 'roomId'] }
-    )
-    scope.model.extend(
-      'chatluna_world_character',
-      {
-        id: 'string(64)',
-        worldId: 'string(64)',
-        presetId: 'string(128)',
-        displayName: 'string(128)',
-        avatarColor: 'string(32)',
-        homeRoomId: 'string(64)',
-        currentRoomId: 'string(64)',
-        currentObjectId: 'string(64)',
-        activity: 'string(128)',
-        activityDetail: 'text',
-        activityKind: 'string(32)',
-        activityStartedAt: 'double',
-        activityUntil: 'double',
-        mood: 'string(64)',
-        needs: 'json',
-        thoughts: 'json',
-        sleep: 'json',
-        activeDelivery: 'json',
-        personaProfile: 'json',
-        recentAffordanceIds: 'json',
-        pendingShares: 'json',
-        lastChatAt: 'double',
-        lastTickAt: 'double',
-        lastAutonomousAt: 'double',
-        dailyLlmCalls: 'integer',
-        dailyLlmDay: 'string(16)'
-      },
-      { primary: 'id', indexes: ['worldId', 'presetId'] }
-    )
-    scope.model.extend(
-      'chatluna_world_item',
-      {
-        id: 'string(64)',
-        worldId: 'string(64)',
-        ownerPresetId: 'string(128)',
-        roomId: 'string(64)',
-        objectId: 'string(64)',
-        name: 'string(128)',
-        kind: 'string(32)',
-        description: 'text',
-        tags: 'json',
-        lureWeights: 'json',
-        giftedBy: 'string(128)',
-        meta: 'json',
-        createdAt: 'double'
-      },
-      { primary: 'id', indexes: ['worldId', 'ownerPresetId', 'roomId'] }
-    )
-    scope.model.extend(
-      'chatluna_world_schedule',
-      {
-        id: 'string(128)',
-        worldId: 'string(64)',
-        presetId: 'string(128)',
-        day: 'string(16)',
-        blocks: 'json',
-        changes: 'json',
-        pending: 'json',
-        source: 'string(32)',
-        generatedAt: 'double'
-      },
-      { primary: 'id', indexes: ['worldId', 'presetId', 'day'] }
-    )
-    scope.model.extend(
-      'chatluna_world_event',
-      {
-        id: 'string(64)',
-        worldId: 'string(64)',
-        presetId: 'string(128)',
-        partnerPresetId: 'string(128)',
-        roomId: 'string(64)',
-        objectId: 'string(64)',
-        kind: 'string(32)',
-        title: 'string(160)',
-        content: 'text',
-        summary: 'text',
-        day: 'string(16)',
-        createdAt: 'double',
-        meta: 'json'
-      },
-      { primary: 'id', indexes: ['worldId', 'presetId', 'day'] }
-    )
-    scope.model.extend(
-      'chatluna_world_relation',
-      {
-        id: 'string(128)',
-        worldId: 'string(64)',
-        presetA: 'string(128)',
-        presetB: 'string(128)',
-        affinity: 'double',
-        label: 'string(64)',
-        lastInteractionAt: 'double',
-        sharedMemories: 'json'
-      },
-      { primary: 'id', indexes: ['worldId'] }
-    )
-  })
+  const model = ctx.get('model')
+  if (!model) return
+  model.extend(
+    'chatluna_world',
+    {
+      id: 'string(64)',
+      name: 'string(128)',
+      description: 'text',
+      template: 'string(32)',
+      weather: 'string(32)',
+      weatherDetail: 'string(160)',
+      weatherUpdatedAt: 'double',
+      settings: 'json',
+      createdAt: 'double',
+      updatedAt: 'double'
+    },
+    { primary: 'id' }
+  )
+  model.extend(
+    'chatluna_world_room',
+    {
+      id: 'string(64)',
+      worldId: 'string(64)',
+      name: 'string(128)',
+      kind: 'string(32)',
+      description: 'text',
+      ownerPresetId: 'string(128)',
+      theme: 'string(64)',
+      tags: 'json',
+      connectedRoomIds: 'json',
+      layout: 'json',
+      ambience: 'json'
+    },
+    { primary: 'id', indexes: ['worldId'] }
+  )
+  model.extend(
+    'chatluna_world_object',
+    {
+      id: 'string(64)',
+      worldId: 'string(64)',
+      roomId: 'string(64)',
+      specKey: 'string(64)',
+      name: 'string(128)',
+      icon: 'string(64)',
+      description: 'text',
+      pluginKind: 'string(32)',
+      pluginId: 'string(128)',
+      uiRoute: 'string(128)',
+      toolNames: 'json',
+      binding: 'json',
+      pos: 'json',
+      maxUsers: 'integer',
+      reservedBy: 'json',
+      state: 'json',
+      affordances: 'json',
+      badgeCount: 'integer',
+      lastUsedAt: 'double',
+      lastUsedBy: 'string(128)'
+    },
+    { primary: 'id', indexes: ['worldId', 'roomId'] }
+  )
+  model.extend(
+    'chatluna_world_character',
+    {
+      id: 'string(64)',
+      worldId: 'string(64)',
+      presetId: 'string(128)',
+      displayName: 'string(128)',
+      avatarColor: 'string(32)',
+      homeRoomId: 'string(64)',
+      currentRoomId: 'string(64)',
+      currentObjectId: 'string(64)',
+      activity: 'string(128)',
+      activityDetail: 'text',
+      activityKind: 'string(32)',
+      activityStartedAt: 'double',
+      activityUntil: 'double',
+      mood: 'string(64)',
+      needs: 'json',
+      thoughts: 'json',
+      sleep: 'json',
+      activeDelivery: 'json',
+      personaProfile: 'json',
+      recentAffordanceIds: 'json',
+      pendingShares: 'json',
+      lastChatAt: 'double',
+      lastTickAt: 'double',
+      lastAutonomousAt: 'double',
+      dailyLlmCalls: 'integer',
+      dailyLlmDay: 'string(16)'
+    },
+    { primary: 'id', indexes: ['worldId', 'presetId'] }
+  )
+  model.extend(
+    'chatluna_world_item',
+    {
+      id: 'string(64)',
+      worldId: 'string(64)',
+      ownerPresetId: 'string(128)',
+      roomId: 'string(64)',
+      objectId: 'string(64)',
+      name: 'string(128)',
+      kind: 'string(32)',
+      description: 'text',
+      tags: 'json',
+      lureWeights: 'json',
+      giftedBy: 'string(128)',
+      meta: 'json',
+      createdAt: 'double'
+    },
+    { primary: 'id', indexes: ['worldId', 'ownerPresetId', 'roomId'] }
+  )
+  model.extend(
+    'chatluna_world_schedule',
+    {
+      id: 'string(128)',
+      worldId: 'string(64)',
+      presetId: 'string(128)',
+      day: 'string(16)',
+      blocks: 'json',
+      changes: 'json',
+      pending: 'json',
+      source: 'string(32)',
+      generatedAt: 'double'
+    },
+    { primary: 'id', indexes: ['worldId', 'presetId', 'day'] }
+  )
+  model.extend(
+    'chatluna_world_event',
+    {
+      id: 'string(64)',
+      worldId: 'string(64)',
+      presetId: 'string(128)',
+      partnerPresetId: 'string(128)',
+      roomId: 'string(64)',
+      objectId: 'string(64)',
+      kind: 'string(32)',
+      title: 'string(160)',
+      content: 'text',
+      summary: 'text',
+      day: 'string(16)',
+      createdAt: 'double',
+      meta: 'json'
+    },
+    { primary: 'id', indexes: ['worldId', 'presetId', 'day'] }
+  )
+  model.extend(
+    'chatluna_world_relation',
+    {
+      id: 'string(128)',
+      worldId: 'string(64)',
+      presetA: 'string(128)',
+      presetB: 'string(128)',
+      affinity: 'double',
+      label: 'string(64)',
+      lastInteractionAt: 'double',
+      sharedMemories: 'json'
+    },
+    { primary: 'id', indexes: ['worldId'] }
+  )
 }
 
 const MAX_EVENTS_IN_MEMORY = 400

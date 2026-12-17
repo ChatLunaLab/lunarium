@@ -21,6 +21,8 @@ Status: implemented
   `isValidDelivery`）。
 - `AutonomousRunner.runForResident` 在拿到 LLM 决策后从 store 重新读取角色；若期间已睡着则以 `sleeping` 中止；
   写回时 `currentRoomId` 与 `currentObjectId` 一起移到目标物件所在房间。
+- `defineWorldTables` 通过 `ctx.get('model')` 同步注册表结构，不再放在嵌套的 `ctx.inject(['model'])` 子插件里；后者晚于构造函数中
+  首次 `WorldStore.load()` 挂载，导致 `cannot resolve table "chatluna_world"`。
 - `instantiateObject` 遇到未知规格键时直接抛错，不再静默放置第一个内置规格；`character-world.object.add` 传错键会
   明确失败。
 - 外卖从送达转为开吃时，模拟器释放原物件，并让居民坐到用餐房间里的家具上。
