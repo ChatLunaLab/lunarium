@@ -628,10 +628,15 @@ export class WorldSimulator {
       const eatingRoom =
         [...this.store.rooms.values()].find((r) => r.kind === 'common' || r.kind === 'kitchen') ??
         this.store.rooms.get(char.homeRoomId)
+      const eatingSpot = [...this.store.objects.values()].find(
+        (o) => o.roomId === eatingRoom?.id && o.pluginKind === 'furniture'
+      )
+      await this.releaseObject(char.currentObjectId, char.presetId)
       const detail = `${char.displayName}去门口取了「${currentOrder.dish}」${currentOrder.orderedBy === 'user' ? '（你点的外卖！）' : ''}，正在津津有味地开吃。`
       const updated: WorldCharacter = {
         ...char,
         currentRoomId: eatingRoom?.id ?? char.currentRoomId,
+        currentObjectId: eatingSpot?.id,
         activity: `吃外卖：${currentOrder.dish}`.slice(0, 24),
         activityDetail: detail,
         activityKind: 'free',

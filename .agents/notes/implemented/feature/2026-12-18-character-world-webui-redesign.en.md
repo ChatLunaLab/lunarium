@@ -1,0 +1,40 @@
+# Agent Note: Character World WebUI Redesign
+
+Status: implemented
+
+## Problem
+
+The character-world WebUI (timeline, room, world builder) drifted from the house WebUI style. The page scrolled as
+one unit with a sticky inspector, header actions competed for attention, raw ids and enums leaked into the UI, and
+some locale keys were missing. The room view was a CSS grid of cards with fixed percentage positions, so furniture
+overlapped and residents floated free of what they were doing.
+
+The UI also exposed data bugs:
+- Takeout rendered as `undefined` because persisted orders were never validated.
+- A resident could be "asleep but eating" because an autonomous run saved a character snapshot taken before its
+  slow LLM call, overwriting ticks that happened meanwhile.
+- A resident's room and object could disagree after an autonomous action or when starting to eat a delivery.
+
+## Decision
+
+### Data consistency
+
+- `WorldStore.load()` drops an `activeDelivery` without a dish, with an unknown status, or without a finite
+  `arrivesAt` (`isValidDelivery` in `database.ts`).
+- `AutonomousRunner.runForResident` re-reads the character from the store after the LLM decision. It aborts with
+  `sleeping` if the resident fell asleep meanwhile, and moves `currentRoomId` to the target object's room together
+  with `currentObjectId`.
+- When a delivery moves from arrived to eating, the simulator releases the previous object and seats the resident on
+  furniture in the eating room.
+
+## Alternatives considered
+
+- Validating deliveries in the WebUI only: this hides the corrupt record but leaves it to break prompts and ticks.
+- Locking a character during the autonomous LLM call: this needs a lock across tick and action paths. Re-reading
+  before the write is enough because the write is a single upsert.
+
+## Consequences
+
+- Corrupt orders from older worlds disappear on the next load instead of rendering as `undefined`.
+- An autonomous action that resolves after the resident fell asleep is discarded and does not count toward the daily
+  LLM budget.

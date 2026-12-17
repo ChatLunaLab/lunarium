@@ -232,8 +232,14 @@ export class AutonomousHeartbeat {
       return { ran: false, action: 'idle', reason: 'llm-error' }
     }
 
+    // The LLM call is slow; ticks may have changed sleep/delivery/position meanwhile.
+    const latest = this.store.characters.get(char.presetId) ?? char
+    if (normalizeSleepInfo(latest.sleep).state === 'asleep' || latest.activityKind === 'sleep') {
+      return { ran: false, action: 'idle', reason: 'sleeping' }
+    }
+
     let nextChar: WorldCharacter = {
-      ...char,
+      ...latest,
       lastAutonomousAt: now,
       dailyLlmDay: day,
       dailyLlmCalls: callsToday + 1
@@ -271,6 +277,7 @@ export class AutonomousHeartbeat {
 
     nextChar = {
       ...nextChar,
+      currentRoomId: outcome.targetObject?.roomId ?? nextChar.currentRoomId,
       currentObjectId: outcome.targetObject?.id ?? nextChar.currentObjectId,
       activity: outcome.activityLabel,
       activityDetail: outcome.event.content.slice(0, 140),

@@ -4,6 +4,7 @@ import { normalizeNeeds, normalizeSleepInfo } from './needs'
 import {
   DEFAULT_WORLD_SETTINGS,
   type WorldCharacter,
+  type WorldDeliveryOrder,
   type WorldEvent,
   type WorldItem,
   type WorldObject,
@@ -189,6 +190,11 @@ export function defineWorldTables(ctx: Context): void {
 }
 
 const MAX_EVENTS_IN_MEMORY = 400
+const DELIVERY_STATUSES = new Set(['ordered', 'arrived', 'eating'])
+
+function isValidDelivery(order: WorldDeliveryOrder | undefined): order is WorldDeliveryOrder {
+  return !!order?.dish && DELIVERY_STATUSES.has(order.status) && Number.isFinite(order.arrivesAt)
+}
 
 /**
  * Authoritative world state cache backed by optional Cordis database tables.
@@ -243,7 +249,8 @@ export class WorldStore {
       this.characters.set(char.presetId, {
         ...char,
         needs: normalizeNeeds(char.needs),
-        sleep: normalizeSleepInfo(char.sleep)
+        sleep: normalizeSleepInfo(char.sleep),
+        activeDelivery: isValidDelivery(char.activeDelivery) ? char.activeDelivery : undefined
       })
     }
     this.items.clear()
