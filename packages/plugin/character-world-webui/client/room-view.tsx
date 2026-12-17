@@ -1,10 +1,11 @@
 import * as React from 'react'
 import { Badge, cn, useNow } from '@chatluna/ui-kit'
-import { apiErrorMessage, callAction, toast, type Translate, useTranslate } from '@chatluna/ui-client/client'
-import { IconMoon, IconMoped, IconRefresh, IconZzz } from '@tabler/icons-react'
-import type { WorldCharacter, WorldObject, WorldRoom } from 'chatluna-plugin-character-world'
+import { apiErrorMessage, callAction, toast, useTranslate } from '@chatluna/ui-client/client'
+import { IconMoon, IconRefresh } from '@tabler/icons-react'
+import type { WorldObject, WorldRoom } from 'chatluna-plugin-character-world'
 import type { CharacterWorldWebuiState } from '../src/types'
-import { ObjectIcon, WeatherIcon } from './icons'
+import { WeatherIcon } from './icons'
+import { IsoRoom, residentStatus } from './iso-room'
 
 export interface RoomViewProps {
   readonly state: CharacterWorldWebuiState
@@ -13,23 +14,6 @@ export interface RoomViewProps {
   readonly onSelectObject: (obj: WorldObject) => void
   readonly onSelectRoom: (room: WorldRoom) => void
   readonly onSelectResident: (presetId: string) => void
-}
-
-const FLOOR_STYLE: Partial<Record<WorldRoom['kind'], React.CSSProperties>> = {
-  kitchen: {
-    backgroundImage:
-      'linear-gradient(to right, color-mix(in oklab, var(--foreground) 4%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 4%, transparent) 1px, transparent 1px)',
-    backgroundSize: '18px 18px'
-  },
-  bedroom: {
-    backgroundImage:
-      'repeating-linear-gradient(0deg, transparent, transparent 15px, color-mix(in oklab, var(--foreground) 3.5%, transparent) 16px)'
-  }
-}
-
-const DEFAULT_FLOOR_STYLE: React.CSSProperties = {
-  backgroundImage: 'radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--foreground) 6%, transparent) 1px, transparent 0)',
-  backgroundSize: '20px 20px'
 }
 
 export function RoomView({
@@ -48,7 +32,8 @@ export function RoomView({
   const hour = nowDate.getHours()
   const isNight = hour >= 20 || hour < 6
   const clock = nowDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  const weatherText = world.weatherDetail || t(`weather.${isNight && world.weather === 'sunny' ? 'starry' : world.weather}`)
+  const weatherText =
+    world.weatherDetail || t(`weather.${isNight && world.weather === 'sunny' ? 'starry' : world.weather}`)
   const [refreshingWeather, setRefreshingWeather] = React.useState(false)
 
   const handleRefreshWeather = async () => {
@@ -118,12 +103,9 @@ export function RoomView({
               const residentsHere = snapshot.residents.filter(
                 (r) => r.currentRoomId === room.id && r.activityKind !== 'outing'
               )
-              const awakeHere = residentsHere.filter(
-                (r) => r.sleep?.state !== 'asleep' && r.activityKind !== 'sleep'
-              )
+              const awakeHere = residentsHere.filter((r) => r.sleep?.state !== 'asleep' && r.activityKind !== 'sleep')
               const allSleepingHere = residentsHere.length > 0 && awakeHere.length === 0
               const isSelected = selectedRoomId === room.id
-              const warmLampAtNight = isNight && awakeHere.length > 0
               const moonlitSleepRoom = isNight && allSleepingHere
               const owner = snapshot.residents.find((r) => r.presetId === room.ownerPresetId)
 
@@ -139,42 +121,20 @@ export function RoomView({
                       onSelectRoom(room)
                     }
                   }}
-                  style={FLOOR_STYLE[room.kind] ?? DEFAULT_FLOOR_STYLE}
                   className={cn(
                     'group relative flex min-h-60 cursor-pointer flex-col justify-between overflow-hidden rounded-lg border-[1.5px] bg-background/95 p-3 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     isSelected ? 'border-primary/70 bg-accent/15' : 'border-foreground/18 hover:border-foreground/35',
                     moonlitSleepRoom && 'bg-muted/60 dark:bg-background/70'
                   )}
                 >
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 200 120"
-                    preserveAspectRatio="none"
-                    className="pointer-events-none absolute inset-0 size-full text-foreground/15"
-                  >
-                    <line x1="68" y1="118.5" x2="132" y2="118.5" stroke="currentColor" strokeWidth="2" />
-                    <line x1="68" y1="115.5" x2="132" y2="115.5" stroke="currentColor" strokeWidth="0.8" />
-                    <path
-                      d="M 1 54 L 14 54 A 13 13 0 0 1 1 67"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="0.9"
-                      strokeDasharray="2.5 2"
-                    />
-                  </svg>
-
-                  {warmLampAtNight && (
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,color-mix(in_oklab,var(--status-warning)_12%,transparent),transparent_72%)]"
-                    />
-                  )}
-
                   <div className="relative z-10 flex items-center justify-between gap-2 pb-2">
                     <div className="flex min-w-0 items-center gap-1.5">
                       <span className="truncate text-xs font-medium text-foreground">{room.name}</span>
                       {allSleepingHere && (
-                        <Badge variant="outline" className="h-4 gap-0.5 px-1.5 text-[10px] font-normal text-muted-foreground">
+                        <Badge
+                          variant="outline"
+                          className="h-4 gap-0.5 px-1.5 text-[10px] font-normal text-muted-foreground"
+                        >
                           <IconMoon className="size-2.5" />
                           {t('timeline.asleep')}
                         </Badge>
@@ -185,82 +145,16 @@ export function RoomView({
                     </span>
                   </div>
 
-                  <div className="relative z-10 grid grid-cols-2 gap-1.5 py-1">
-                    {roomObjects.map((obj) => {
-                      const active = selectedObjectId === obj.id
-                      const usersHere = residentsHere.filter((r) => r.currentObjectId === obj.id)
-                      const mode = obj.binding?.mode
-                      const isDoorWithDelivery = obj.pluginKind === 'door' && obj.state['deliveryWaiting'] === true
-
-                      return (
-                        <button
-                          key={obj.id}
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            onSelectObject(obj)
-                          }}
-                          title={`${obj.name} — ${obj.description}`}
-                          className={cn(
-                            'flex items-center justify-between gap-1.5 rounded-md border px-2 py-1.5 text-left text-xs transition-colors',
-                            'border-border/80 bg-card/90 text-foreground hover:border-foreground/30 hover:bg-muted/50',
-                            usersHere.length > 0 && 'border-primary/50 bg-primary/5 hover:bg-primary/10',
-                            active && 'border-primary bg-primary text-primary-foreground hover:bg-primary',
-                            mode === 'disabled' && 'opacity-50'
-                          )}
-                        >
-                          <span className="flex min-w-0 items-center gap-1.5">
-                            <ObjectIcon name={obj.icon} className="size-3.5" />
-                            <span className="truncate">{obj.name}</span>
-                          </span>
-                          <span className="flex shrink-0 items-center gap-1">
-                            {isDoorWithDelivery && (
-                              <IconMoped
-                                className={cn('size-3.5', active ? 'text-primary-foreground' : 'text-status-warning')}
-                                title={t('room.deliveryAtDoor')}
-                              />
-                            )}
-                            {usersHere.map((u) => (
-                              <span
-                                key={u.presetId}
-                                className={cn(
-                                  'flex size-4 items-center justify-center rounded-full text-[10px] font-medium',
-                                  active
-                                    ? 'bg-primary-foreground/20 text-primary-foreground'
-                                    : 'bg-primary/20 text-primary'
-                                )}
-                                title={`${u.displayName} · ${u.activity}`}
-                              >
-                                {u.sleep?.state === 'asleep' ? (
-                                  <IconZzz className="size-2.5" />
-                                ) : (
-                                  u.displayName.slice(0, 1)
-                                )}
-                              </span>
-                            ))}
-                            {!usersHere.length && mode && mode !== 'simulator' && (
-                              <span
-                                className={cn(
-                                  'text-[10px]',
-                                  active ? 'text-primary-foreground/80' : 'text-muted-foreground/75'
-                                )}
-                              >
-                                {t(`driverModes.${mode}`)}
-                              </span>
-                            )}
-                            {obj.badgeCount > 0 && (
-                              <span
-                                className={cn(
-                                  'size-1.5 rounded-full',
-                                  active ? 'bg-primary-foreground' : 'bg-status-info'
-                                )}
-                              />
-                            )}
-                          </span>
-                        </button>
-                      )
-                    })}
-                  </div>
+                  <IsoRoom
+                    room={room}
+                    objects={roomObjects}
+                    residents={residentsHere}
+                    isNight={isNight}
+                    selectedObjectId={selectedObjectId}
+                    onSelectObject={onSelectObject}
+                    onSelectResident={onSelectResident}
+                    t={t}
+                  />
 
                   {residentsHere.length > 0 && (
                     <div className="relative z-10 mt-2 flex flex-wrap gap-1.5 border-t border-border/50 pt-2">
@@ -280,9 +174,7 @@ export function RoomView({
                               {res.displayName.slice(0, 1)}
                             </span>
                             <span className="shrink-0 font-medium text-foreground">{res.displayName}</span>
-                            <span className="truncate text-muted-foreground">
-                              {residentStatus(t, res)}
-                            </span>
+                            <span className="truncate text-muted-foreground">{residentStatus(t, res)}</span>
                             {delivery && (
                               <span className="shrink-0 font-mono text-[10px] text-status-warning">
                                 {t(`room.deliveryShort_${delivery.status}`, {
@@ -339,10 +231,4 @@ export function RoomView({
       )}
     </div>
   )
-}
-
-function residentStatus(t: Translate, resident: WorldCharacter) {
-  if (resident.sleep?.state === 'asleep') return t('timeline.asleep')
-  if (resident.sleep?.state === 'groggy') return t('timeline.groggy', { level: resident.sleep.grumpiness ?? 0 })
-  return resident.activity
 }

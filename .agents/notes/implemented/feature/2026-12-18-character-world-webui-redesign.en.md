@@ -62,8 +62,13 @@ The UI also exposed data bugs:
 - `client/room-view.tsx` shows the room owner's display name (or "shared space") instead of the raw
   `ownerPresetId ?? 'COMMON'`. The door shows the takeout indicator only when its own `deliveryWaiting` state is set,
   instead of whenever any resident has an arrived order.
-- The weather fallback, driver-mode tags (now including `rule`), resident status, and the takeout shorthand all come
-  from locales. Floor textures are a lookup by room kind instead of a nested ternary.
+- The weather fallback, resident status, and the takeout shorthand all come from locales.
+- Each room card draws an isometric SVG scene (`client/iso-room.tsx`) instead of a grid of object buttons. The floor
+  and the north and west walls use the service's 8×6 grid. Floor objects are extruded boxes from `pos.x/y/w/d`, sorted
+  back to front, and wall objects are panels at their wall segment. Residents are avatar tokens at their current
+  object, and night dims the scene with a warm glow while someone is awake. Objects and residents stay focusable buttons
+  with tooltips, and the resident chips below the scene remain the text list. Objects saved before the solver render
+  as 1×1 boxes at their old center.
 
 ### Wizard
 
