@@ -74,6 +74,19 @@ The UI also exposed data bugs:
 - Room and item owners show the resident's display name (or "shared space") instead of the raw preset id. Mode and
   template selects narrow their value with `find` over constant lists. All strings come from `wizard.*`.
 
+### Room layout solver
+
+- Every `BUILTIN_OBJECT_SPECS` entry carries a `layout: LayoutHint`: either a wall mount (`side`, `w`) or a floor
+  footprint (`w`, `d`, optional `zone` of `wall`, `corner`, `center`, or `near:<specKey>`).
+- `layoutRoom(seed, items)` in `src/layout.ts` arranges one room on an 8×6 `ROOM_GRID` with a seeded PRNG, so the same
+  room id always yields the same layout. The door takes the middle of its wall first, and other wall items take free
+  segments while slot 0 stays free as the shared corner. Floor items are placed largest first and `near:` items last.
+  Each candidate is scored by its zone, and a placement must not cover the doorway cell and must keep every placed
+  item adjacent to a cell reachable from the door. When nothing satisfies those rules, it falls back to any free
+  rectangle and then to the least-overlapping one, so items are never dropped.
+- `WorldObject.pos` is now a `WorldObjectPos`: the center in room percent plus optional `w`/`d` footprint cells and
+  `wall`. The json column needs no migration, and older objects without a footprint keep working.
+
 ## Alternatives considered
 
 - Validating deliveries in the WebUI only: this hides the corrupt record but leaves it to break prompts and ticks.

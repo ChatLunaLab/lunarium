@@ -205,6 +205,16 @@ export interface WorldRoom {
   }
 }
 
+export type WallSide = 'north' | 'west'
+
+export interface WorldObjectPos {
+  readonly x: number
+  readonly y: number
+  readonly w?: number
+  readonly d?: number
+  readonly wall?: WallSide
+}
+
 export interface WorldObject {
   readonly id: string
   readonly worldId: string
@@ -218,11 +228,8 @@ export interface WorldObject {
   readonly toolNames?: readonly string[]
   /** Execution driver binding: real device / registered tool / simulator LLM / deterministic rule / disabled. */
   readonly binding?: WorldObjectBinding
-  /** Normalized position inside its room (10..90). */
-  readonly pos: {
-    readonly x: number
-    readonly y: number
-  }
+  /** Center inside its room in percent; `w`/`d` are footprint cells on `ROOM_GRID`; `wall` marks wall mounts. */
+  readonly pos: WorldObjectPos
   readonly maxUsers: number
   readonly reservedBy: readonly string[]
   readonly state: Record<string, string | number | boolean>

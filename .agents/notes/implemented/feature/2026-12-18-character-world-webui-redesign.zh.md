@@ -63,6 +63,17 @@ Status: implemented
 - 房间与物品归属显示居民名（或「公共空间」），不再显示原始预设 id。模式与空间形态下拉用常量列表 `find` 收窄取值；
   所有文案来自 `wizard.*`。
 
+### 房间布局求解器
+
+- 每个 `BUILTIN_OBJECT_SPECS` 条目都带 `layout: LayoutHint`：要么是挂墙（`side`、`w`），要么是落地占地（`w`、`d`，
+  可选 `zone`：`wall`、`corner`、`center` 或 `near:<specKey>`）。
+- `src/layout.ts` 的 `layoutRoom(seed, items)` 在 8×6 的 `ROOM_GRID` 上用带种子的伪随机数排布单个房间，同一房间 id
+  总得到同一布局。门优先占据所在墙的中段，其余挂墙物件取空闲墙段，0 号格作为两面墙共用的墙角保持空闲。落地物件按面积
+  从大到小放置，`near:` 物件最后放。每个候选位按 zone 打分，且不得压住门口格、必须让所有已放物件都紧邻一格从门口
+  可达的空地；都不满足时依次退回任意空闲矩形、重叠最少的矩形，绝不丢弃物件。
+- `WorldObject.pos` 改为 `WorldObjectPos`：房间百分比坐标的中心点，外加可选的 `w`/`d` 占地格数与 `wall`。json 列
+  无需迁移，没有占地信息的旧物件照常可用。
+
 ## Alternatives considered
 
 - 只在 WebUI 里校验外卖：能藏住坏数据，但它仍会破坏提示词和 tick。

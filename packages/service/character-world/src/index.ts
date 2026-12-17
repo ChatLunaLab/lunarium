@@ -6,6 +6,7 @@ import type { CharacterWorldServiceConfig } from './types'
 export * from './types'
 export { CharacterWorldService }
 export { BUILTIN_OBJECT_SPECS, instantiateObject, instantiateCustomAdapterObject } from './objects'
+export { layoutRoom, ROOM_GRID, type LayoutHint, type LayoutItem, type LayoutZone } from './layout'
 export { generateWorldDraft, collectCharacterPresets, buildResidentForExistingWorld } from './bootstrap'
 export type { GenerateDraftInput } from './bootstrap'
 export {

@@ -7,6 +7,9 @@ import {
   decayNeeds,
   defaultNeeds,
   deriveMoodLabel,
+  type LayoutItem,
+  layoutRoom,
+  ROOM_GRID,
   upsertThought,
   weatherLabelFor
 } from '../src/index'
@@ -365,4 +368,85 @@ test('addObject rejects unknown spec keys instead of placing a fallback object',
   assert.equal(service.snapshot().objects.length, before + 1)
 
   await ctx.fiber.dispose()
+})
+
+const BEDROOM: readonly LayoutItem[] = [
+  { id: 'door', key: 'door', mount: 'wall', side: 'west', w: 1 },
+  { id: 'window', key: 'window', mount: 'wall', side: 'north', w: 2 },
+  { id: 'bed', key: 'bed', mount: 'floor', w: 2, d: 3, zone: 'corner' },
+  { id: 'computer', key: 'computer', mount: 'floor', w: 2, d: 1, zone: 'wall' },
+  { id: 'phone', key: 'phone', mount: 'floor', w: 1, d: 1, zone: 'near:bed' },
+  { id: 'diary', key: 'diary', mount: 'floor', w: 1, d: 1, zone: 'near:computer' },
+  { id: 'shelf', key: 'bookshelf', mount: 'floor', w: 2, d: 1, zone: 'wall' },
+  { id: 'easel', key: 'easel', mount: 'floor', w: 1, d: 1, zone: 'corner' },
+  { id: 'mic', key: 'microphone', mount: 'floor', w: 1, d: 1 },
+  { id: 'sofa', key: 'sofa', mount: 'floor', w: 3, d: 1, zone: 'center' }
+]
+
+function floorCells(pos: { x: number; y: number; w?: number; d?: number }) {
+  const w = pos.w ?? 1
+  const d = pos.d ?? 1
+  const c = Math.round((pos.x / 100) * ROOM_GRID.cols - w / 2)
+  const r = Math.round((pos.y / 100) * ROOM_GRID.rows - d / 2)
+  return Array.from({ length: d }, (_, dr) =>
+    Array.from({ length: w }, (_, dc) => (r + dr) * ROOM_GRID.cols + c + dc)
+  ).flat()
+}
+
+test('layoutRoom is deterministic per seed and keeps floor furniture apart and reachable from the door', () => {
+  for (const seed of ['room_a', 'room_b', 'room_c', 'room_d', 'room_e']) {
+    const layout = layoutRoom(seed, BEDROOM)
+    assert.deepEqual(layoutRoom(seed, BEDROOM), layout)
+    assert.equal(layout.size, BEDROOM.length)
+
+    const door = layout.get('door')!
+    assert.equal(door.wall, 'west')
+    assert.equal(layout.get('window')!.wall, 'north')
+
+    const footprints = BEDROOM.filter((item) => item.mount === 'floor').map((item) => floorCells(layout.get(item.id)!))
+    const cells = footprints.flat()
+    assert.equal(new Set(cells).size, cells.length, `overlap in ${seed}`)
+
+    const doorCell = Math.floor((door.y / 100) * ROOM_GRID.rows) * ROOM_GRID.cols
+    assert.ok(!cells.includes(doorCell), `doorway blocked in ${seed}`)
+
+    const blocked = new Set(cells)
+    const seen = new Set([doorCell])
+    const queue = [doorCell]
+    for (let cell = queue.shift(); cell !== undefined; cell = queue.shift()) {
+      const c = cell % ROOM_GRID.cols
+      const next = [
+        c > 0 ? cell - 1 : -1,
+        c < ROOM_GRID.cols - 1 ? cell + 1 : -1,
+        cell - ROOM_GRID.cols,
+        cell + ROOM_GRID.cols
+      ]
+      for (const n of next) {
+        if (n < 0 || n >= ROOM_GRID.cols * ROOM_GRID.rows || blocked.has(n) || seen.has(n)) continue
+        seen.add(n)
+        queue.push(n)
+      }
+    }
+    for (const footprint of footprints) {
+      const touches = footprint.some((cell) =>
+        [cell - 1, cell + 1, cell - ROOM_GRID.cols, cell + ROOM_GRID.cols].some((n) => seen.has(n))
+      )
+      assert.ok(touches, `unreachable furniture in ${seed}`)
+    }
+  }
+})
+
+test('layoutRoom still places every item when the room is overfull', () => {
+  const crowded: LayoutItem[] = Array.from({ length: 12 }, (_, i) => ({
+    id: `box${i}`,
+    key: 'sofa',
+    mount: 'floor',
+    w: 3,
+    d: 2
+  }))
+  const layout = layoutRoom('crowded', crowded)
+  assert.equal(layout.size, crowded.length)
+  for (const pos of layout.values()) {
+    assert.ok(pos.x > 0 && pos.x < 100 && pos.y > 0 && pos.y < 100)
+  }
 })

@@ -25,7 +25,15 @@ import {
   Switch
 } from '@chatluna/ui-kit'
 import { apiErrorMessage, callAction, toast, useTranslate } from '@chatluna/ui-client/client'
-import { IconArrowLeft, IconCheck, IconChevronDown, IconPlus, IconSparkles, IconTrash, IconX } from '@tabler/icons-react'
+import {
+  IconArrowLeft,
+  IconCheck,
+  IconChevronDown,
+  IconPlus,
+  IconSparkles,
+  IconTrash,
+  IconX
+} from '@tabler/icons-react'
 import type { WorldDraft, WorldMode, WorldTemplate } from 'chatluna-plugin-character-world'
 import type { CharacterWorldWebuiState } from '../src/types'
 import { ObjectIcon } from './icons'
@@ -194,9 +202,7 @@ export function WorldWizard({ state, onCommitted, onCancel }: WizardProps) {
           className="border-t"
           title={t('wizard.useLlmTitle')}
           description={t('wizard.useLlm')}
-          control={
-            <Switch checked={useLlm && llmAvailable} disabled={!llmAvailable} onCheckedChange={setUseLlm} />
-          }
+          control={<Switch checked={useLlm && llmAvailable} disabled={!llmAvailable} onCheckedChange={setUseLlm} />}
         />
       </Section>
 
@@ -312,9 +318,7 @@ function DraftEditor({ draft, onChange }: { draft: WorldDraft; onChange: (draft:
     <>
       <Section
         title={t('wizard.stepReview')}
-        actions={
-          <Badge variant="secondary">{draft.usedLlm ? t('wizard.usedLlm') : t('wizard.usedTemplate')}</Badge>
-        }
+        actions={<Badge variant="secondary">{draft.usedLlm ? t('wizard.usedLlm') : t('wizard.usedTemplate')}</Badge>}
       >
         <FieldGroup>
           <Field>
