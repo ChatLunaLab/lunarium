@@ -243,7 +243,7 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
 
     const worldAttrs = [
       `home="${escapeAttr(world.name)}"`,
-      `weather="${escapeAttr(weatherLabelFor(world.weather, hour))}"`,
+      `weather="${escapeAttr(world.weatherDetail || weatherLabelFor(world.weather, hour))}"`,
       room ? `room="${escapeAttr(room.name)}"` : '',
       obj ? `using="${escapeAttr(obj.name)}"` : '',
       `doing="${escapeAttr(resident.activity)}"`,
@@ -385,7 +385,9 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
         return {
           ok: true,
           world: snapshot.world?.name,
-          weather: snapshot.world ? weatherLabelFor(snapshot.world.weather, hour) : undefined,
+          weather: snapshot.world
+            ? snapshot.world.weatherDetail || weatherLabelFor(snapshot.world.weather, hour)
+            : undefined,
           time: formatClock(snapshot.now),
           room: room?.name,
           activity: resident.activity,

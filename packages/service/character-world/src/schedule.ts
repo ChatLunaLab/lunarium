@@ -441,7 +441,7 @@ export class ScheduleManager {
       `Interests: ${char.personaProfile.interests.join(', ') || 'daily life'}`,
       `Reference sleep window: ${char.personaProfile.sleepWindow ?? '00:00-07:30'}`,
       `Reference busy windows: ${char.personaProfile.busyWindows.join(', ') || 'none'}`,
-      `Weather today: ${world.weather}`,
+      `Weather today: ${world.weatherDetail || world.weather}`,
       neighbors.length > 0 ? `Co-living neighbors: ${neighbors.join(', ')}` : '',
       yesterday?.blocks.length
         ? `Yesterday's last block mood: ${yesterday.blocks[yesterday.blocks.length - 1]!.mood}; adjustments: ${yesterday.changes.map((c) => c.summary).join('; ') || 'none'}`

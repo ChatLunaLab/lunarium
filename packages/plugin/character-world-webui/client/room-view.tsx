@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Badge, cn, useNow } from '@chatluna/ui-kit'
-import { IconMoon, IconMoped, IconZzz } from '@tabler/icons-react'
+import { apiErrorMessage, callAction, toast } from '@chatluna/ui-client/client'
+import { IconMoon, IconMoped, IconRefresh, IconZzz } from '@tabler/icons-react'
 import type { WeatherKind, WorldObject, WorldRoom } from 'chatluna-plugin-character-world'
 import type { CharacterWorldWebuiState } from '../src/types'
 import { ObjectIcon, WeatherIcon } from './icons'
@@ -56,7 +57,21 @@ export function RoomView({
   const hour = nowDate.getHours()
   const isNight = hour >= 20 || hour < 6
   const clock = nowDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  const weatherText = weatherLabelFor(world.weather, hour)
+  const weatherText = world.weatherDetail || weatherLabelFor(world.weather, hour)
+  const [refreshingWeather, setRefreshingWeather] = React.useState(false)
+
+  const handleRefreshWeather = async () => {
+    setRefreshingWeather(true)
+    try {
+      const res = await callAction('character-world.weather.refresh', {})
+      if (res.ok) toast.success(res.message)
+      else toast.info(res.message)
+    } catch (error) {
+      toast.error(apiErrorMessage(error))
+    } finally {
+      setRefreshingWeather(false)
+    }
+  }
 
   const circadianOverlay: Record<typeof snapshot.timeOfDay, string> = {
     morning: 'bg-foreground/[0.01]',
@@ -83,6 +98,17 @@ export function RoomView({
           <div className="flex items-center gap-2 font-mono tabular-nums text-muted-foreground">
             <WeatherIcon weather={world.weather} isNight={isNight} />
             <span>{weatherText}</span>
+            {world.settings.weatherLocation && world.settings.weatherSource !== 'virtual' && (
+              <button
+                type="button"
+                disabled={refreshingWeather}
+                onClick={() => void handleRefreshWeather()}
+                title={`刷新「${world.settings.weatherLocation}」实况天气`}
+                className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+              >
+                <IconRefresh className={cn('size-3', refreshingWeather && 'animate-spin')} />
+              </button>
+            )}
             <span>·</span>
             <span>{clock}</span>
           </div>

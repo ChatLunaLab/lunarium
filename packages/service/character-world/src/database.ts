@@ -36,6 +36,7 @@ export function defineWorldTables(ctx: Context): void {
         description: 'text',
         template: 'string(32)',
         weather: 'string(32)',
+        weatherDetail: 'string(160)',
         weatherUpdatedAt: 'double',
         settings: 'json',
         createdAt: 'double',

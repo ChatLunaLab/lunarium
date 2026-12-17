@@ -29,6 +29,7 @@ import { instantiateObject } from './objects'
 import { ScheduleManager } from './schedule'
 import { appendPendingShare, WorldSimulator } from './simulator'
 import { SpatialObserver } from './spatial'
+import { fetchLocationWeather } from './weather'
 import {
   type CharacterWorldServiceConfig,
   DEFAULT_WORLD_SETTINGS,
@@ -243,14 +244,74 @@ export default class CharacterWorldService extends Service {
     await this.store.load()
     const world = this.store.world
     if (!world) throw new Error('Character world has not been initialized yet.')
-    const updated: WorldRecord = {
+    const prevLocation = world.settings.weatherLocation?.trim() ?? ''
+    const prevSource = world.settings.weatherSource ?? 'auto'
+    const nextSettings: WorldSettings = { ...world.settings, ...patch }
+    const nextLocation = nextSettings.weatherLocation?.trim() ?? ''
+    const nextSource = nextSettings.weatherSource ?? 'auto'
+
+    let updated: WorldRecord = {
       ...world,
-      settings: { ...world.settings, ...patch },
+      settings: nextSettings,
+      ...(nextLocation === '' || nextSource === 'virtual' ? { weatherDetail: undefined } : {}),
       updatedAt: Date.now()
     }
     await this.store.saveWorld(updated)
+
+    if (nextLocation && nextSource !== 'virtual' && (nextLocation !== prevLocation || nextSource !== prevSource)) {
+      const res = await this.refreshWeather()
+      if (res.world) updated = res.world
+    }
+
     this.emitChange('world:settings')
     return updated
+  }
+
+  /** Refresh world weather on demand (uses configured location via LLM+search / direct HTTP, or rotates virtual weather). */
+  async refreshWeather(now = Date.now()): Promise<{ ok: boolean; message: string; world?: WorldRecord }> {
+    await this.store.load()
+    const world = this.store.world
+    if (!world) return { ok: false, message: '世界尚未初始化' }
+
+    const location = world.settings.weatherLocation?.trim()
+    const source = world.settings.weatherSource ?? 'auto'
+    const hour = new Date(now).getHours()
+
+    if (location && source !== 'virtual') {
+      const fetched = await fetchLocationWeather(this.ctx, location, {
+        source,
+        model: world.settings.smallModel || world.settings.model,
+        now
+      })
+      if (fetched) {
+        const updated: WorldRecord = {
+          ...world,
+          weather: fetched.weather,
+          weatherDetail: fetched.detail,
+          weatherUpdatedAt: now,
+          updatedAt: now
+        }
+        await this.store.saveWorld(updated)
+        this.emitChange('weather:refreshed')
+        return {
+          ok: true,
+          message: `已更新实况天气（${fetched.source === 'llm_search' ? '搜索+模型' : '直查'}）：${fetched.detail}`,
+          world: updated
+        }
+      }
+      return { ok: false, message: `未能查到「${location}」的实况天气，将保留当前天气` }
+    }
+
+    const updated: WorldRecord = {
+      ...world,
+      weather: initialWeatherFor(hour),
+      weatherDetail: undefined,
+      weatherUpdatedAt: now,
+      updatedAt: now
+    }
+    await this.store.saveWorld(updated)
+    this.emitChange('weather:refreshed')
+    return { ok: true, message: '已切换为虚拟昼夜天气', world: updated }
   }
 
   async moveInPreset(presetId: string, now = Date.now()): Promise<WorldCharacter> {

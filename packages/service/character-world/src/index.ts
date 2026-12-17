@@ -36,6 +36,7 @@ export {
 } from './drivers'
 export { generateDeterministicBlocks } from './schedule'
 export { PLAN_ELEMENT, WORLD_TOOLS, WorldEngineConfigSchema } from './engine'
+export { fetchLocationWeather, type WeatherLookupResult } from './weather'
 
 export const name = 'chatluna-character-world'
 

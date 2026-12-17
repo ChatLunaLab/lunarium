@@ -171,7 +171,7 @@ export class AutonomousHeartbeat {
     const memorySnippets = await this.readRecentMemorySnippets(char.presetId)
 
     const clock = formatClock(now)
-    const weatherText = weatherLabelFor(world.weather, hour)
+    const weatherText = world.weatherDetail || weatherLabelFor(world.weather, hour)
     const isNight = hour >= 20 || hour < 6
 
     const allowedActions = forcedCustom

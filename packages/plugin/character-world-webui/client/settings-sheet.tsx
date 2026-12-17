@@ -31,6 +31,7 @@ import type {
   CustomHeartbeatAction,
   ObjectDriverMode,
   ObjectPluginKind,
+  WeatherSourceMode,
   WorldMode
 } from 'chatluna-plugin-character-world'
 import type { CharacterWorldWebuiState } from '../src/types'
@@ -54,6 +55,12 @@ const DEFAULT_OBJ_MODE_OPTIONS: readonly { readonly value: ObjectDriverMode; rea
   { value: 'tool', label: '真实注册工具（无工具时降级模拟）' },
   { value: 'device', label: '真实设备驱动（预留 computer_use 等接口）' },
   { value: 'rule', label: '轻量规则模板（零 Token）' }
+]
+
+const WEATHER_SOURCE_OPTIONS: readonly { readonly value: WeatherSourceMode; readonly label: string }[] = [
+  { value: 'auto', label: '自动（优先搜索 + 模型提取，失败降级直查）' },
+  { value: 'direct', label: '直查实况天气（wttr.in，零 Token）' },
+  { value: 'virtual', label: '虚拟昼夜天气（不联网）' }
 ]
 
 const OBJECT_KIND_OPTIONS: readonly { readonly value: ObjectPluginKind | 'none'; readonly label: string }[] = [
@@ -88,6 +95,8 @@ export function WorldSettingsDialog({ open, onOpenChange, state, onRebuild }: Wo
   const [wakeGrace, setWakeGrace] = React.useState(s.wakeGraceMinutes ?? 15)
   const [quietStart, setQuietStart] = React.useState(s.quietHours[0])
   const [quietEnd, setQuietEnd] = React.useState(s.quietHours[1])
+  const [weatherLocation, setWeatherLocation] = React.useState(s.weatherLocation ?? '')
+  const [weatherSource, setWeatherSource] = React.useState<WeatherSourceMode>(s.weatherSource ?? 'auto')
 
   // Heartbeat, tools & multi-group browse
   const [heartbeatInterval, setHeartbeatInterval] = React.useState(s.autonomousIntervalMin)
@@ -124,6 +133,8 @@ export function WorldSettingsDialog({ open, onOpenChange, state, onRebuild }: Wo
     setWakeGrace(s.wakeGraceMinutes ?? 15)
     setQuietStart(s.quietHours[0])
     setQuietEnd(s.quietHours[1])
+    setWeatherLocation(s.weatherLocation ?? '')
+    setWeatherSource(s.weatherSource ?? 'auto')
     setHeartbeatInterval(s.autonomousIntervalMin)
     setAllowSearch(s.allowAutonomousSearch)
     setAllowDraw(s.allowAutonomousDraw)
@@ -156,6 +167,8 @@ export function WorldSettingsDialog({ open, onOpenChange, state, onRebuild }: Wo
         idleFreezeDays: Math.max(1, Number(idleFreeze) || 3),
         wakeGraceMinutes: Math.max(5, Number(wakeGrace) || 15),
         quietHours: [Math.max(0, Math.min(23, Number(quietStart) || 23)), Math.max(0, Math.min(23, Number(quietEnd) || 7))],
+        weatherLocation: weatherLocation.trim() || undefined,
+        weatherSource,
         autonomousIntervalMin: Math.max(10, Number(heartbeatInterval) || 45),
         allowAutonomousSearch: allowSearch,
         allowAutonomousDraw: allowDraw,
@@ -169,6 +182,24 @@ export function WorldSettingsDialog({ open, onOpenChange, state, onRebuild }: Wo
       toast.success('世界设置已保存')
       setDirty(false)
       onOpenChange(false)
+    } catch (error) {
+      toast.error(apiErrorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleRefreshWeather = async () => {
+    setBusy(true)
+    try {
+      await callAction('character-world.settings.update', {
+        weatherLocation: weatherLocation.trim() || undefined,
+        weatherSource
+      })
+      const res = await callAction('character-world.weather.refresh', {})
+      if (res.ok) toast.success(res.message)
+      else toast.info(res.message)
+      setDirty(false)
     } catch (error) {
       toast.error(apiErrorMessage(error))
     } finally {
@@ -398,8 +429,65 @@ export function WorldSettingsDialog({ open, onOpenChange, state, onRebuild }: Wo
 
               <Separator />
 
-              <Section title="作息与保护阈值">
+              <Section title="地区天气与作息保护">
                 <div className="divide-y">
+                  <SettingRow
+                    title="所在地区（实况天气）"
+                    description={
+                      world.weatherDetail
+                        ? `当前已获取：${world.weatherDetail}`
+                        : '填写城市或地区（如 上海 / 杭州 / Tokyo），留空使用虚拟昼夜天气。'
+                    }
+                  >
+                    <div className="flex w-60 items-center gap-1.5">
+                      <Input
+                        value={weatherLocation}
+                        onChange={(e) => {
+                          setWeatherLocation(e.target.value)
+                          setDirty(true)
+                        }}
+                        placeholder="上海 / 杭州 / Tokyo"
+                        className="h-8 text-xs"
+                      />
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        disabled={busy || !weatherLocation.trim()}
+                        onClick={() => void handleRefreshWeather()}
+                      >
+                        查天气
+                      </Button>
+                    </div>
+                  </SettingRow>
+                  <SettingRow
+                    title="天气获取方式"
+                    description="自动模式默认用已注册的 web_search + 模型提取实况，无搜索工具时自动降级直查天气接口。"
+                  >
+                    <Select
+                      items={WEATHER_SOURCE_OPTIONS}
+                      value={weatherSource}
+                      onValueChange={(next) => {
+                        if (next === 'auto' || next === 'direct' || next === 'virtual') {
+                          setWeatherSource(next)
+                          setDirty(true)
+                        }
+                      }}
+                    >
+                      <SelectTrigger size="sm" className="w-60">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {WEATHER_SOURCE_OPTIONS.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              <OptionText>{opt.label}</OptionText>
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </SettingRow>
                   <SettingRow
                     title="被叫醒后的清醒对话窗口（分钟）"
                     description="睡眠中被 @ 或叫醒后保持清醒接话的时长，超时安静后再自动回床继续睡。"

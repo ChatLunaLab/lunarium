@@ -22,6 +22,7 @@ import {
   weatherLabelFor
 } from './needs'
 import type { ScheduleManager } from './schedule'
+import { fetchLocationWeather } from './weather'
 import type {
   PendingShare,
   ResidentSleepInfo,
@@ -95,15 +96,41 @@ export class WorldSimulator {
     const world = this.store.world
     if (!world) return 0
 
-    // Rotate ambient weather every ~4 hours, strictly matching day vs night
+    // Refresh weather every ~3 hours (real location weather if configured, else day/night virtual rotation)
     const hour = new Date(now).getHours()
     const isNight = hour >= 20 || hour < 6
-    const weatherNeedsNightFix = (isNight && world.weather === 'sunny') || (!isNight && world.weather === 'starry')
-    if (weatherNeedsNightFix || now - world.weatherUpdatedAt >= 4 * 3_600_000) {
-      const rng = createRng(hashSeed(world.id, Math.floor(now / (4 * 3_600_000)), 'weather'))
-      const pool = isNight ? NIGHT_WEATHERS : DAY_WEATHERS
-      const nextWeather = pool[Math.floor(rng() * pool.length)] ?? (isNight ? 'starry' : 'sunny')
-      await this.store.saveWorld({ ...world, weather: nextWeather, weatherUpdatedAt: now, updatedAt: now })
+    const hasLocation = Boolean(world.settings.weatherLocation?.trim()) && world.settings.weatherSource !== 'virtual'
+    const weatherNeedsNightFix = !hasLocation && ((isNight && world.weather === 'sunny') || (!isNight && world.weather === 'starry'))
+    if (weatherNeedsNightFix || now - world.weatherUpdatedAt >= 3 * 3_600_000) {
+      if (hasLocation) {
+        const fetched = await fetchLocationWeather(this.ctx, world.settings.weatherLocation!, {
+          source: world.settings.weatherSource,
+          model: world.settings.smallModel || world.settings.model,
+          now
+        })
+        if (fetched) {
+          await this.store.saveWorld({
+            ...world,
+            weather: fetched.weather,
+            weatherDetail: fetched.detail,
+            weatherUpdatedAt: now,
+            updatedAt: now
+          })
+        } else {
+          await this.store.saveWorld({ ...world, weatherUpdatedAt: now, updatedAt: now })
+        }
+      } else {
+        const rng = createRng(hashSeed(world.id, Math.floor(now / (3 * 3_600_000)), 'weather'))
+        const pool = isNight ? NIGHT_WEATHERS : DAY_WEATHERS
+        const nextWeather = pool[Math.floor(rng() * pool.length)] ?? (isNight ? 'starry' : 'sunny')
+        await this.store.saveWorld({
+          ...world,
+          weather: nextWeather,
+          weatherDetail: undefined,
+          weatherUpdatedAt: now,
+          updatedAt: now
+        })
+      }
     }
 
     const activeWorld = this.store.world!

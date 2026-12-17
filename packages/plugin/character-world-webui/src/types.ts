@@ -164,5 +164,9 @@ declare module '@chatluna/ui-client/client' {
     'character-world.item.delete'(input: { itemId: string }): { readonly ok: boolean }
     'character-world.resident.moveIn'(input: { presetId: string }): WorldCharacter
     'character-world.settings.update'(input: Partial<WorldSettings>): WorldRecord
+    'character-world.weather.refresh'(input: Record<string, never>): {
+      readonly ok: boolean
+      readonly message: string
+    }
   }
 }

@@ -414,4 +414,13 @@ export function apply(ctx: Context): void {
       return worldSvc.updateSettings(patch)
     }
   )
+
+  webui.action(
+    'character-world.weather.refresh',
+    { input: Schema.object({}) },
+    async () => {
+      const res = await worldSvc.refreshWeather()
+      return { ok: res.ok, message: res.message }
+    }
+  )
 }

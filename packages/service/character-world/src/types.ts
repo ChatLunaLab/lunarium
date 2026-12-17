@@ -390,6 +390,8 @@ export interface WorldEvent {
 
 export type WeatherKind = 'sunny' | 'cloudy' | 'rainy' | 'breezy' | 'starry'
 
+export type WeatherSourceMode = 'auto' | 'direct' | 'virtual'
+
 export interface CustomHeartbeatAction {
   readonly id: string
   readonly name: string
@@ -423,6 +425,10 @@ export interface WorldSettings {
   readonly defaultObjectMode?: ObjectDriverMode
   /** Wake-up grace period (minutes) when woken during sleep before automatically falling back asleep. */
   readonly wakeGraceMinutes?: number
+  /** Optional city/region name for real-world weather lookup (e.g. "上海", "杭州", "Tokyo"). */
+  readonly weatherLocation?: string
+  /** Weather lookup mode: `auto` (LLM + web_search, fallback direct HTTP), `direct` (HTTP only), `virtual` (simulated). */
+  readonly weatherSource?: WeatherSourceMode
   readonly model?: string
   readonly smallModel?: string
   /** Dedicated model for stateful world/furniture simulation (defaults to smallModel || model). */
@@ -436,6 +442,8 @@ export interface WorldRecord {
   readonly description: string
   readonly template: WorldTemplate
   readonly weather: WeatherKind
+  /** Human-readable real weather summary when a location is configured (e.g. "杭州 11°C · 多云微凉"). */
+  readonly weatherDetail?: string
   readonly weatherUpdatedAt: number
   readonly settings: WorldSettings
   readonly createdAt: number
@@ -531,5 +539,6 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   browseChannels: [],
   customHeartbeatActions: [],
   defaultObjectMode: 'simulator',
-  wakeGraceMinutes: 15
+  wakeGraceMinutes: 15,
+  weatherSource: 'auto'
 }
