@@ -1,6 +1,6 @@
 {
   "name": "chatluna-plugin-multibot-pack",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Multi-bot operations pack: shared memory & impressions for failover continuity, WebUI management console, and per-bot platform request review.",
   "type": "module",
   "license": "MIT",
@@ -42,10 +42,10 @@
   "chatluna": {
     "category": "manage",
     "bundle": [
-      { "name": "chatluna-plugin-shared-memory", "version": "^0.1.0" },
-      { "name": "chatluna-plugin-shared-memory-webui", "version": "^0.1.0" },
-      { "name": "chatluna-plugin-platform-requests", "version": "^0.1.0" },
-      { "name": "chatluna-plugin-platform-requests-webui", "version": "^0.1.0" }
+      { "name": "chatluna-plugin-shared-memory", "version": "^0.1.1" },
+      { "name": "chatluna-plugin-shared-memory-webui", "version": "^0.1.1" },
+      { "name": "chatluna-plugin-platform-requests", "version": "^0.1.1" },
+      { "name": "chatluna-plugin-platform-requests-webui", "version": "^0.1.1" }
     ]
   }
 }

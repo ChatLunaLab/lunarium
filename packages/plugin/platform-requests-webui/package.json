@@ -1,6 +1,6 @@
 {
   "name": "chatluna-plugin-platform-requests-webui",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "WebUI management console for pending friend/group requests and per-bot handling rules.",
   "type": "module",
   "license": "MIT",
@@ -57,7 +57,7 @@
     "@chatluna/server": "^2.0.0-alpha.0",
     "@chatluna/ui-server": "^2.0.0-alpha.0",
     "chatluna": "^2.0.0-alpha.0",
-    "chatluna-plugin-platform-requests": "^0.1.0",
+    "chatluna-plugin-platform-requests": "^0.1.1",
     "cordis": "^4.0.0-rc.12"
   },
   "devDependencies": {
