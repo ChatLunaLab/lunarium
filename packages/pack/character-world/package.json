@@ -1,0 +1,64 @@
+{
+  "name": "chatluna-plugin-character-world-pack",
+  "version": "0.1.0",
+  "description": "All-in-one Character World pack: multi-character living world simulation service plus interactive 2D room, onboarding wizard, and unified calendar WebUI.",
+  "type": "module",
+  "license": "MIT",
+  "files": [
+    "README.md"
+  ],
+  "keywords": [
+    "chatluna-plugin",
+    "chatluna-bundle",
+    "chatluna",
+    "character",
+    "world",
+    "simulation",
+    "pack",
+    "bundle"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChatLunaLab/lunarium.git",
+    "directory": "packages/pack/character-world"
+  },
+  "bugs": {
+    "url": "https://github.com/ChatLunaLab/lunarium/issues"
+  },
+  "homepage": "https://github.com/ChatLunaLab/lunarium/tree/main/packages/pack/character-world#readme",
+  "peerDependencies": {
+    "chatluna": "^2.0.0-alpha.0",
+    "cordis": "^4.0.0-rc.12"
+  },
+  "cordis": {
+    "exports": {
+      ".": null
+    },
+    "description": {
+      "zh": "一键安装角色世界模拟套件：包含多角色同居/社区模拟引擎（支持零 LLM / 混合日程 / LLM 自主生活与插件实体化）及 2D 互动房间可视化面板。",
+      "en": "All-in-one Character World pack: multi-character living simulation engine (zero-LLM / hybrid schedule / autonomous mode + plugin spatialization) with interactive 2D room WebUI."
+    }
+  },
+  "chatluna": {
+    "category": "engine",
+    "bundle": [
+      {
+        "name": "chatluna-plugin-character-world",
+        "version": "^0.1.0",
+        "required": true,
+        "label": {
+          "zh": "角色世界模拟服务",
+          "en": "Character World service"
+        }
+      },
+      {
+        "name": "chatluna-plugin-character-world-webui",
+        "version": "^0.1.0",
+        "label": {
+          "zh": "角色世界可视化界面",
+          "en": "Character World WebUI"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,104 @@
+title: 角色世界
+navGroup: 角色与生活
+subtitle: 多角色同居房间、插件实体化、每日日程与自主生活模拟
+tabs:
+  room: 互动房间
+  timeline: 日历与时间线
+  residents: 居民与设置
+modes:
+  deterministic: 零 LLM 确定性模拟
+  hybrid: 混合模式（每日日程 + 串门微场景）
+  autonomous: 自主生活（预设耦合后台心跳 + 探索工具）
+templates:
+  shared_apartment: 合租公寓
+  shared_apartment_desc: 共享客厅、小厨房与每位角色的专属房间，随时串门喝茶
+  neighborhood: 温馨小社区
+  neighborhood_desc: 街角花园广场、咖啡铺与各自相邻的小屋
+weather:
+  sunny: 晴朗
+  cloudy: 多云
+  rainy: 细雨
+  breezy: 微风
+  starry: 星夜
+timeOfDay:
+  morning: 清晨
+  afternoon: 午后
+  evening: 傍晚
+  night: 深夜
+needs:
+  energy: 精力
+  mood: 心情
+  social: 社交
+  curiosity: 好奇
+  creativity: 灵感
+  comfort: 惬意
+wizard:
+  title: 搭建角色生活世界
+  desc: 首次进入可根据角色预设自动生成房间、家具、私人物品与邻里关系，并在落地前自由修改每一处细节。
+  stepSetup: 1. 选择世界模板与入住角色
+  stepReview: 2. 预览并编辑世界草稿
+  worldName: 世界名称
+  worldNamePlaceholder: 留空则按模板或模型自动命名
+  templateLabel: 空间形态
+  modeLabel: 模拟模式
+  useLlm: 使用 LLM 按预设深度定制房间、私物与日常（关闭则零 Token 按模板即时生成）
+  customPrompt: 补充世界观与生活要求（可选）
+  customPromptPlaceholder: 例如：靠海的木质双层小楼，大家周末喜欢一起去旧书店…
+  selectPresets: 选择入住的角色预设
+  noPresetsHint: 当前未检测到角色预设，将为你生成一位示例居民（随时可在之后添加真实预设）。
+  generateBtn: 生成世界草稿
+  generating: 正在按预设构建世界…
+  backBtn: 返回重选
+  commitBtn: 确认并入住世界
+  committing: 正在落库…
+  editRooms: 房间与家具
+  editItems: 私人物品与收藏
+  addRoom: 新增房间
+  addItem: 新增物品
+room:
+  tickBtn: 推演一次
+  giftBtn: 放置/送礼
+  addObjectBtn: 添置家具
+  rebuildBtn: 重建世界
+  residentsHere: 当前在场
+  objectsCount: 件互动家具
+  drawerTitle: 家具与插件实体
+  useNow: 让角色使用此物件
+  openPluginPage: 打开关联插件页
+  attachedItems: 关联物品与书签
+  attachedLogs: 近期活动记录
+  noRecords: 还没有记录，等角色用过这里或触发自主行动后会自动沉淀。
+  giftDialogTitle: 向房间放置物品 / 送礼
+  giftHint: 像《旅行青蛙》一样，放进房间的物品会影响角色接下来的活动与外出发现权重。
+  giftName: 物品名称
+  giftDesc: 物品描述
+  giftTags: 影响标签（逗号分隔，如 tea, art, outing, reading）
+  giftTarget: 送给哪位角色
+  giftSubmit: 放进房间
+timeline:
+  allResidents: 全部居民
+  allKinds: 全部图层
+  todaySchedule: 今日日程
+  regenSchedule: 重新生成日程
+  addPlan: 调整 / 新增计划
+  planAt: 时间段（HH:mm-HH:mm 或 tomorrow HH:mm-HH:mm）
+  planActivity: 安排内容
+  planMood: 预期心情（可选）
+  planSubmit: 保存安排
+  emptyEvents: 该筛选下暂无世界记录。
+residents:
+  moveInTitle: 办理新角色入住
+  moveInBtn: 搬进世界
+  triggerAutonomous: 触发一次自主行动
+  pendingShares: 待聊天时分享的见闻
+  relationsTitle: 邻里与室友关系
+  settingsTitle: 世界模拟配置
+  saveSettings: 保存配置
+  idleFreezeDays: 连续无对话休眠天数（防空转烧 Token）
+  dailyBudget: 每日自主行动次数上限
+  allowSearch: 允许自主模式下用电脑联网搜索好奇话题
+  allowProactive: 允许高权重发现主动发消息提醒（默认静默沉淀）
+widget:
+  title: 角色世界
+  empty: 尚未创建角色世界，点击进入向导开始搭建。
+  open: 进入世界

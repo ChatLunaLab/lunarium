@@ -1,0 +1,127 @@
+{
+  "name": "chatluna-plugin-character-world",
+  "version": "0.1.0",
+  "description": "Multi-character living world simulation for ChatLuna v2: rooms, furniture, personal items, plugin spatialization, deterministic zero-LLM Utility AI, hybrid daily schedules, and preset-coupled autonomous life.",
+  "type": "module",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "README.md"
+  ],
+  "keywords": [
+    "chatluna-plugin",
+    "chatluna",
+    "character",
+    "world",
+    "simulation",
+    "schedule",
+    "life-sim"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChatLunaLab/lunarium.git",
+    "directory": "packages/service/character-world"
+  },
+  "bugs": {
+    "url": "https://github.com/ChatLunaLab/lunarium/issues"
+  },
+  "homepage": "https://github.com/ChatLunaLab/lunarium/tree/main/packages/service/character-world#readme",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "yarn yakumo build",
+    "clean": "yarn yakumo clean",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src tests",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "schemastery": "^3.18.0"
+  },
+  "peerDependencies": {
+    "@chatluna/agent": "^2.0.0-alpha.0",
+    "@chatluna/character": "^2.0.0-alpha.0",
+    "@chatluna/chat": "^2.0.0-alpha.0",
+    "@chatluna/chat-observer": "^2.0.0-alpha.0",
+    "@chatluna/core": "^2.0.0-alpha.0",
+    "@chatluna/engine": "^2.0.0-alpha.0",
+    "@chatluna/memory": "^2.0.0-alpha.0",
+    "@chatluna/preset": "^2.0.0-alpha.0",
+    "@chatluna/routing": "^2.0.0-alpha.0",
+    "@chatluna/schedule": "^2.0.0-alpha.0",
+    "@chatluna/schema": "^2.0.0-alpha.0",
+    "@chatluna/tool": "^2.0.0-alpha.0",
+    "@chatluna/utils": "^2.0.0-alpha.0",
+    "@cordisjs/plugin-database": "^4.2.0",
+    "chatluna": "^2.0.0-alpha.0",
+    "cordis": "^4.0.0-rc.12"
+  },
+  "peerDependenciesMeta": {
+    "@chatluna/agent": { "optional": true },
+    "@chatluna/character": { "optional": true },
+    "@chatluna/chat": { "optional": true },
+    "@chatluna/chat-observer": { "optional": true },
+    "@chatluna/core": { "optional": true },
+    "@chatluna/engine": { "optional": true },
+    "@chatluna/memory": { "optional": true },
+    "@chatluna/preset": { "optional": true },
+    "@chatluna/routing": { "optional": true },
+    "@chatluna/schedule": { "optional": true },
+    "@chatluna/tool": { "optional": true },
+    "@cordisjs/plugin-database": { "optional": true }
+  },
+  "devDependencies": {
+    "@chatluna/agent": "workspace:*",
+    "@chatluna/character": "workspace:*",
+    "@chatluna/chat": "workspace:*",
+    "@chatluna/chat-observer": "workspace:*",
+    "@chatluna/core": "workspace:*",
+    "@chatluna/engine": "workspace:*",
+    "@chatluna/memory": "workspace:*",
+    "@chatluna/preset": "workspace:*",
+    "@chatluna/routing": "workspace:*",
+    "@chatluna/schedule": "workspace:*",
+    "@chatluna/schema": "workspace:*",
+    "@chatluna/tool": "workspace:*",
+    "@chatluna/utils": "workspace:*",
+    "@cordisjs/plugin-database": "^4.2.0",
+    "@types/node": "^24.13.3",
+    "cordis": "^4.0.0-rc.12"
+  },
+  "cordis": {
+    "description": {
+      "zh": "角色生活世界模拟服务：多角色同居/社区、房间家具与插件实体化、零 LLM Utility AI 模拟、混合每日日程与预设耦合自主生活。",
+      "en": "Character living world service: multi-character co-living/neighborhood, room objects with plugin spatialization, zero-LLM Utility AI, hybrid daily schedules, and preset-coupled autonomous life."
+    },
+    "service": {
+      "implements": ["chatluna_character_world"],
+      "optional": [
+        "database",
+        "model",
+        "presets",
+        "character",
+        "engines",
+        "chat",
+        "chat_observer",
+        "chatluna",
+        "tools",
+        "memory",
+        "schedule",
+        "routing"
+      ]
+    }
+  },
+  "chatluna": {
+    "category": "engine"
+  }
+}

@@ -36,6 +36,12 @@
     },
     {
       "path": "packages/plugin/platform-requests-webui"
+    },
+    {
+      "path": "packages/service/character-world"
+    },
+    {
+      "path": "packages/plugin/character-world-webui"
     }
   ]
 }

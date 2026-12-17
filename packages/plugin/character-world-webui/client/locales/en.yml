@@ -1,0 +1,104 @@
+title: Character World
+navGroup: Character & Life
+subtitle: Multi-character co-living rooms, plugin spatialization, daily schedules & autonomous life
+tabs:
+  room: Living Room
+  timeline: Calendar & Timeline
+  residents: Residents & Settings
+modes:
+  deterministic: Zero-LLM Deterministic
+  hybrid: Hybrid (Daily Schedule + Social Scenes)
+  autonomous: Autonomous (Preset-Coupled Heartbeat + Tools)
+templates:
+  shared_apartment: Shared Apartment
+  shared_apartment_desc: Common lounge, kitchen & private rooms where roommates drop by anytime
+  neighborhood: Cozy Neighborhood
+  neighborhood_desc: Corner garden plaza, cafe & adjacent homes for each resident
+weather:
+  sunny: Sunny
+  cloudy: Cloudy
+  rainy: Rainy
+  breezy: Breezy
+  starry: Starry
+timeOfDay:
+  morning: Morning
+  afternoon: Afternoon
+  evening: Evening
+  night: Night
+needs:
+  energy: Energy
+  mood: Mood
+  social: Social
+  curiosity: Curiosity
+  creativity: Creativity
+  comfort: Comfort
+wizard:
+  title: Build Your Character World
+  desc: Generate rooms, furniture, personal items, and neighbor dynamics from your character presets, then review and customize before moving in.
+  stepSetup: 1. Choose template & residents
+  stepReview: 2. Review & edit world draft
+  worldName: World Name
+  worldNamePlaceholder: Leave blank to auto-name
+  templateLabel: Layout Template
+  modeLabel: Simulation Mode
+  useLlm: Use LLM to craft deeply preset-tailored rooms, items & routines (off = instant 0-token template)
+  customPrompt: World vibe & lifestyle notes (optional)
+  customPromptPlaceholder: e.g. A sunlit seaside wooden house where everyone loves vinyl records and tea…
+  selectPresets: Select resident presets
+  noPresetsHint: No character presets found yet; a sample resident will be created and you can move in presets anytime.
+  generateBtn: Generate World Draft
+  generating: Crafting world from presets…
+  backBtn: Back
+  commitBtn: Confirm & Move In
+  committing: Saving world…
+  editRooms: Rooms & Furniture
+  editItems: Personal Items & Keepsakes
+  addRoom: Add Room
+  addItem: Add Item
+room:
+  tickBtn: Step Simulation
+  giftBtn: Place / Gift Item
+  addObjectBtn: Add Furniture
+  rebuildBtn: Rebuild World
+  residentsHere: Present now
+  objectsCount: interactive objects
+  drawerTitle: Smart Object & Plugin Binding
+  useNow: Have resident use this now
+  openPluginPage: Open Linked Plugin Page
+  attachedItems: Items & Bookmarks
+  attachedLogs: Recent Activity Logs
+  noRecords: No records yet—activity and autonomous discoveries will collect here automatically.
+  giftDialogTitle: Place / Gift an Item
+  giftHint: Like Travel Frog, items placed in a room gently boost matching activities and outing discoveries.
+  giftName: Item Name
+  giftDesc: Description
+  giftTags: Lure Tags (comma-separated, e.g. tea, art, outing, reading)
+  giftTarget: Recipient Resident
+  giftSubmit: Place in Room
+timeline:
+  allResidents: All Residents
+  allKinds: All Layers
+  todaySchedule: Today's Schedule
+  regenSchedule: Regenerate Schedule
+  addPlan: Adjust / Add Plan
+  planAt: Window (HH:mm-HH:mm or tomorrow HH:mm-HH:mm)
+  planActivity: Activity
+  planMood: Mood (optional)
+  planSubmit: Save Plan
+  emptyEvents: No world records match this filter yet.
+residents:
+  moveInTitle: Move In Another Preset
+  moveInBtn: Move In
+  triggerAutonomous: Run Autonomous Heartbeat
+  pendingShares: Pending Stories to Share in Chat
+  relationsTitle: Co-Living Relationships
+  settingsTitle: Simulation Settings
+  saveSettings: Save Settings
+  idleFreezeDays: Idle-day LLM freeze threshold
+  dailyBudget: Daily autonomous LLM budget per resident
+  allowSearch: Allow curiosity web search on desk computer
+  allowProactive: Allow high-salience proactive messages (default silent)
+widget:
+  title: Character World
+  empty: No character world created yet. Click to launch the builder wizard.
+  open: Open World
