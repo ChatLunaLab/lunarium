@@ -80,18 +80,17 @@ describe('chatluna-plugin-platform-requests', () => {
 
   it('localizes request kind and action options through the config i18n', () => {
     const rule = Config.dict!['rules']!.inner!
-    const labels = (union: typeof rule) =>
-      union.list!.map((option) => [option.value, Object.values(option.meta.description ?? {})[0]])
+    const labels = (union: typeof rule) => union.list!.map((option) => [option.value, option.meta.description])
     expect(labels(rule.dict!['kinds']!.inner!)).toEqual([
-      ['friend', '好友申请'],
-      ['guild-invite', '群邀请'],
-      ['guild-member', '入群申请']
+      ['friend', { zh: '好友申请', en: 'Friend requests' }],
+      ['guild-invite', { zh: '群邀请', en: 'Group invitations' }],
+      ['guild-member', { zh: '入群申请', en: 'Group join applications' }]
     ])
     expect(labels(rule.dict!['action']!)).toEqual([
-      ['agent', '唤醒 AI 会话审核'],
-      ['approve', '直接同意'],
-      ['reject', '直接拒绝'],
-      ['ignore', '忽略']
+      ['agent', { zh: '唤醒 AI 会话审核', en: 'Wake AI review session' }],
+      ['approve', { zh: '直接同意', en: 'Auto-approve' }],
+      ['reject', { zh: '直接拒绝', en: 'Auto-reject' }],
+      ['ignore', { zh: '忽略', en: 'Ignore' }]
     ])
   })
 
@@ -99,24 +98,40 @@ describe('chatluna-plugin-platform-requests', () => {
     const ctx = new Context()
     ctx.provide('satori', { bots: [{ platform: 'onebot', selfId: 'botA', status: 1 }] } as unknown as Context['satori'])
     ctx.provide('permissions', {
-      owners: vi.fn(async () => ['owner1'])
+      owners: vi.fn(async () => ['owner1', 'owner2'])
     } as unknown as Context['permissions'])
     ctx.provide('routing', {
       peers: {
         get: vi.fn(
           async () =>
-            new Map([['onebot:botA:user:owner1', { name: 'Owner', avatar: 'https://example.test/owner1.png' }]])
+            new Map([
+              ['onebot:botA:user:owner1', { name: 'Owner', avatar: 'https://example.test/owner1.png' }],
+              ['onebot:botA:user:owner2', { name: '   ', avatar: '' }]
+            ])
         )
       }
     } as unknown as Context['routing'])
-    const schema = await buildDestinationSchema(ctx)
-    expect(schema.meta.role).toBe('platform-requests:destination')
-    expect(schema.list!.map((option) => [option.value, option.meta.extra])).toEqual([
+
+    const allBotsSchema = await buildDestinationSchema(ctx)
+    expect(allBotsSchema.meta.role).toBe('platform-requests:destination')
+    expect(allBotsSchema.list!.map((option) => [option.value, option.meta.extra])).toEqual([
       ['owner', { group: 'owner', title: '主人私聊', detail: '自动读取权限配置' }],
       [
         'satori:onebot:botA:user::owner1',
         { group: 'direct', title: 'Owner', detail: 'owner1 · onebot:botA', avatar: 'https://example.test/owner1.png' }
       ],
+      ['satori:onebot:botA:user::owner2', { group: 'direct', title: 'owner2', detail: 'onebot:botA' }],
+      [undefined, undefined]
+    ])
+
+    const singleBotSchema = await buildDestinationSchema(ctx, 'onebot:botA')
+    expect(singleBotSchema.list!.map((option) => [option.value, option.meta.extra])).toEqual([
+      ['owner', { group: 'owner', title: '主人私聊', detail: '自动读取权限配置' }],
+      [
+        'satori:onebot:botA:user::owner1',
+        { group: 'direct', title: 'Owner', detail: 'owner1', avatar: 'https://example.test/owner1.png' }
+      ],
+      ['satori:onebot:botA:user::owner2', { group: 'direct', title: 'owner2' }],
       [undefined, undefined]
     ])
   })

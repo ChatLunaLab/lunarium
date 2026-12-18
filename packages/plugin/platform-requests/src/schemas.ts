@@ -59,7 +59,7 @@ export interface DestinationOption {
   /** The peer name, or the target ID when the name is unknown. */
   readonly title: string
   /** Target ID and receiving bot, shown under the title in pickers. */
-  readonly detail: string
+  readonly detail?: string | undefined
   /** The peer's avatar URL from the routing peer store, when known. */
   readonly avatar?: string | undefined
   readonly kind: 'owner' | 'direct' | 'guild'
@@ -115,15 +115,17 @@ export async function listDestinationOptions(ctx: Context, botFilter?: string): 
     const kindLabel = identity.isDirect ? '私聊' : '群聊'
     const targetId = identity.isDirect ? (identity.userId ?? '') : (identity.guildId ?? identity.channelId ?? '')
     const profile = profiles.get(peerLookupKey(identity))
-    const name = profile?.name
+    const name = profile?.name?.trim() || undefined
+    const avatar = profile?.avatar || undefined
     const botTag = parsed ? '' : ` · ${identity.platform}:${identity.selfId}`
     const label = name ? `[${kindLabel}] ${name} (${targetId})${botTag}` : `[${kindLabel}] ${targetId}${botTag}`
+    const detail = name ? `${targetId}${botTag}` : botTag ? botTag.slice(3) : undefined
     options.push({
       value: key,
       label,
       title: name ?? targetId,
-      detail: name ? `${targetId}${botTag}` : botTag.slice(3),
-      avatar: profile?.avatar,
+      ...(detail === undefined ? {} : { detail }),
+      ...(avatar === undefined ? {} : { avatar }),
       kind: identity.isDirect ? 'direct' : 'guild'
     })
   }
@@ -132,11 +134,12 @@ export async function listDestinationOptions(ctx: Context, botFilter?: string): 
 
 export async function buildDestinationSchema(ctx: Context, botFilter?: string): Promise<Schema> {
   const choices = await listDestinationOptions(ctx, botFilter)
-  const options: Schema[] = choices.map((choice) =>
-    Schema.const(choice.value)
-      .description(choice.label)
-      .extra('extra', { group: choice.kind, title: choice.title, detail: choice.detail, avatar: choice.avatar })
-  )
+  const options: Schema[] = choices.map((choice) => {
+    const extra: Record<string, unknown> = { group: choice.kind, title: choice.title }
+    if (choice.detail) extra['detail'] = choice.detail
+    if (choice.avatar) extra['avatar'] = choice.avatar
+    return Schema.const(choice.value).description(choice.label).extra('extra', extra)
+  })
   options.push(Schema.string().description('手动输入路由键（如 satori:onebot:botId:user::ownerId）'))
   // A WebUI may render this role as a grouped picker; without one it stays a plain select.
   return Schema.union(options).role(DESTINATION_SCHEMA_NAME)

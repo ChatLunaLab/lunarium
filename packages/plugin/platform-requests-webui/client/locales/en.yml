@@ -66,7 +66,6 @@ rules:
   kinds: Request types
   action: Action
   destination: Review destination
-  destinationCustom: Custom route key…
   approveComment: Remark on approval
   rejectComment: Rejection reason
   matchComment: Message filter
@@ -76,6 +75,7 @@ rules:
   deleteBody: The rule stops taking effect immediately.
 destination:
   owner: Owner DM
+  ownerDetail: Uses permission config automatically
   direct: Direct chats
   guild: Group chats
   custom: Manual entry

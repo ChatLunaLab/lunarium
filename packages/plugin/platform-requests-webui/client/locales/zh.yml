@@ -66,7 +66,6 @@ rules:
   kinds: 申请类型
   action: 处理方式
   destination: 审核去向
-  destinationCustom: 手动填写会话路由…
   approveComment: 同意后备注
   rejectComment: 拒绝理由
   matchComment: 验证消息匹配
@@ -76,6 +75,7 @@ rules:
   deleteBody: 删除后立即生效，未匹配的申请将按默认方式处理。
 destination:
   owner: 主人私聊
+  ownerDetail: 自动读取权限配置
   direct: 私聊
   guild: 群聊
   custom: 手动填写

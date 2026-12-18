@@ -47,15 +47,8 @@ import type {
   SavedRequestRule
 } from 'chatluna-plugin-platform-requests'
 import type { PlatformRequestsSnapshot } from '../src/types'
-import {
-  ACTION_BADGE,
-  ACTION_ICON,
-  ACTION_TONE,
-  ALL_ACTIONS,
-  ALL_KINDS,
-  BotAvatar,
-  stickyToolbarClass
-} from './common'
+import { ACTION_BADGE, ACTION_ICON, ACTION_TONE, ALL_ACTIONS, ALL_KINDS, BotAvatar, stickyToolbarClass } from './common'
+import { DestinationPicker } from './destination-picker'
 
 type ActionFilter = 'all' | PlatformRequestAction
 
@@ -94,12 +87,7 @@ export function RulesTab({ snapshot }: { snapshot: PlatformRequestsSnapshot }) {
       )}
 
       <div className={stickyToolbarClass}>
-        <SearchBox
-          value={query}
-          onChange={setQuery}
-          placeholder={t('rules.search')}
-          clearLabel={t('common.clear')}
-        />
+        <SearchBox value={query} onChange={setQuery} placeholder={t('rules.search')} clearLabel={t('common.clear')} />
         <FilterChips<ActionFilter>
           label={t('rules.filter')}
           value={actionFilter}
@@ -206,8 +194,6 @@ export function RulesTab({ snapshot }: { snapshot: PlatformRequestsSnapshot }) {
   )
 }
 
-const CUSTOM_DEST = '__custom__'
-
 function RuleDialog({
   initial,
   readOnly,
@@ -225,25 +211,25 @@ function RuleDialog({
   const [kinds, setKinds] = React.useState<PlatformRequestKind[]>(initial ? [...initial.kinds] : [...ALL_KINDS])
   const [action, setAction] = React.useState<PlatformRequestAction>(initial?.action ?? 'agent')
   const [destination, setDestination] = React.useState(initial?.destination ?? 'owner')
-  const [customDest, setCustomDest] = React.useState(false)
   const [comment, setComment] = React.useState(initial?.comment ?? '')
   const [matchComment, setMatchComment] = React.useState(initial?.matchComment ?? '')
   const [destOptions, setDestOptions] = React.useState<readonly DestinationOption[]>([])
+  const [destLoading, setDestLoading] = React.useState(true)
   const [saving, setSaving] = React.useState(false)
   const [confirmDelete, setConfirmDelete] = React.useState(false)
 
   React.useEffect(() => {
     let active = true
+    setDestLoading(true)
     void callAction('platform-requests.destinations', { bot: bot === '*' ? undefined : bot })
       .then((res) => {
-        if (!active) return
-        setDestOptions(res.options)
-        if (destination !== 'owner' && !res.options.some((opt) => opt.value === destination)) {
-          setCustomDest(true)
-        }
+        if (active) setDestOptions(res.options)
       })
       .catch(() => {
         if (active) setDestOptions([])
+      })
+      .finally(() => {
+        if (active) setDestLoading(false)
       })
     return () => {
       active = false
@@ -291,8 +277,13 @@ function RuleDialog({
   }
 
   const selectedBot = snapshot.bots.find((item) => item.key === bot)
-  const selectedDest = destOptions.find((item) => item.value === destination)
-  const selectDestValue = customDest || !selectedDest ? CUSTOM_DEST : destination
+  const destChoices = destOptions.map((opt) => ({
+    value: opt.value,
+    group: opt.kind,
+    title: opt.title,
+    detail: opt.detail,
+    avatar: opt.avatar
+  }))
 
   return (
     <>
@@ -358,7 +349,9 @@ function RuleDialog({
                       key={kind}
                       className={cn(
                         'inline-flex h-(--control-height-sm) cursor-pointer items-center gap-2 rounded-md border px-2.5 text-[12.5px] transition-colors',
-                        checked ? 'border-primary/40 bg-primary/5 text-foreground' : 'text-muted-foreground hover:bg-muted/50',
+                        checked
+                          ? 'border-primary/40 bg-primary/5 text-foreground'
+                          : 'text-muted-foreground hover:bg-muted/50',
                         readOnly && 'pointer-events-none opacity-60'
                       )}
                     >
@@ -402,47 +395,14 @@ function RuleDialog({
             {action === 'agent' && (
               <Field className="gap-1.5">
                 <FieldLabel>{t('rules.destination')}</FieldLabel>
-                <Select
-                  value={selectDestValue}
+                <DestinationPicker
+                  choices={destChoices}
+                  value={destination}
                   disabled={readOnly}
-                  onValueChange={(value) => {
-                    if (value === null) return
-                    if (value === CUSTOM_DEST) {
-                      setCustomDest(true)
-                      if (destination === 'owner') setDestination('')
-                    } else {
-                      setCustomDest(false)
-                      setDestination(value)
-                    }
-                  }}
-                >
-                  <SelectTrigger size="sm" className="w-full">
-                    <SelectValue>
-                      {selectDestValue === CUSTOM_DEST
-                        ? t('rules.destinationCustom')
-                        : selectedDest?.label ?? t('common.ownerDest')}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {destOptions.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </SelectItem>
-                      ))}
-                      <SelectItem value={CUSTOM_DEST}>{t('rules.destinationCustom')}</SelectItem>
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-                {selectDestValue === CUSTOM_DEST && (
-                  <Input
-                    className="h-(--control-height-sm) rounded-md font-mono text-xs"
-                    disabled={readOnly}
-                    value={destination}
-                    onChange={(event) => setDestination(event.target.value)}
-                    placeholder="satori:onebot:botId:user::ownerId"
-                  />
-                )}
+                  loading={destLoading}
+                  onChange={setDestination}
+                  triggerClassName="w-full text-[13px]"
+                />
               </Field>
             )}
 

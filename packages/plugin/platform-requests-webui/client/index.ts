@@ -1,7 +1,5 @@
 import type { Context } from 'cordis'
-import { lazySlot } from '@chatluna/ui-client/client'
-import { registerReactFormExtension } from '@chatluna/ui-schema-form/client'
-import { DestinationField } from './destination-field'
+import { lazySlot, registerReactFormExtension } from '@chatluna/ui-client/client'
 import type {} from '../src/types'
 import zh from './locales/zh.yml'
 import en from './locales/en.yml'
@@ -26,7 +24,7 @@ export default function apply(ctx: Context): void {
     registerReactFormExtension({
       type: 'union',
       role: 'platform-requests:destination',
-      component: DestinationField,
+      component: lazySlot(async () => (await import('./destination-field')).DestinationField),
       priority: 30
     })
   )
