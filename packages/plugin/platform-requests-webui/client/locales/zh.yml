@@ -74,3 +74,11 @@ rules:
   matchCommentHint: 仅当申请附带的验证消息命中时才应用此规则。
   deleteTitle: 删除这条规则？
   deleteBody: 删除后立即生效，未匹配的申请将按默认方式处理。
+destination:
+  owner: 主人私聊
+  direct: 私聊
+  guild: 群聊
+  custom: 手动填写
+  customHint: 按输入的会话路由键保存
+  search: 搜索会话名称、号码或机器人
+  none: 未选择

@@ -3,6 +3,7 @@ import { Context } from 'cordis'
 import {
   ANY_BOT,
   apply,
+  buildDestinationSchema,
   buildWakePrompt,
   Config,
   effectiveRules,
@@ -75,6 +76,49 @@ describe('chatluna-plugin-platform-requests', () => {
     expect(matchRule(rules, sampleRequest({ selfId: 'botB', comment: 'random' }))?.destination).toBe(
       'satori:onebot:botB:user::admin2'
     )
+  })
+
+  it('localizes request kind and action options through the config i18n', () => {
+    const rule = Config.dict!['rules']!.inner!
+    const labels = (union: typeof rule) =>
+      union.list!.map((option) => [option.value, Object.values(option.meta.description ?? {})[0]])
+    expect(labels(rule.dict!['kinds']!.inner!)).toEqual([
+      ['friend', '好友申请'],
+      ['guild-invite', '群邀请'],
+      ['guild-member', '入群申请']
+    ])
+    expect(labels(rule.dict!['action']!)).toEqual([
+      ['agent', '唤醒 AI 会话审核'],
+      ['approve', '直接同意'],
+      ['reject', '直接拒绝'],
+      ['ignore', '忽略']
+    ])
+  })
+
+  it('marks destination options with picker group, title, detail and avatar', async () => {
+    const ctx = new Context()
+    ctx.provide('satori', { bots: [{ platform: 'onebot', selfId: 'botA', status: 1 }] } as unknown as Context['satori'])
+    ctx.provide('permissions', {
+      owners: vi.fn(async () => ['owner1'])
+    } as unknown as Context['permissions'])
+    ctx.provide('routing', {
+      peers: {
+        get: vi.fn(
+          async () =>
+            new Map([['onebot:botA:user:owner1', { name: 'Owner', avatar: 'https://example.test/owner1.png' }]])
+        )
+      }
+    } as unknown as Context['routing'])
+    const schema = await buildDestinationSchema(ctx)
+    expect(schema.meta.role).toBe('platform-requests:destination')
+    expect(schema.list!.map((option) => [option.value, option.meta.extra])).toEqual([
+      ['owner', { group: 'owner', title: '主人私聊', detail: '自动读取权限配置' }],
+      [
+        'satori:onebot:botA:user::owner1',
+        { group: 'direct', title: 'Owner', detail: 'owner1 · onebot:botA', avatar: 'https://example.test/owner1.png' }
+      ],
+      [undefined, undefined]
+    ])
   })
 
   it('extracts the sibling bot value for per-row dynamic destination schemas', () => {

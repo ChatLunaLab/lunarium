@@ -74,3 +74,11 @@ rules:
   matchCommentHint: Apply this rule only when the verification message matches.
   deleteTitle: Delete this rule?
   deleteBody: The rule stops taking effect immediately.
+destination:
+  owner: Owner DM
+  direct: Direct chats
+  guild: Group chats
+  custom: Manual entry
+  customHint: Saved as the typed route key
+  search: Search session name, ID or bot
+  none: Not selected
