@@ -1,5 +1,5 @@
 import type { Context } from 'cordis'
-import { lazySlot } from '@chatluna/ui-client/client'
+import { lazySlot, registerReactFormExtension } from '@chatluna/ui-client/client'
 import type {} from '../src/types'
 import zh from './locales/zh.yml'
 import en from './locales/en.yml'
@@ -18,6 +18,16 @@ export default function apply(ctx: Context): void {
     groupTitle: () => t('navGroup'),
     groupOrder: 38
   })
+
+  ctx.effect(() =>
+    // The role `buildDestinationSchema` gives its resolved union (`DESTINATION_SCHEMA_NAME`); a value import would bundle the server package.
+    registerReactFormExtension({
+      type: 'union',
+      role: 'platform-requests:destination',
+      component: lazySlot(async () => (await import('./destination-field')).DestinationField),
+      priority: 30
+    })
+  )
 
   ctx.slots.register(
     'dashboard.attention',

@@ -8,19 +8,14 @@ _config:
     kinds:
       $label: 适用申请类型
       $desc: 勾选此规则处理的平台请求类型。
-      friend: 好友申请
-      guild-invite: 群邀请
-      guild-member: 入群申请
+      $inner: [好友申请, 群邀请, 入群申请]
     action:
       $label: 处理方式
       $desc: 唤醒审核会话交由 AI 判断，或按规则直接同意、拒绝、忽略。
-      agent: 唤醒 AI 会话审核
-      approve: 直接同意
-      reject: 直接拒绝
-      ignore: 忽略
+      $inner: [唤醒 AI 会话审核, 直接同意, 直接拒绝, 忽略]
     destination:
       $label: 审核会话
-      $desc: 当处理方式为「唤醒 AI 会话审核」时生效；可直接选「所有者私聊」、该机器人的已知会话，或手动填写路由键。
+      $desc: 当处理方式为「唤醒 AI 会话审核」时生效；可直接选「主人私聊」、该机器人的已知会话，或手动填写路由键。
     comment:
       $label: 附带备注 / 理由
       $desc: 当处理方式为「直接同意」或「直接拒绝」时附带的好友备注或拒绝理由。

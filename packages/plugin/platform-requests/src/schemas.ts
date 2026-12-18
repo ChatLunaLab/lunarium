@@ -54,14 +54,27 @@ export function buildBotSchema(ctx: Context): Schema {
 
 export interface DestinationOption {
   readonly value: string
+  /** One-line text with kind, name, target and bot, for plain selects. */
   readonly label: string
+  /** The peer name, or the target ID when the name is unknown. */
+  readonly title: string
+  /** Target ID and receiving bot, shown under the title in pickers. */
+  readonly detail?: string | undefined
+  /** The peer's avatar URL from the routing peer store, when known. */
+  readonly avatar?: string | undefined
   readonly kind: 'owner' | 'direct' | 'guild'
 }
 
 export async function listDestinationOptions(ctx: Context, botFilter?: string): Promise<DestinationOption[]> {
   const parsed = parseBotKey(botFilter)
   const options: DestinationOption[] = [
-    { value: OWNER_DESTINATION, label: '主人私聊（自动读取权限配置）', kind: 'owner' }
+    {
+      value: OWNER_DESTINATION,
+      label: '主人私聊（自动读取权限配置）',
+      title: '主人私聊',
+      detail: '自动读取权限配置',
+      kind: 'owner'
+    }
   ]
   const seen = new Set<string>([OWNER_DESTINATION])
 
@@ -94,26 +107,42 @@ export async function listDestinationOptions(ctx: Context, botFilter?: string): 
     }
   }
 
-  const labels = await resolvePeerLabels(ctx, candidates)
+  const profiles = await resolvePeerProfiles(ctx, candidates)
   for (const identity of candidates) {
     const key = routeKeyOf(identity)
     if (seen.has(key)) continue
     seen.add(key)
     const kindLabel = identity.isDirect ? '私聊' : '群聊'
     const targetId = identity.isDirect ? (identity.userId ?? '') : (identity.guildId ?? identity.channelId ?? '')
-    const name = labels.get(peerLookupKey(identity))
+    const profile = profiles.get(peerLookupKey(identity))
+    const name = profile?.name?.trim() || undefined
+    const avatar = profile?.avatar || undefined
     const botTag = parsed ? '' : ` · ${identity.platform}:${identity.selfId}`
-    const title = name ? `[${kindLabel}] ${name} (${targetId})${botTag}` : `[${kindLabel}] ${targetId}${botTag}`
-    options.push({ value: key, label: title, kind: identity.isDirect ? 'direct' : 'guild' })
+    const label = name ? `[${kindLabel}] ${name} (${targetId})${botTag}` : `[${kindLabel}] ${targetId}${botTag}`
+    const detail = name ? `${targetId}${botTag}` : botTag ? botTag.slice(3) : undefined
+    options.push({
+      value: key,
+      label,
+      title: name ?? targetId,
+      ...(detail === undefined ? {} : { detail }),
+      ...(avatar === undefined ? {} : { avatar }),
+      kind: identity.isDirect ? 'direct' : 'guild'
+    })
   }
   return options
 }
 
 export async function buildDestinationSchema(ctx: Context, botFilter?: string): Promise<Schema> {
   const choices = await listDestinationOptions(ctx, botFilter)
-  const options: Schema[] = choices.map((choice) => Schema.const(choice.value).description(choice.label))
+  const options: Schema[] = choices.map((choice) => {
+    const extra: Record<string, unknown> = { group: choice.kind, title: choice.title }
+    if (choice.detail) extra['detail'] = choice.detail
+    if (choice.avatar) extra['avatar'] = choice.avatar
+    return Schema.const(choice.value).description(choice.label).extra('extra', extra)
+  })
   options.push(Schema.string().description('手动输入路由键（如 satori:onebot:botId:user::ownerId）'))
-  return Schema.union(options)
+  // A WebUI may render this role as a grouped picker; without one it stays a plain select.
+  return Schema.union(options).role(DESTINATION_SCHEMA_NAME)
 }
 
 /** Extract the sibling `bot` value when resolving a field inside `rules[i].destination`. */
@@ -143,14 +172,12 @@ function peerLookupKey(identity: RouteIdentity): string {
   return `${identity.platform}:${identity.selfId}:${kind}:${id}`
 }
 
-async function resolvePeerLabels(ctx: Context, identities: readonly RouteIdentity[]): Promise<Map<string, string>> {
-  const result = new Map<string, string>()
+async function resolvePeerProfiles(
+  ctx: Context,
+  identities: readonly RouteIdentity[]
+): Promise<Map<string, { name?: string; avatar?: string }>> {
   const peers = ctx.get('routing')?.peers
-  if (!peers || identities.length === 0) return result
+  if (!peers || identities.length === 0) return new Map()
   const keys = [...new Set(identities.map(peerLookupKey))]
-  const profiles = await peers.get(keys).catch(() => new Map<string, { name?: string }>())
-  for (const [key, profile] of profiles) {
-    if (profile.name) result.set(key, profile.name)
-  }
-  return result
+  return peers.get(keys).catch(() => new Map())
 }

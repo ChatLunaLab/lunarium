@@ -8,16 +8,11 @@ _config:
     kinds:
       $label: Request types
       $desc: Select which platform request types this rule applies to.
-      friend: Friend requests
-      guild-invite: Group invitations
-      guild-member: Group join applications
+      $inner: [Friend requests, Group invitations, Group join applications]
     action:
       $label: Action
       $desc: Wake an AI review session, or immediately approve, reject, or ignore matching requests.
-      agent: Wake AI review session
-      approve: Auto-approve
-      reject: Auto-reject
-      ignore: Ignore
+      $inner: [Wake AI review session, Auto-approve, Auto-reject, Ignore]
     destination:
       $label: Review session
       $desc: Used when action is "Wake AI review session". Pick "Owner DM", a known session of the bot, or enter a route key manually.

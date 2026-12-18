@@ -66,7 +66,6 @@ rules:
   kinds: 申请类型
   action: 处理方式
   destination: 审核去向
-  destinationCustom: 手动填写会话路由…
   approveComment: 同意后备注
   rejectComment: 拒绝理由
   matchComment: 验证消息匹配
@@ -74,3 +73,12 @@ rules:
   matchCommentHint: 仅当申请附带的验证消息命中时才应用此规则。
   deleteTitle: 删除这条规则？
   deleteBody: 删除后立即生效，未匹配的申请将按默认方式处理。
+destination:
+  owner: 主人私聊
+  ownerDetail: 自动读取权限配置
+  direct: 私聊
+  guild: 群聊
+  custom: 手动填写
+  customHint: 按输入的会话路由键保存
+  search: 搜索会话名称、号码或机器人
+  none: 未选择

@@ -23,8 +23,10 @@ Status: implemented
    - 双端 WebUI 插件（路由 `/shared-memory/:tab?`），提供「共享组」「跨账号用户映射」「存量数据接入」三标签管理页、成员状态与影响提示、冲突预览和一键接入操作。
 3. **`packages/plugin/platform-requests`（`chatluna-plugin-platform-requests`）**：
    - 从主仓拆出并升级，提供 `chatluna_platform_requests` 服务（实时待处理申请列表、数据库+配置规则管理、动态候选去向列表），通过 `ctx.schemas.define` 提供动态机器人下拉与行内联动的审核会话下拉，支持按机器人优先匹配 + `*` 兜底规则、验证信息过滤、自动同意/拒绝/忽略与 AI 审核、`platform-requests/before-handle` 拦截钩子及旧 `destinations` 自动迁移。
+   - 审核会话联合类型带 `role('platform-requests:destination')`，每个候选项在 `meta.extra` 中附带 `group`（`owner` / `direct` / `guild`）、`title`、`detail` 和 routing peer 库中的 `avatar`；没有 WebUI 扩展时仍退化为普通下拉。「适用申请类型」与「处理方式」的选项文案通过配置 i18n 的 `$inner` 列表本地化，因为 Schemastery 只按位置读取联合选项的标签。
 4. **`packages/plugin/platform-requests-webui`（`chatluna-plugin-platform-requests-webui`）**：
    - 双端 WebUI 插件（路由 `/platform-requests/:tab?`），与 `shared-memory-webui` 共同归入独立侧边栏分组「多机器人」（`group: 'multibot'`、`groupTitle`），提供「待处理申请」实时审批列表、「处理规则」可视化配置页以及首页待办提醒卡片。
+   - 通过 `@chatluna/ui-client/client` 的 `registerReactFormExtension` + `lazySlot` 懒加载注册 `platform-requests:destination` 角色的 SchemaForm 扩展 `DestinationField`，并与「处理规则」弹窗 `RuleDialog` 共用 `DestinationPicker`：基于 `@chatluna/ui-kit` 的 `Picker` 按「主人私聊 / 私聊 / 群聊 / 手动填写」分组并可搜索，条目和触发按钮显示对端头像（加载失败时退回分组图标）；角色名以字符串内联，避免客户端打包服务端代码。
 5. **`packages/pack/multibot`（`chatluna-plugin-multibot-pack`）**：
    - 无代码 `chatluna.bundle` 插件包（`cordis.exports: { ".": null }`），聚合上述四个成员，用户可在插件市场一键安装并按需勾选启用。
 
