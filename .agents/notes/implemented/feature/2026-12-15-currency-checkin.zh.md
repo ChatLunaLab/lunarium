@@ -10,8 +10,8 @@ Status: implemented
 
 签到插件只是账本的一个轻量使用者：自己不保存余额，只基于 `chatluna_currency` 的原语实现（[货币系统](./2026-12-14-currency-system.zh.md)）。
 
-- **注入：** `chatluna_currency`、`model`、`database`、`koishi`。账本类型来自对 `chatluna-plugin-currency` 的纯类型导入；按货币插件包笔记，它会改为 peer 依赖。
-- **指令：** `chatluna.currency.checkin`，别名 `签到`、`checkin`、`signin`。
+- **注入：** `chatluna_currency`、`model`、`database`。账本类型来自对 `chatluna-plugin-currency` 的纯类型导入；按货币插件包笔记，它会改为 peer 依赖。指令在 `src/commands.ts` 中通过 `ctx.inject(['koishi'], ...)` 注册；注入后的上下文没有 `ctx.command` 时打一条 error 日志，而不是静默跳过注册。
+- **指令：** 通过注入的 Koishi 上下文调用 `ctx.command('chatluna.currency.checkin')` 注册，别名 `签到`、`checkin`、`signin`。
   - 账户为 `user:<koishi uid>`；会话没有用户 id 时回复 `.no-user`。
   - 作用域来自 `chatluna_currency.resolveSessionScope(session)`，签到跟随账本的全局、按群或联盟作用域设置。
   - 回复使用 `src/locales/{zh,en}.yml` 里的 `.already`、`.success`、`.success-bonus`。

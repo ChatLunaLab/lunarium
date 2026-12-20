@@ -1,6 +1,6 @@
 {
   "name": "chatluna-plugin-currency-checkin",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Daily check-in rewards with streak bonuses for ChatLuna currency.",
   "type": "module",
   "license": "MIT",
@@ -15,7 +15,8 @@
   },
   "files": [
     "lib",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "keywords": [
     "chatluna-plugin",
@@ -52,6 +53,11 @@
     "cordis": "^4.0.0-rc.12",
     "koishi": "*"
   },
+  "peerDependenciesMeta": {
+    "koishi": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@cordisjs/plugin-database": "^4.2.0",
     "@cordisjs/plugin-timer": "^1.1.4",
@@ -69,7 +75,9 @@
       "required": [
         "chatluna_currency",
         "model",
-        "database",
+        "database"
+      ],
+      "optional": [
         "koishi"
       ]
     }

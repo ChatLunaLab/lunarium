@@ -10,8 +10,8 @@ Status: implemented
 
 The plugin is a thin consumer of the ledger. It holds no balance of its own and is built only on `chatluna_currency` primitives ([currency system](./2026-12-14-currency-system.en.md)).
 
-- **Injection:** `chatluna_currency`, `model`, `database` and `koishi`. Ledger types come from a type-only import of `chatluna-plugin-currency`, which becomes a peer dependency under the currency pack note.
-- **Command:** `chatluna.currency.checkin`, with aliases `签到`, `checkin` and `signin`.
+- **Injection:** `chatluna_currency`, `model` and `database`. Ledger types come from a type-only import of `chatluna-plugin-currency`, which becomes a peer dependency under the currency pack note. Commands register from `src/commands.ts` via `ctx.inject(['koishi'], ...)`; if the injected context has no `ctx.command`, it logs an error instead of silently skipping registration.
+- **Command:** registered with `ctx.command('chatluna.currency.checkin')` on the injected Koishi context, with aliases `签到`, `checkin` and `signin`.
   - The account is `user:<koishi uid>`. A session without a user id replies `.no-user`.
   - The scope comes from `chatluna_currency.resolveSessionScope(session)`, so check-in follows the ledger's global, per-guild or alliance scope setting.
   - Replies use `.already`, `.success` and `.success-bonus` from `src/locales/{zh,en}.yml`.
