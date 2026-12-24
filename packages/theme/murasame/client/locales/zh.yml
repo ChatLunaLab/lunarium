@@ -1,0 +1,14 @@
+mascot:
+  show: 右下角丛雨贴图
+  showDescription: 在页面右下角显示丛雨透明立绘，鼠标靠近时自动轻隐避让。
+  size: 贴图尺寸
+  sizeDescription: 调整右下角立绘的显示大小。
+  sizeSm: 小
+  sizeMd: 中
+  sizeLg: 大
+  opacity: 贴图透明度
+  opacityDescription: 调整立绘不透明度以平衡氛围与页面可读性。
+  customUrl: 自定义贴图链接
+  customUrlDescription: 可选填写外部图片 URL 或 Data URL 替换内置立绘，留空恢复默认。
+  customUrlPlaceholder: https://...（留空使用内置立绘）
+  reset: 恢复默认

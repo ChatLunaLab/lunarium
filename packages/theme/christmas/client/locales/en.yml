@@ -1,0 +1,20 @@
+festive:
+  snow: Gentle snowfall
+  snowDescription: Render lightweight GPU-composited drifting snowflakes; respects reduced-motion preferences.
+  garland: Top pine garland & lights
+  garlandDescription: Hang a holly pine garland with alternately twinkling bulbs along the top edge, clearing desktop titlebars.
+  controls: Festive UI controls
+  controlsDescription: Cap primary buttons with snow, pin a holly sprig on the active sidebar item, and put a Santa hat on the logo.
+  mascot: Holiday corner illustration
+  mascotDescription: Display the transparent Christmas kitten & tree artwork at the bottom-right corner; fades when hovered.
+  size: Illustration size
+  sizeDescription: Adjust the corner illustration display size.
+  sizeSm: Small
+  sizeMd: Medium
+  sizeLg: Large
+  opacity: Illustration opacity
+  opacityDescription: Tune transparency to balance festive mood and readability.
+  customUrl: Custom illustration URL
+  customUrlDescription: Optional external image URL or data URL to replace the bundled holiday artwork. Leave blank for default.
+  customUrlPlaceholder: https://... (leave empty for bundled artwork)
+  reset: Reset

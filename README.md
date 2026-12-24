@@ -32,6 +32,12 @@ These packages are focused, self-contained extensions co-maintained by the ChatL
 - [Platform Requests WebUI (`chatluna-plugin-platform-requests-webui`)](./packages/plugin/platform-requests-webui) — WebUI console for live pending friend/group request approval and visual rule management
 - [Shared Memory WebUI (`chatluna-plugin-shared-memory-webui`)](./packages/plugin/shared-memory-webui) — WebUI management console for sharing groups, linked user accounts, and memory migration
 
+### Themes
+
+- [Murasame Theme (`chatluna-plugin-theme-murasame`)](./packages/theme/murasame) — Clean monochrome WebUI theme with Murasame emerald-mint accents and a bottom-right corner illustration
+- [Gemini-chan Theme (`chatluna-plugin-theme-gemini`)](./packages/theme/gemini) — Clean monochrome WebUI theme with Gemini starlight blue-violet accents and a bottom-right Gemini-chan illustration
+- [Christmas Theme (`chatluna-plugin-theme-christmas`)](./packages/theme/christmas) — Festive Christmas WebUI theme with evergreen & holly palettes, themed UI controls, top garland lights, snowfall, and a holiday corner illustration
+
 ## History
 
 Most packages here originated either from the [ChatLuna](https://github.com/ChatLunaLab/chatluna) core repository or from earlier standalone repositories (`chatluna-puppeteer`, `chatluna-market-info`). They were consolidated into Lunarium with their commit history preserved so users can install only the capabilities they need.

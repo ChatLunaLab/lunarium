@@ -1,0 +1,14 @@
+mascot:
+  show: Murasame corner artwork
+  showDescription: Display the transparent Murasame illustration at the bottom-right corner; fades gently when hovered.
+  size: Artwork size
+  sizeDescription: Adjust the corner illustration display size.
+  sizeSm: Small
+  sizeMd: Medium
+  sizeLg: Large
+  opacity: Artwork opacity
+  opacityDescription: Tune transparency to balance atmosphere and readability.
+  customUrl: Custom artwork URL
+  customUrlDescription: Optional external image URL or data URL to replace the bundled artwork. Leave blank for default.
+  customUrlPlaceholder: https://... (leave empty for bundled artwork)
+  reset: Reset

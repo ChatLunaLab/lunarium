@@ -1,0 +1,85 @@
+{
+  "name": "chatluna-plugin-theme-gemini",
+  "version": "0.1.0",
+  "description": "Gemini-chan inspired ChatLuna WebUI theme with starlight blue-violet accents, clean monochrome surfaces, and a bottom-right catgirl illustration.",
+  "type": "module",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json",
+    "./client": {
+      "types": "./client/index.ts",
+      "default": "./client/index.ts"
+    }
+  },
+  "files": [
+    "lib",
+    "dist",
+    "client",
+    "src",
+    "README.md"
+  ],
+  "keywords": [
+    "chatluna-plugin",
+    "chatluna",
+    "theme",
+    "gemini",
+    "webui"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChatLunaLab/lunarium.git",
+    "directory": "packages/theme/gemini"
+  },
+  "bugs": {
+    "url": "https://github.com/ChatLunaLab/lunarium/issues"
+  },
+  "homepage": "https://github.com/ChatLunaLab/lunarium/tree/main/packages/theme/gemini#readme",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "yarn yakumo build",
+    "clean": "yarn yakumo clean",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src client"
+  },
+  "peerDependencies": {
+    "@chatluna/schema": "^2.0.0-alpha.0",
+    "@chatluna/ui-server": "^2.0.0-alpha.0",
+    "chatluna": "^2.0.0-alpha.0",
+    "cordis": "^4.0.0-rc.12"
+  },
+  "devDependencies": {
+    "@chatluna/schema": "workspace:*",
+    "@chatluna/ui-client": "workspace:*",
+    "@chatluna/ui-kit": "workspace:*",
+    "@chatluna/ui-server": "workspace:*",
+    "@chatluna/ui-storage": "workspace:*",
+    "@types/node": "^24.13.3",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "cordis": "^4.0.0-rc.12",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  },
+  "cordis": {
+    "description": {
+      "zh": "极其猫主题：保留纯净黑白基底，搭配星辰蓝紫主色、主按钮星辰渐变与右下角极其猫立绘。",
+      "en": "Gemini-chan theme: clean monochrome light/dark surfaces paired with starlight blue-violet accents and a bottom-right Gemini-chan illustration."
+    },
+    "service": {
+      "required": [
+        "chatluna_webui"
+      ]
+    }
+  },
+  "chatluna": {
+    "category": "webui"
+  }
+}

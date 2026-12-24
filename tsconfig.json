@@ -42,6 +42,15 @@
     },
     {
       "path": "packages/plugin/character-world-webui"
+    },
+    {
+      "path": "packages/theme/murasame"
+    },
+    {
+      "path": "packages/theme/gemini"
+    },
+    {
+      "path": "packages/theme/christmas"
     }
   ]
 }

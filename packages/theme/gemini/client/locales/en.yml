@@ -1,0 +1,16 @@
+mascot:
+  show: Gemini-chan corner artwork
+  showDescription: Display the transparent Gemini-chan catgirl illustration at the bottom-right corner; fades gently when hovered.
+  glow: Starlight gradient accents
+  glowDescription: Fill primary buttons with the blue-to-violet starlight gradient and outline the focused chat composer in the accent color.
+  size: Artwork size
+  sizeDescription: Adjust the corner illustration display size.
+  sizeSm: Small
+  sizeMd: Medium
+  sizeLg: Large
+  opacity: Artwork opacity
+  opacityDescription: Tune transparency to balance atmosphere and readability.
+  customUrl: Custom artwork URL
+  customUrlDescription: Optional external image URL or data URL to replace the bundled artwork. Leave blank for default.
+  customUrlPlaceholder: https://... (leave empty for bundled artwork)
+  reset: Reset
