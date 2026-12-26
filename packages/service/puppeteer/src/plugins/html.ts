@@ -56,7 +56,7 @@ export function html(ctx: Context) {
       if (!element) throw new Error(`Screenshot selector not found: ${attrs.selector}`)
       return await ctx.puppeteer.screenshot(page, element)
     } finally {
-      await page.close()
+      if (!page.isClosed()) await page.close().catch(() => {})
     }
   })
 }

@@ -1,6 +1,6 @@
 {
   "name": "chatluna-plugin-puppeteer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Puppeteer browser, HTML, SVG and Canvas services for ChatLuna, based on koishi-plugin-puppeteer-without-canvas",
   "type": "module",
   "license": "MIT",

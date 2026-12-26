@@ -68,7 +68,7 @@ export function tools(ctx: Context) {
           file_path: resolve((await storage.localPath(file.id))!)
         }
       } finally {
-        await page.close()
+        if (!page.isClosed()) await page.close().catch(() => {})
       }
     },
     render: {

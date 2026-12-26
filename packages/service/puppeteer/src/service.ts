@@ -36,7 +36,16 @@ export default class Puppeteer extends Service {
   }
 
   async [Service.init]() {
+    this.ctx.on('internal/plugin', (fiber) => {
+      if (fiber === this.ctx.fiber && fiber.uid === null) {
+        this.session.abortPending()
+      }
+    })
     this.ctx.effect(() => () => this.session.dispose())
+    if (this.ctx.fiber.uid === null) {
+      this.session.abortPending()
+      return
+    }
     if (!this.config.immediateClose) await this.session.start()
   }
 
@@ -76,7 +85,7 @@ export default class Puppeteer extends Service {
       else await injectDefaultFont(page, this.ctx, this.config)
       return page
     } catch (error) {
-      await page.close()
+      if (!page.isClosed()) await page.close().catch(() => {})
       throw error
     }
   }
@@ -90,7 +99,7 @@ export default class Puppeteer extends Service {
       if (callback) return await callback(page, (handle) => this.screenshot(page, handle))
       return await this.screenshot(page, await page.$('body'))
     } finally {
-      await page.close()
+      if (!page.isClosed()) await page.close().catch(() => {})
     }
   }
 

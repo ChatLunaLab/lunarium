@@ -1,3 +1,4 @@
+import { type ChildProcess, execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -9,8 +10,118 @@ import type { Context } from 'cordis'
 import type {} from '@cordisjs/plugin-http'
 import { type Config, connectionOptions } from './config'
 
+const CLOSE_TIMEOUT_MS = 5000
+const FORCE_EXIT_WAIT_MS = 2000
+const HEALTH_PROBE_TIMEOUT_MS = 5000
+
+const activeProcesses = new Set<ChildProcess>()
+const pendingDisposals = new Set<Promise<void>>()
+let exitHookRegistered = false
+
+function ensureExitHook() {
+  if (exitHookRegistered) return
+  exitHookRegistered = true
+  process.once('exit', () => {
+    for (const proc of activeProcesses) {
+      forceKillProcess(proc)
+    }
+    activeProcesses.clear()
+  })
+}
+
+function trackProcess(proc: ChildProcess | null | undefined) {
+  if (!proc) return
+  ensureExitHook()
+  activeProcesses.add(proc)
+  proc.once('exit', () => {
+    activeProcesses.delete(proc)
+  })
+}
+
+function isProcessAlive(proc: ChildProcess | null | undefined): boolean {
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null || !proc.pid) return false
+  try {
+    process.kill(proc.pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException)?.code !== 'ESRCH'
+  }
+}
+
+function forceKillProcess(proc: ChildProcess | null | undefined) {
+  if (!proc || !proc.pid || !isProcessAlive(proc)) return
+  try {
+    if (process.platform === 'win32') {
+      try {
+        execFileSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { stdio: 'ignore' })
+      } catch {
+        proc.kill('SIGKILL')
+      }
+    } else {
+      try {
+        process.kill(-proc.pid, 'SIGKILL')
+      } catch {
+        proc.kill('SIGKILL')
+      }
+    }
+  } catch {
+    // Process may have exited concurrently.
+  }
+}
+
+async function waitForProcessExit(proc: ChildProcess, timeoutMs: number) {
+  if (!isProcessAlive(proc)) return
+  await new Promise<void>((resolveExit) => {
+    const timer = globalThis.setTimeout(() => {
+      proc.off('exit', onExit)
+      resolveExit()
+    }, timeoutMs)
+    timer.unref?.()
+    const onExit = () => {
+      globalThis.clearTimeout(timer)
+      resolveExit()
+    }
+    proc.once('exit', onExit)
+    if (!isProcessAlive(proc)) {
+      proc.off('exit', onExit)
+      onExit()
+    }
+  })
+}
+
+async function withTimeout<T>(task: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof globalThis.setTimeout> | undefined
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = globalThis.setTimeout(() => reject(new Error(message)), timeoutMs)
+    timer.unref?.()
+  })
+  // Suppress late rejections from the losing task if the timeout wins.
+  task.catch(() => {})
+  try {
+    return await Promise.race([task, timeout])
+  } finally {
+    if (timer !== undefined) globalThis.clearTimeout(timer)
+  }
+}
+
+async function waitForPendingDisposals(signal: AbortSignal) {
+  while (pendingDisposals.size > 0) {
+    signal.throwIfAborted()
+    const snapshot = [...pendingDisposals]
+    await new Promise<void>((resolveWait, rejectWait) => {
+      const onAbort = () => rejectWait(signal.reason)
+      signal.addEventListener('abort', onAbort, { once: true })
+      Promise.allSettled(snapshot).then(() => {
+        signal.removeEventListener('abort', onAbort)
+        resolveWait()
+      })
+    })
+  }
+}
+
 interface Connection {
   browser: Browser
+  proc: ChildProcess | null
   newPage: Browser['newPage']
   createContext: Browser['createBrowserContext']
   pages: Set<Page>
@@ -22,6 +133,7 @@ export class BrowserSession {
   private connection?: Connection
   private queue: Promise<unknown> = Promise.resolve()
   private readonly abort = new AbortController()
+  private disposing?: Promise<void>
 
   constructor(
     private ctx: Context,
@@ -57,22 +169,51 @@ export class BrowserSession {
 
   health() {
     return this.run(async () => {
-      try {
-        if (this.connection?.browser.connected) {
-          await this.connection.browser.version()
-          return
+      const connection = this.connection
+      if (connection) {
+        try {
+          if (
+            connection.browser.connected &&
+            (this.config.remote || !connection.proc || isProcessAlive(connection.proc))
+          ) {
+            await this.probe(connection.browser)
+            return
+          }
+        } catch (error) {
+          this.ctx.logger.warn('Browser health check failed: %s', error)
         }
-      } catch (error) {
-        this.ctx.logger.warn('Browser health check failed: %s', error)
+        await this.close()
+        if (!this.config.enableReconnect) {
+          throw new Error('Browser disconnected; automatic reconnect is disabled')
+        }
       }
-      await this.close()
       await this.connect()
     })
   }
 
+  abortPending(reason = new Error('Browser service disposed')) {
+    if (!this.abort.signal.aborted) {
+      this.abort.abort(reason)
+    }
+  }
+
   dispose() {
-    this.abort.abort(new Error('Browser service disposed'))
-    return this.queue.then(() => this.close())
+    if (this.disposing) return this.disposing
+    this.abortPending()
+    const task = (async () => {
+      // Tear down any existing browser first so a stuck CDP call in `this.queue` cannot deadlock disposal.
+      await this.close()
+      await this.queue.catch(() => {})
+      await this.close()
+    })()
+    this.disposing = task
+    if (!this.config.remote) {
+      pendingDisposals.add(task)
+      task.finally(() => {
+        pendingDisposals.delete(task)
+      })
+    }
+    return task
   }
 
   private run<T>(callback: () => Promise<T>): Promise<T> {
@@ -84,19 +225,61 @@ export class BrowserSession {
     return result
   }
 
+  private async probe(browser: Browser) {
+    const timeoutMs =
+      this.config.defaultTimeout > 0
+        ? Math.min(this.config.defaultTimeout, HEALTH_PROBE_TIMEOUT_MS)
+        : HEALTH_PROBE_TIMEOUT_MS
+    await withTimeout(
+      (async () => {
+        if (typeof browser.target === 'function') {
+          const target = browser.target()
+          if (target && typeof target.createCDPSession === 'function') {
+            const client = await target.createCDPSession()
+            try {
+              await client.send('Browser.getVersion')
+            } finally {
+              await client.detach().catch(() => {})
+            }
+            return
+          }
+        }
+        await browser.version()
+      })(),
+      timeoutMs,
+      'Browser health check timed out'
+    )
+  }
+
   private async connect(): Promise<Connection> {
-    if (this.connection?.browser.connected) return this.connection
+    if (
+      this.connection?.browser.connected &&
+      (this.config.remote || !this.connection.proc || isProcessAlive(this.connection.proc))
+    ) {
+      return this.connection
+    }
     if (this.connection && !this.config.enableReconnect)
       throw new Error('Browser disconnected; automatic reconnect is disabled')
     await this.close()
     for (let attempt = 1; ; attempt++) {
       this.abort.signal.throwIfAborted()
       try {
+        if (!this.config.remote) {
+          await waitForPendingDisposals(this.abort.signal)
+          this.abort.signal.throwIfAborted()
+        }
         const browser = this.config.remote
           ? await puppeteer.connect(connectionOptions(this.config))
           : await this.launch()
+        const proc = !this.config.remote && typeof browser.process === 'function' ? browser.process() : null
+        trackProcess(proc)
+        if (this.abort.signal.aborted) {
+          await this.teardownBrowser(browser, proc)
+          this.abort.signal.throwIfAborted()
+        }
         const connection: Connection = {
           browser,
+          proc,
           newPage: browser.newPage.bind(browser),
           createContext: browser.createBrowserContext.bind(browser),
           pages: new Set(),
@@ -108,7 +291,7 @@ export class BrowserSession {
         browser.createBrowserContext = (options) => this.context(options)
         return connection
       } catch (error) {
-        if (attempt >= this.config.maxReconnectRetries) throw error
+        if (this.abort.signal.aborted || attempt >= this.config.maxReconnectRetries) throw error
         this.ctx.logger.warn(
           'Browser connection failed, retrying (%d/%d): %s',
           attempt,
@@ -131,14 +314,30 @@ export class BrowserSession {
       ? resolve(this.config.TempUserDataDir || join(tmpdir(), '.chatluna-puppeteer-userDataDir'))
       : undefined
     if (userDataDir) await mkdir(userDataDir, { recursive: true })
-    return puppeteer.launch({
-      executablePath: this.executable,
-      headless: this.config.headless,
-      args,
-      userDataDir,
-      defaultViewport: this.config.defaultViewport,
-      acceptInsecureCerts: this.config.ignoreHTTPSErrors
-    })
+    // Link abort only for the launch phase so mid-launch disposal or failed startups kill the process immediately,
+    // while already-running browsers still get a graceful close attempt before force-kill fallback.
+    const launchAbort = new AbortController()
+    const forwardAbort = () => launchAbort.abort(this.abort.signal.reason)
+    if (this.abort.signal.aborted) {
+      this.abort.signal.throwIfAborted()
+    }
+    this.abort.signal.addEventListener('abort', forwardAbort, { once: true })
+    try {
+      return await puppeteer.launch({
+        executablePath: this.executable,
+        headless: this.config.headless,
+        args,
+        userDataDir,
+        defaultViewport: this.config.defaultViewport,
+        acceptInsecureCerts: this.config.ignoreHTTPSErrors,
+        signal: launchAbort.signal
+      })
+    } catch (error) {
+      launchAbort.abort(error)
+      throw error
+    } finally {
+      this.abort.signal.removeEventListener('abort', forwardAbort)
+    }
   }
 
   private context(options?: BrowserContextOptions) {
@@ -152,6 +351,7 @@ export class BrowserSession {
       context.close = async () => {
         await close()
         connection.contexts.delete(context)
+        if (!this.config.immediateClose || this.abort.signal.aborted) return
         await this.run(() => this.closeIfIdle(connection))
       }
       return context
@@ -162,7 +362,7 @@ export class BrowserSession {
     connection.pages.add(page)
     page.once('close', () => {
       connection.pages.delete(page)
-      if (this.abort.signal.aborted) return
+      if (!this.config.immediateClose || this.abort.signal.aborted) return
       this.run(() => this.closeIfIdle(connection)).catch((error) =>
         this.ctx.logger.warn('Idle browser cleanup failed: %s', error)
       )
@@ -178,9 +378,33 @@ export class BrowserSession {
       connection.contexts.size
     )
       return
+    if (!connection.browser.connected) {
+      await this.close()
+      return
+    }
     // A popup or an externally opened tab is not ours to retire.
     if ((await connection.browser.pages()).some((page) => page.url() !== 'about:blank')) return
     await this.close()
+  }
+
+  private async teardownBrowser(browser: Browser, proc: ChildProcess | null) {
+    if (this.config.remote) {
+      await browser.disconnect().catch(() => {})
+      return
+    }
+    try {
+      await withTimeout(browser.close(), CLOSE_TIMEOUT_MS, 'Browser close timed out')
+    } catch (error) {
+      this.ctx.logger.warn('Browser graceful close failed, forcing termination: %s', error)
+      await browser.disconnect().catch(() => {})
+    }
+    if (proc && isProcessAlive(proc)) {
+      forceKillProcess(proc)
+      await waitForProcessExit(proc, FORCE_EXIT_WAIT_MS)
+    }
+    if (proc && !isProcessAlive(proc)) {
+      activeProcesses.delete(proc)
+    }
   }
 
   private async close() {
@@ -188,7 +412,7 @@ export class BrowserSession {
     if (!connection) return
     this.connection = undefined
     if (!this.config.remote) {
-      await connection.browser.close()
+      await this.teardownBrowser(connection.browser, connection.proc)
       return
     }
     try {
