@@ -90,7 +90,7 @@
     },
     "service": {
       "required": [
-        "chatluna_character_world",
+        "chatluna:character_world",
         "chatluna:webui"
       ],
       "optional": [

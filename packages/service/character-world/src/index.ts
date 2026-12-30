@@ -67,15 +67,15 @@ export const inject = {
     'database',
     'model',
     'chatluna:presets',
-    'character',
+    'chatluna:character',
     'engines',
     'chat',
     'chatluna:chat_observer',
     'chatluna:core',
     'chatluna:prompt',
     'tools',
-    'memory',
-    'schedule',
+    'chatluna:memory',
+    'chatluna:schedule',
     'sessions',
     'chatluna:routing'
   ]

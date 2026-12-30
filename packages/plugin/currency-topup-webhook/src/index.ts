@@ -68,7 +68,9 @@ const WebhookBodySchema: Schema<Omit<WebhookBody, 'grant'> & { grant?: unknown }
 
 export function signWebhook(secret: string, timestamp: string | number, rawBody: string | Buffer): string {
   const bodyStr = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : rawBody
-  const digest = createHmac('sha256', secret).update(`${String(timestamp)}.${bodyStr}`).digest('hex')
+  const digest = createHmac('sha256', secret)
+    .update(`${String(timestamp)}.${bodyStr}`)
+    .digest('hex')
   return `sha256=${digest}`
 }
 
@@ -133,8 +135,7 @@ export function createWebhookProvider(config: Config): TopupProvider {
         const { grant: rawGrant, ...rest } = WebhookBodySchema(
           parsed as Omit<WebhookBody, 'grant'> & { grant?: unknown }
         )
-        const grant =
-          rawGrant !== undefined ? GrantSchema(rawGrant as NonNullable<WebhookBody['grant']>) : undefined
+        const grant = rawGrant !== undefined ? GrantSchema(rawGrant as NonNullable<WebhookBody['grant']>) : undefined
         body = {
           ...rest,
           ...(grant ? { grant } : {})
@@ -185,9 +186,9 @@ export function createWebhookProvider(config: Config): TopupProvider {
 }
 
 export const name = 'chatluna-currency-topup-webhook'
-export const inject = ['chatluna_currency_topup']
+export const inject = ['chatluna:currency_topup']
 
 export function apply(ctx: Context, config: Config): void {
-  const dispose = ctx.chatluna_currency_topup.provider(createWebhookProvider(config))
+  const dispose = ctx.chatluna.currency_topup.provider(createWebhookProvider(config))
   ctx.effect(() => dispose)
 }

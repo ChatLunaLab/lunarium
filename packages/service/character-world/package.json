@@ -113,6 +113,7 @@
     "@chatluna/utils": "workspace:*",
     "@cordisjs/database": "^4.2.0",
     "@types/node": "^24.13.3",
+    "chatluna": "^2.0.0-alpha.0",
     "cordis": "^4.0.0-rc.16"
   },
   "cordis": {
@@ -121,20 +122,20 @@
       "en": "Character living world service: multi-character co-living/neighborhood, room objects with plugin spatialization, zero-LLM Utility AI, hybrid daily schedules, and preset-coupled autonomous life."
     },
     "service": {
-      "implements": ["chatluna_character_world"],
+      "implements": ["chatluna:character_world"],
       "optional": [
         "database",
         "model",
         "chatluna:presets",
-        "character",
+        "chatluna:character",
         "engines",
         "chat",
         "chatluna:chat_observer",
         "chatluna:core",
         "chatluna:prompt",
         "tools",
-        "memory",
-        "schedule",
+        "chatluna:memory",
+        "chatluna:schedule",
         "chatluna:routing"
       ]
     }

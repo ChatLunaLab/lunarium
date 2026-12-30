@@ -93,14 +93,14 @@
     },
     "service": {
       "required": [
-        "chatluna_currency",
+        "chatluna:currency",
         "chatluna:webui",
         "chatluna:config",
         "koishi",
         "permissions"
       ],
       "optional": [
-        "chatluna_currency_topup"
+        "chatluna:currency_topup"
       ]
     }
   },

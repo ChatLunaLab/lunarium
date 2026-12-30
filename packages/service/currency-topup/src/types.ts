@@ -116,9 +116,11 @@ export interface ResolveOrderPatch {
   note?: string
 }
 
+export type {} from 'chatluna/namespace'
+
 declare module 'cordis' {
   interface Context {
-    chatluna_currency_topup: CurrencyTopupService
+    'chatluna:currency_topup': CurrencyTopupService
   }
 
   interface Events {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { Context } from 'cordis'
+import { installNamespace } from 'chatluna/namespace'
 import {
   CharacterWorldService,
   type CharacterWorldServiceConfig,
@@ -24,7 +25,7 @@ const TEST_CONFIG: CharacterWorldServiceConfig = {
 }
 
 function createService() {
-  const ctx = new Context()
+  const ctx = installNamespace(new Context())
   const service = new CharacterWorldService(ctx, TEST_CONFIG)
   return { ctx, service }
 }
@@ -271,9 +272,7 @@ test('pluggable external real-device driver (e.g. future computer_use) integrate
     description: 'Mock real desktop driver',
     supportedKinds: ['computer'],
     availability: () => ({ available: true, resolvedTarget: 'desktop:local' }),
-    capabilities: () => [
-      { id: 'screenshot', label: '截屏查看', description: '读取真实屏幕', effect: 'read' }
-    ],
+    capabilities: () => [{ id: 'screenshot', label: '截屏查看', description: '读取真实屏幕', effect: 'read' }],
     inspect: async () => ({
       ok: true,
       usedMode: 'device',
@@ -328,12 +327,7 @@ test('surgical schedule block update/regeneration, activity reroll, and room reg
   })
   const snap = await service.commitDraft(draft, dayNow)
 
-  const editRes = await service.updateScheduleBlock(
-    'luna',
-    2,
-    { activity: '和朋友喝下午茶', mood: '开心' },
-    dayNow
-  )
+  const editRes = await service.updateScheduleBlock('luna', 2, { activity: '和朋友喝下午茶', mood: '开心' }, dayNow)
   assert.equal(editRes.ok, true)
   assert.equal(editRes.record?.blocks[2]?.activity, '和朋友喝下午茶')
 

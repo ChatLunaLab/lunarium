@@ -182,7 +182,7 @@ describe('chatluna-plugin-platform-requests', () => {
   })
 
   it('auto-approves via rule, resolves owner DM wake, and respects before-handle veto', async () => {
-    const ctx = new Context()
+    const ctx = installNamespace(new Context())
     const handleFriendRequest = vi.fn(async () => {})
     const wake = vi.fn(async () => {})
     const settled = vi.fn()

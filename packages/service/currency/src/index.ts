@@ -25,13 +25,13 @@ export const inject = ['model', 'database', 'std:timer']
 
 export function apply(ctx: Context, config: Config): void {
   ctx.use(CurrencyService, config)
-  ctx.inject(['chatluna_currency', 'koishi'], (kCtx) => {
+  ctx.inject(['chatluna:currency', 'koishi'], (kCtx) => {
     const i18n = (kCtx as unknown as { i18n?: { define(locale: string, dict: unknown): void } }).i18n
     i18n?.define('zh', zh)
     i18n?.define('zh-CN', zh)
     i18n?.define('en', en)
     i18n?.define('en-US', en)
-    applyPricing(kCtx, kCtx.chatluna_currency)
-    applyCommands(kCtx, kCtx.chatluna_currency)
+    applyPricing(kCtx, kCtx.chatluna.currency)
+    applyCommands(kCtx, kCtx.chatluna.currency)
   })
 }

@@ -38,7 +38,7 @@ export default class SharedMemoryService extends Service {
   private identityBindings: UserIdentityBinding[] = []
 
   constructor(ctx: Context, config: Config) {
-    super(ctx, 'chatluna_shared_memory')
+    super(ctx, 'chatluna:shared_memory')
     this.configGroups = (config.groups ?? []).map((group) => ({ ...group, source: 'config' }))
     this.configBindings = (config.userBindings ?? []).map((binding) => ({ ...binding, source: 'config' }))
     extendSharedMemoryTables(ctx)
@@ -286,13 +286,23 @@ export default class SharedMemoryService extends Service {
   static override name = 'chatluna-shared-memory'
   static inject = {
     required: ['satori'],
-    optional: ['memory', 'character', 'chat', 'chatluna:chat_observer', 'chatluna:identity', 'database', 'model']
+    optional: [
+      'chatluna:memory',
+      'chatluna:character',
+      'chat',
+      'chatluna:chat_observer',
+      'chatluna:identity',
+      'database',
+      'model'
+    ]
   }
 }
 
+export type {} from 'chatluna/namespace'
+
 declare module 'cordis' {
   interface Context {
-    chatluna_shared_memory: SharedMemoryService
+    'chatluna:shared_memory': SharedMemoryService
   }
   interface Events {
     'shared-memory/change'(): void

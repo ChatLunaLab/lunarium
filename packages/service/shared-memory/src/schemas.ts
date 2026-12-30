@@ -6,9 +6,9 @@ import { BOTS_SCHEMA_NAME } from './config'
 
 /** Register live dynamic schema for picking member bots in SchemaForm. */
 export function registerSharedMemorySchemas(ctx: Context): void {
-  ctx.inject(['schemas'], (scoped) => {
-    scoped.schemas.define(BOTS_SCHEMA_NAME, () => buildBotChoiceSchema(scoped))
-    const invalidate = () => scoped.schemas.invalidate(BOTS_SCHEMA_NAME)
+  ctx.inject(['chatluna:schemas'], (scoped) => {
+    scoped.chatluna.schemas.define(BOTS_SCHEMA_NAME, () => buildBotChoiceSchema(scoped))
+    const invalidate = () => scoped.chatluna.schemas.invalidate(BOTS_SCHEMA_NAME)
     scoped.on('bot-added', () => queueMicrotask(invalidate))
     scoped.on('bot-removed', invalidate)
     scoped.on('bot-status-updated', invalidate)

@@ -41,12 +41,12 @@ export const name = 'chatluna-shared-memory'
 export const inject = {
   required: ['satori'],
   optional: [
-    'memory',
-    'character',
+    'chatluna:memory',
+    'chatluna:character',
     'chat',
     'chatluna:chat_observer',
     'chatluna:identity',
-    'schemas',
+    'chatluna:schemas',
     'database',
     'model',
     'koishi'
@@ -56,7 +56,7 @@ export const inject = {
 export function apply(ctx: Context, config: Config) {
   ctx.use(SharedMemoryService, config)
   registerSharedMemorySchemas(ctx)
-  ctx.inject(['chatluna_shared_memory'], (scoped) => {
-    registerSharedMemoryCommands(scoped, scoped.chatluna_shared_memory)
+  ctx.inject(['chatluna:shared_memory'], (scoped) => {
+    registerSharedMemoryCommands(scoped, scoped.chatluna.shared_memory)
   })
 }

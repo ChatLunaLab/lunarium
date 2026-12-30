@@ -152,7 +152,7 @@ export interface ObjectDriverAvailability {
 /**
  * Pluggable object execution driver interface.
  * External plugins (such as future real-device / `computer_use` / browser / IoT plugins)
- * register via `ctx.chatluna_character_world.registerObjectDriver(driver)` with zero core edits.
+ * register via `ctx.chatluna.character_world.registerObjectDriver(driver)` with zero core edits.
  */
 export interface WorldObjectDriver {
   readonly id: string

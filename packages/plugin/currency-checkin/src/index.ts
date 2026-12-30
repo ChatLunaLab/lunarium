@@ -11,7 +11,7 @@ export { Config } from './config'
 export { formatDateInTimeZone, performCheckin, previousDate } from './checkin'
 
 export const name = 'chatluna-currency-checkin'
-export const inject = ['chatluna_currency', 'model', 'database']
+export const inject = ['chatluna:currency', 'model', 'database']
 
 export function apply(ctx: Context, config: Config): void {
   ctx.model.extend(

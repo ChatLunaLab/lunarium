@@ -46,7 +46,7 @@ export class CurrencyTopupService extends Service {
     ctx: Context,
     public readonly config: Config
   ) {
-    super(ctx, 'chatluna_currency_topup')
+    super(ctx, 'chatluna:currency_topup')
   }
 
   async [Service.init](): Promise<void> {
@@ -462,14 +462,14 @@ export class CurrencyTopupService extends Service {
       throw new TopupError(400, `Order ${order.id} is missing account or grant details`)
     }
     const key = `topup:${order.id}`
-    const applied = await this.ctx.chatluna_currency.gain(order.account, order.grantAmount, {
+    const applied = await this.ctx.chatluna.currency.gain(order.account, order.grantAmount, {
       currency: order.grantCurrency,
       scope: order.grantScope,
       source: `topup:${order.provider}`,
       reason: order.note ?? (order.sku ? `topup ${order.sku}` : 'topup'),
       key
     })
-    const entry = await this.ctx.chatluna_currency.entry({ key })
+    const entry = await this.ctx.chatluna.currency.entry({ key })
     const now = new Date()
     const credited: Order = {
       ...order,

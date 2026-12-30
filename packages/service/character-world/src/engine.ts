@@ -42,8 +42,8 @@ export const WorldEngineConfigSchema = Schema.object({
 /**
  * Mounts Tier 2 character-engine integration:
  * 1. High-priority rhythm provider (`order: -10`) honoring sleep lock AND groggy wake-up grace window.
- * 2. Baseline-backed `mood` & `doing` variables via `ctx.character.variable(..., { baseline })`.
- * 3. `<plan>` action element + `world_*` tools allowed in `delegate` mode via `ctx.character.allowTool()`.
+ * 2. Baseline-backed `mood` & `doing` variables via `ctx.chatluna.character.variable(..., { baseline })`.
+ * 3. `<plan>` action element + `world_*` tools allowed in `delegate` mode via `ctx.chatluna.character.allowTool()`.
  * 4. Compact `<world>` + `<plan>` + sleep/delivery/world-log injection into `turn.data.sections`.
  */
 export function mountCharacterWorldIntegration(ctx: Context, service: CharacterWorldService): void {
@@ -77,12 +77,12 @@ export function mountCharacterWorldIntegration(ctx: Context, service: CharacterW
   ctx.inject(['tools'], (scope) => {
     registerWorldTools(scope, service)
   })
-  ctx.inject(['character'], (scope) => {
-    scope.character.allowTool(WORLD_TOOLS)
+  ctx.inject(['chatluna:character'], (scope) => {
+    scope.chatluna.character.allowTool(WORLD_TOOLS)
   })
 
   // 3. Extend character engine with `world` config section, `<plan>` element, turn injection & baseline takeover
-  ctx.inject(['engines', 'character'], (scope) => {
+  ctx.inject(['engines', 'chatluna:character'], (scope) => {
     scope.engines.extend(CHARACTER_ENGINE_ID, {
       id: 'world',
       config: WorldEngineConfigSchema,
@@ -104,7 +104,7 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
   if (!agent || !presetId) return
 
   // Register baseline-backed mood & doing variables scoped to this character preset
-  const charSvc = ctx.get('character')
+  const charSvc = ctx.get('chatluna:character')
   if (charSvc) {
     charSvc.variable('mood', {
       scope: 'channel',

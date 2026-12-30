@@ -23,9 +23,9 @@ export function applyCommands(ctx: Context, config: Config): void {
           return session.text('.no-user')
         }
         const account = `user:${String(userId)}`
-        const scope = ctx.chatluna_currency.resolveSessionScope(session)
+        const scope = ctx.chatluna.currency.resolveSessionScope(session)
         const result = await performCheckin(ctx, config, account, scope)
-        const currencyName = ctx.chatluna_currency.displayName(result.currency)
+        const currencyName = ctx.chatluna.currency.displayName(result.currency)
 
         if (result.alreadyCheckedIn) {
           return session.text('.already', {

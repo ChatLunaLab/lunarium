@@ -109,9 +109,11 @@ export interface EntriesPage {
   offset?: number
 }
 
+export type {} from 'chatluna/namespace'
+
 declare module 'cordis' {
   interface Context {
-    chatluna_currency: CurrencyService
+    'chatluna:currency': CurrencyService
   }
 
   interface Events {

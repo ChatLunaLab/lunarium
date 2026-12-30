@@ -95,6 +95,7 @@
     "@cordisjs/database": "^4.2.0",
     "@satorijs/core": "^4.6.1",
     "@types/node": "^24.13.3",
+    "chatluna": "^2.0.0-alpha.0",
     "cordis": "^4.0.0-rc.16"
   },
   "cordis": {
@@ -104,7 +105,7 @@
     },
     "service": {
       "implements": [
-        "chatluna_platform_requests"
+        "chatluna:platform_requests"
       ],
       "required": [
         "satori"
@@ -112,7 +113,7 @@
       "optional": [
         "chat",
         "tools",
-        "schemas",
+        "chatluna:schemas",
         "permissions",
         "chatluna:routing",
         "database",

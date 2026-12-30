@@ -37,7 +37,7 @@ export class CurrencyService extends Service {
     ctx: Context,
     public readonly config: Config
   ) {
-    super(ctx, 'chatluna_currency')
+    super(ctx, 'chatluna:currency')
     this.ledger = new Ledger(ctx, config, this.boot)
     this.recovery = new Recovery(
       ctx,

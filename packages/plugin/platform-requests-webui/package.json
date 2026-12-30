@@ -86,7 +86,7 @@
     },
     "service": {
       "required": [
-        "chatluna_platform_requests",
+        "chatluna:platform_requests",
         "chatluna:webui",
         "permissions",
         "satori"

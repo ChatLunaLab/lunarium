@@ -92,7 +92,7 @@
         "koishi",
         "glyph",
         "tools",
-        "computer",
+        "chatluna:computer",
         "chatluna:storage"
       ]
     }

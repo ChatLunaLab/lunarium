@@ -11,18 +11,18 @@ const MAX_DESTINATION_CHOICES = 80
 
 /** Register live dynamic schemas for per-bot selection and known review destinations (including owner DM). */
 export function registerRequestSchemas(ctx: Context): void {
-  ctx.inject(['schemas'], (scoped) => {
-    scoped.schemas.define(BOT_SCHEMA_NAME, () => buildBotSchema(scoped))
-    scoped.schemas.define(DESTINATION_SCHEMA_NAME, ({ doc, path }) =>
+  ctx.inject(['chatluna:schemas'], (scoped) => {
+    scoped.chatluna.schemas.define(BOT_SCHEMA_NAME, () => buildBotSchema(scoped))
+    scoped.chatluna.schemas.define(DESTINATION_SCHEMA_NAME, ({ doc, path }) =>
       buildDestinationSchema(scoped, selectedBotForPath(doc, path))
     )
 
     const invalidateAll = () => {
-      scoped.schemas.invalidate(BOT_SCHEMA_NAME)
-      scoped.schemas.invalidate(DESTINATION_SCHEMA_NAME)
+      scoped.chatluna.schemas.invalidate(BOT_SCHEMA_NAME)
+      scoped.chatluna.schemas.invalidate(DESTINATION_SCHEMA_NAME)
     }
     const invalidateDestinations = () => {
-      scoped.schemas.invalidate(DESTINATION_SCHEMA_NAME)
+      scoped.chatluna.schemas.invalidate(DESTINATION_SCHEMA_NAME)
     }
 
     scoped.on('bot-added', () => queueMicrotask(invalidateAll))

@@ -44,7 +44,7 @@ export async function performCheckin(
   scope = '',
   now: Date = new Date()
 ): Promise<CheckinResult> {
-  const cur = ctx.chatluna_currency
+  const cur = ctx.chatluna.currency
   const targetCurrency = config.currency?.trim() || cur.config.defaultCurrency
   const today = formatDateInTimeZone(now, config.timezone || 'Asia/Shanghai')
   const yesterday = previousDate(today)

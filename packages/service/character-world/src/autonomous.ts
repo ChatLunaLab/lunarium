@@ -773,7 +773,7 @@ export class AutonomousHeartbeat {
   }
 
   private async readRecentMemorySnippets(presetId: string): Promise<string[]> {
-    const memory = this.ctx.get('memory')
+    const memory = this.ctx.get('chatluna:memory')
     if (!memory) return []
     try {
       const page = await memory.list({ presetId, limit: 4 })

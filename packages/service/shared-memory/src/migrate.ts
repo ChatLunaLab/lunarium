@@ -38,8 +38,8 @@ export async function previewGroupAdoption(
   presetId = group.preset || '*'
 ): Promise<AdoptionPreview> {
   const sharedKey = sharedConversationKey(group.id, target.kind, target.platform, target.id)
-  const memory = ctx.get('memory')
-  const character = ctx.get('character')
+  const memory = ctx.get('chatluna:memory')
+  const character = ctx.get('chatluna:character')
 
   const members: BotDataSnapshot[] = []
   let hasConflicts = false
@@ -111,8 +111,8 @@ export async function adoptGroupChatData(
   const strategy = input.strategy ?? 'merge-keep-target'
   const removeSource = input.removeSource === true
 
-  const memory = ctx.get('memory')
-  const character = ctx.get('character')
+  const memory = ctx.get('chatluna:memory')
+  const character = ctx.get('chatluna:character')
 
   const memoryResult =
     memory && group.shares.memory
@@ -153,8 +153,8 @@ export async function previewBindingAdoption(
   binding: UserIdentityBinding,
   presetId: string
 ): Promise<PersonBindingPreview> {
-  const memory = ctx.get('memory')
-  const character = ctx.get('character')
+  const memory = ctx.get('chatluna:memory')
+  const character = ctx.get('chatluna:character')
   const canonical = { platform: binding.canonicalPlatform, userId: binding.canonicalUserId }
   const accounts: PersonBindingPreview['accounts'][number][] = []
   let hasConflicts = false
@@ -200,8 +200,8 @@ export async function adoptBindingData(
   const canonical = { platform: binding.canonicalPlatform, userId: binding.canonicalUserId }
   const strategy = input.strategy ?? 'merge-keep-target'
   const removeSource = input.removeSource === true
-  const memory = ctx.get('memory')
-  const character = ctx.get('character')
+  const memory = ctx.get('chatluna:memory')
+  const character = ctx.get('chatluna:character')
 
   const characterPerson = character
     ? await character.migratePerson(

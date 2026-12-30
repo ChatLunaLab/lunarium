@@ -53,8 +53,8 @@ function buildCurrencyChoiceSchema(currency: CurrencyService): Schema {
 }
 
 export function applyPricing(ctx: Context, currency: CurrencyService): void {
-  ctx.inject(['schemas' as never], (sCtx) => {
-    const schemas = (sCtx as unknown as { schemas?: SchemaRegistryLike }).schemas
+  ctx.inject(['chatluna:schemas' as never], (sCtx) => {
+    const schemas = (sCtx as unknown as { chatluna?: { schemas?: SchemaRegistryLike } }).chatluna?.schemas
     if (!schemas) return
     schemas.define('currency', () => buildCurrencyChoiceSchema(currency))
     ;(sCtx as unknown as { on(event: string, listener: () => void): void }).on('chatluna/config-change', () => {

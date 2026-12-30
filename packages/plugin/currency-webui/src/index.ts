@@ -26,7 +26,7 @@ import type {
 export * from './types'
 
 export const name = 'chatluna-currency-webui'
-export const inject = ['chatluna_currency', 'chatluna:webui', 'chatluna:config', 'koishi', 'permissions']
+export const inject = ['chatluna:currency', 'chatluna:webui', 'chatluna:config', 'koishi', 'permissions']
 
 const DAY_MS = 24 * 60 * 60_000
 const REFRESH_EVENTS = ['currency/change', 'currency/topup', 'currency/topup-rejected'] as const
@@ -250,15 +250,15 @@ export function apply(ctx: Context): void {
 
   ctx.chatluna.webui.state('currency.meta', {
     get: async (_params, context): Promise<CurrencyMetaView> => {
-      const topup = ctx.get('chatluna_currency_topup')
+      const topup = ctx.get('chatluna:currency_topup')
       const user = context?.user
       const canView = user ? await hasPermission(ctx, user, 'currency.view') : true
       const canManage = user ? await hasPermission(ctx, user, 'currency.manage') : false
       return {
-        defaultCurrency: ctx.chatluna_currency.config.defaultCurrency,
-        names: { ...ctx.chatluna_currency.config.names },
-        scope: ctx.chatluna_currency.config.scope,
-        transfer: { ...ctx.chatluna_currency.config.transfer },
+        defaultCurrency: ctx.chatluna.currency.config.defaultCurrency,
+        names: { ...ctx.chatluna.currency.config.names },
+        scope: ctx.chatluna.currency.config.scope,
+        transfer: { ...ctx.chatluna.currency.config.transfer },
         topupEnabled: topup !== undefined,
         canView,
         canManage,
@@ -314,7 +314,7 @@ export function apply(ctx: Context): void {
       context
     ): Promise<CurrencyEntriesSnapshot> => {
       await requireStateView(ctx, context)
-      const res = await ctx.chatluna_currency.entries(
+      const res = await ctx.chatluna.currency.entries(
         {
           ...(params.status ? { status: params.status } : {}),
           ...(params.account ? { account: params.account } : {}),
@@ -345,7 +345,7 @@ export function apply(ctx: Context): void {
     async (input, action) => {
       await requirePermission(ctx, action, 'currency.manage')
       try {
-        await ctx.chatluna_currency.gain(input.account, input.amount, {
+        await ctx.chatluna.currency.gain(input.account, input.amount, {
           ...(input.currency ? { currency: input.currency } : {}),
           ...(input.scope !== undefined ? { scope: input.scope } : {}),
           source: 'admin:webui',
@@ -372,7 +372,7 @@ export function apply(ctx: Context): void {
     async (input, action) => {
       await requirePermission(ctx, action, 'currency.manage')
       try {
-        const ok = await ctx.chatluna_currency.cost(input.account, input.amount, {
+        const ok = await ctx.chatluna.currency.cost(input.account, input.amount, {
           ...(input.currency ? { currency: input.currency } : {}),
           ...(input.scope !== undefined ? { scope: input.scope } : {}),
           source: 'admin:webui',
@@ -451,7 +451,7 @@ export function apply(ctx: Context): void {
     async (input, action) => {
       await requirePermission(ctx, action, 'currency.manage')
       try {
-        await ctx.chatluna_currency.set(input.account, input.value, {
+        await ctx.chatluna.currency.set(input.account, input.value, {
           ...(input.currency ? { currency: input.currency } : {}),
           ...(input.scope !== undefined ? { scope: input.scope } : {}),
           source: 'admin:webui',
@@ -474,7 +474,7 @@ export function apply(ctx: Context): void {
     },
     async (input, action) => {
       await requirePermission(ctx, action, 'currency.manage')
-      const ok = await ctx.chatluna_currency.refund(
+      const ok = await ctx.chatluna.currency.refund(
         input.entryId,
         formatAdminReason(action, input.reason ?? 'manual refund')
       )
@@ -492,12 +492,12 @@ export function apply(ctx: Context): void {
     },
     async (input, action) => {
       await requirePermission(ctx, action, 'currency.manage')
-      const ok = await ctx.chatluna_currency.reverse(input.entryId, formatAdminReason(action, input.reason))
+      const ok = await ctx.chatluna.currency.reverse(input.entryId, formatAdminReason(action, input.reason))
       return { ok }
     }
   )
 
-  ctx.inject(['chatluna_currency_topup'], (topupCtx) => {
+  ctx.inject(['chatluna:currency_topup'], (topupCtx) => {
     refreshAll()
 
     topupCtx.chatluna.webui.state('currency.topup.orders', {
@@ -519,7 +519,7 @@ export function apply(ctx: Context): void {
         context
       ): Promise<CurrencyTopupOrdersSnapshot> => {
         await requireStateView(topupCtx, context)
-        const res = await topupCtx.chatluna_currency_topup.orders(
+        const res = await topupCtx.chatluna.currency_topup.orders(
           {
             ...(params.status ? { status: params.status } : {}),
             ...(params.provider ? { provider: params.provider } : {}),
@@ -549,7 +549,7 @@ export function apply(ctx: Context): void {
       async (input, action) => {
         await requirePermission(topupCtx, action, 'currency.manage')
         try {
-          const order = await topupCtx.chatluna_currency_topup.resolve(input.orderId, {
+          const order = await topupCtx.chatluna.currency_topup.resolve(input.orderId, {
             ...(input.account ? { account: input.account } : {}),
             ...(input.sku ? { sku: input.sku } : {}),
             ...(input.grantAmount ? { grantAmount: input.grantAmount } : {}),
@@ -574,7 +574,7 @@ export function apply(ctx: Context): void {
       async (input, action) => {
         await requirePermission(topupCtx, action, 'currency.manage')
         try {
-          const order = await topupCtx.chatluna_currency_topup.retry(input.orderId)
+          const order = await topupCtx.chatluna.currency_topup.retry(input.orderId)
           return { order: toOrderView(order) }
         } catch (error) {
           throw new ApiError('INVALID_ARGUMENT', error instanceof Error ? error.message : String(error))

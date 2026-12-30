@@ -96,8 +96,8 @@ export function tools(ctx: Context) {
 }
 
 async function readHtml(ctx: Context, path: string, call: ToolCallContext) {
-  const machine = await ctx.computer.of(call.agent, call.actor)
-  const file = await ctx.computer.readFile(machine, path, 0)
+  const machine = await ctx.chatluna.computer.of(call.agent, call.actor)
+  const file = await ctx.chatluna.computer.readFile(machine, path, 0)
   if (file.type !== 'text') throw new Error('The HTML file must contain UTF-8 text.')
   return file.text
 }

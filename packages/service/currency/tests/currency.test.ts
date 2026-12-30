@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from 'cordis'
+import { installNamespace } from 'chatluna/namespace'
 import Database from '@cordisjs/database'
 import SQLiteDriver from '@cordisjs/database-sqlite'
 import Fs from '@cordisjs/fs'
@@ -9,7 +10,7 @@ import * as CurrencyPlugin from '../src/index'
 import type { Config } from '../src/config'
 
 async function createTestCtx(overrides: Partial<Config> = {}) {
-  const ctx = new Context()
+  const ctx = installNamespace(new Context())
   await ctx.use(Fs)
   await ctx.use(NodeFs)
   await ctx.use(Timer)
@@ -24,7 +25,7 @@ async function createTestCtx(overrides: Partial<Config> = {}) {
   })
   ctx.use(CurrencyPlugin, config)
   await new Promise<void>((resolve) => {
-    ctx.inject(['chatluna_currency'], () => resolve())
+    ctx.inject(['chatluna:currency'], () => resolve())
   })
   return ctx
 }
@@ -45,7 +46,7 @@ describe('chatluna-plugin-currency', () => {
   it('maintains balance invariant across gain, cost, and concurrent holds', async () => {
     const ctx = await createTestCtx()
     contexts.push(ctx)
-    const cur = ctx.chatluna_currency
+    const cur = ctx.chatluna.currency
 
     expect(await cur.gain('onebot:u1', 100, { currency: 'gold', source: 'test:init' })).toBe(true)
     expect(await cur.balance('onebot:u1', { currency: 'gold' })).toBe(100)
@@ -76,7 +77,7 @@ describe('chatluna-plugin-currency', () => {
   it('supports guild scope isolation and idempotent reverse', async () => {
     const ctx = await createTestCtx({ scope: 'guild' })
     contexts.push(ctx)
-    const cur = ctx.chatluna_currency
+    const cur = ctx.chatluna.currency
 
     expect(cur.resolveSessionScope({ platform: 'onebot', guildId: '10001', isDirect: false })).toBe(
       'guild:onebot:10001'
@@ -102,7 +103,7 @@ describe('chatluna-plugin-currency', () => {
   it('handles taxed transfer, atomic exchange, and idempotency keys', async () => {
     const ctx = await createTestCtx()
     contexts.push(ctx)
-    const cur = ctx.chatluna_currency
+    const cur = ctx.chatluna.currency
 
     expect(await cur.gain('onebot:a', 200, { currency: 'gold', source: 'test:init', key: 'init:a' })).toBe(true)
     expect(await cur.gain('onebot:a', 200, { currency: 'gold', source: 'test:init', key: 'init:a' })).toBe(false)
@@ -140,7 +141,7 @@ describe('chatluna-plugin-currency', () => {
   it('recovers stale holds from prior boot and emits currency/change', async () => {
     const ctx = await createTestCtx()
     contexts.push(ctx)
-    const cur = ctx.chatluna_currency
+    const cur = ctx.chatluna.currency
 
     const events: string[] = []
     ctx.on('currency/change', (e) => events.push(e.kind))

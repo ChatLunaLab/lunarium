@@ -23,7 +23,7 @@ export function applyCommands(ctx: Context, topup: CurrencyTopupService): void {
         if (entries.length === 0) return session.text('currency-topup.empty-products')
         const lines = entries.map(
           ([key, product]) =>
-            `- ${key}: ${product.title} (${formatFiat(product.price, product.fiat)} → ${product.grant.amount} ${ctx.chatluna_currency.displayName(product.grant.currency)})`
+            `- ${key}: ${product.title} (${formatFiat(product.price, product.fiat)} → ${product.grant.amount} ${ctx.chatluna.currency.displayName(product.grant.currency)})`
         )
         return `${session.text('currency-topup.list-header')}\n${lines.join('\n')}`
       }

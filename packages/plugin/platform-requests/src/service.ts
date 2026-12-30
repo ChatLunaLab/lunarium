@@ -24,7 +24,7 @@ export default class PlatformRequestsService extends Service {
     private readonly config: Config,
     private readonly pending: PendingRequests
   ) {
-    super(ctx, 'chatluna_platform_requests')
+    super(ctx, 'chatluna:platform_requests')
     this.configRules = effectiveRules(config).map((rule, index) => ({
       ...rule,
       id: `config-${index + 1}`,
@@ -120,9 +120,11 @@ export default class PlatformRequestsService extends Service {
   static inject = { required: ['satori'], optional: ['chat', 'permissions', 'chatluna:routing', 'database', 'model'] }
 }
 
+export type {} from 'chatluna/namespace'
+
 declare module 'cordis' {
   interface Context {
-    chatluna_platform_requests: PlatformRequestsService
+    'chatluna:platform_requests': PlatformRequestsService
   }
   interface Events {
     'platform-requests/change'(): void

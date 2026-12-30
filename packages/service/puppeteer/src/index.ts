@@ -19,7 +19,7 @@ export const name = 'chatluna-puppeteer'
 export function apply(ctx: Context, config: Config) {
   if (!config.enablePuppeteer) return
   ctx.use(Puppeteer, config)
-  ctx.inject(['puppeteer', 'tools', 'computer'], tools)
+  ctx.inject(['puppeteer', 'tools', 'chatluna:computer'], tools)
   if (config.enableCanvas) ctx.use(Canvas)
   if (config.registerHtmlComponent) ctx.inject(['puppeteer', 'satori'], html)
   if (config.enableRestartCommand && !config.immediateClose) ctx.inject(['puppeteer', 'koishi', 'i18n'], restart)

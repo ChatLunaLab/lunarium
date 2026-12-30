@@ -60,6 +60,7 @@
     "@cordisjs/server": "^2.0.0-rc.2",
     "@cordisjs/timer": "^2.0.0-rc.2",
     "@types/node": "^24.13.3",
+    "chatluna": "^2.0.0-alpha.0",
     "chatluna-plugin-currency": "workspace:^",
     "cordis": "^4.0.0-rc.16",
     "koishi": "npm:@koishijs/core@^4.18.11"
@@ -71,10 +72,10 @@
     },
     "service": {
       "implements": [
-        "chatluna_currency_topup"
+        "chatluna:currency_topup"
       ],
       "required": [
-        "chatluna_currency",
+        "chatluna:currency",
         "model",
         "database",
         "std:server"

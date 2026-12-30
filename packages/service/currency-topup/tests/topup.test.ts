@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context, Service } from 'cordis'
+import { installNamespace } from 'chatluna/namespace'
 import Database from '@cordisjs/database'
 import SQLiteDriver from '@cordisjs/database-sqlite'
 import Fs from '@cordisjs/fs'
@@ -20,7 +21,7 @@ class MockServer extends Service {
 }
 
 async function createTestCtx() {
-  const ctx = new Context()
+  const ctx = installNamespace(new Context())
   await ctx.use(Fs)
   await ctx.use(NodeFs)
   await ctx.use(Timer)
@@ -51,7 +52,7 @@ async function createTestCtx() {
     })
   )
   await new Promise<void>((resolve) => {
-    ctx.inject(['chatluna_currency_topup'], () => resolve())
+    ctx.inject(['chatluna:currency_topup'], () => resolve())
   })
   return ctx
 }
@@ -87,35 +88,35 @@ describe('chatluna-plugin-currency-topup', () => {
         }
       }
     }
-    const dispose = ctx.chatluna_currency_topup.provider(provider)
+    const dispose = ctx.chatluna.currency_topup.provider(provider)
 
-    const { order, checkout } = await ctx.chatluna_currency_topup.create('onebot:u1', 'pack100', 'mockpay')
+    const { order, checkout } = await ctx.chatluna.currency_topup.create('onebot:u1', 'pack100', 'mockpay')
     expect(order.status).toBe('pending')
     expect(checkout?.url).toBe(`https://pay.test/checkout/${order.id}`)
 
     const payload = Buffer.from(JSON.stringify({ ext: 'ext-1', order: order.id, paid: 1000, fiat: 'CNY' }))
-    const res1 = await ctx.chatluna_currency_topup.handleWebhook('mockpay', {
+    const res1 = await ctx.chatluna.currency_topup.handleWebhook('mockpay', {
       headers: {},
       query: {},
       body: payload
     })
     expect(res1.status).toBe(200)
-    expect(await ctx.chatluna_currency.balance('onebot:u1', { currency: 'gold' })).toBe(100)
+    expect(await ctx.chatluna.currency.balance('onebot:u1', { currency: 'gold' })).toBe(100)
     expect(topupEvents.length).toBe(1)
 
     // Replay with same externalId is idempotent
-    const res2 = await ctx.chatluna_currency_topup.handleWebhook('mockpay', {
+    const res2 = await ctx.chatluna.currency_topup.handleWebhook('mockpay', {
       headers: {},
       query: {},
       body: payload
     })
     expect(res2.status).toBe(200)
-    expect(await ctx.chatluna_currency.balance('onebot:u1', { currency: 'gold' })).toBe(100)
+    expect(await ctx.chatluna.currency.balance('onebot:u1', { currency: 'gold' })).toBe(100)
     expect(topupEvents.length).toBe(1)
 
     // Disposing provider makes webhook return 404
     dispose()
-    const res3 = await ctx.chatluna_currency_topup.handleWebhook('mockpay', {
+    const res3 = await ctx.chatluna.currency_topup.handleWebhook('mockpay', {
       headers: {},
       query: {},
       body: payload
@@ -130,7 +131,7 @@ describe('chatluna-plugin-currency-topup', () => {
     const rejectedEvents: Order[] = []
     ctx.on('currency/topup-rejected', (order) => rejectedEvents.push(order))
 
-    ctx.chatluna_currency_topup.provider({
+    ctx.chatluna.currency_topup.provider({
       name: 'mockpay',
       async receive(req) {
         const data = JSON.parse(req.body.toString('utf8'))
@@ -146,7 +147,7 @@ describe('chatluna-plugin-currency-topup', () => {
     })
 
     // Unknown SKU -> rejected
-    const res = await ctx.chatluna_currency_topup.handleWebhook('mockpay', {
+    const res = await ctx.chatluna.currency_topup.handleWebhook('mockpay', {
       headers: {},
       query: {},
       body: Buffer.from(JSON.stringify({ ext: 'ext-bad', account: 'onebot:u2', sku: 'unknown_sku', paid: 1000 }))
@@ -156,12 +157,12 @@ describe('chatluna-plugin-currency-topup', () => {
     expect(rejectedEvents[0]!.status).toBe('rejected')
 
     // Operator resolves rejected order
-    const resolved = await ctx.chatluna_currency_topup.resolve(rejectedEvents[0]!.id, {
+    const resolved = await ctx.chatluna.currency_topup.resolve(rejectedEvents[0]!.id, {
       sku: 'pack100',
       note: 'mapped to pack100'
     })
     expect(resolved.status).toBe('credited')
-    expect(await ctx.chatluna_currency.balance('onebot:u2', { currency: 'gold' })).toBe(100)
+    expect(await ctx.chatluna.currency.balance('onebot:u2', { currency: 'gold' })).toBe(100)
   })
 
   it('recovers paid-but-uncredited orders via reconcile without double crediting', async () => {
@@ -188,15 +189,15 @@ describe('chatluna-plugin-currency-topup', () => {
       paidAt: new Date()
     })
 
-    const r1 = await ctx.chatluna_currency_topup.reconcile()
+    const r1 = await ctx.chatluna.currency_topup.reconcile()
     expect(r1.credited).toBe(1)
-    expect(await ctx.chatluna_currency.balance('onebot:u3', { currency: 'gold' })).toBe(100)
+    expect(await ctx.chatluna.currency.balance('onebot:u3', { currency: 'gold' })).toBe(100)
     expect(topupEvents.length).toBe(0)
 
     // Second reconcile does nothing
-    const r2 = await ctx.chatluna_currency_topup.reconcile()
+    const r2 = await ctx.chatluna.currency_topup.reconcile()
     expect(r2.credited).toBe(0)
-    expect(await ctx.chatluna_currency.balance('onebot:u3', { currency: 'gold' })).toBe(100)
+    expect(await ctx.chatluna.currency.balance('onebot:u3', { currency: 'gold' })).toBe(100)
     expect(topupEvents.length).toBe(0)
   })
 })

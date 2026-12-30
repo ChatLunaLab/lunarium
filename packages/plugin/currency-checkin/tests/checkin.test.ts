@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from 'cordis'
+import { installNamespace } from 'chatluna/namespace'
 import Database from '@cordisjs/database'
 import SQLiteDriver from '@cordisjs/database-sqlite'
 import Fs from '@cordisjs/fs'
@@ -11,7 +12,7 @@ import { Config, performCheckin } from '../src'
 const contexts: Context[] = []
 
 async function createTestCtx(currencyConfig: Partial<CurrencyPlugin.Config> = {}) {
-  const ctx = new Context()
+  const ctx = installNamespace(new Context())
   await ctx.use(Fs)
   await ctx.use(NodeFs)
   await ctx.use(Timer)
@@ -28,7 +29,7 @@ async function createTestCtx(currencyConfig: Partial<CurrencyPlugin.Config> = {}
     })
   )
   await new Promise<void>((resolve) => {
-    ctx.inject(['chatluna_currency', 'database', 'model'], (ready) => {
+    ctx.inject(['chatluna:currency', 'database', 'model'], (ready) => {
       ready.model.extend(
         'chatluna_currency_checkin',
         {
@@ -102,7 +103,7 @@ describe('chatluna-plugin-currency-checkin', () => {
     const g2 = await performCheckin(ctx, cfg, 'user:3', 'guild:onebot:200', day)
     expect(g1.ok).toBe(true)
     expect(g2.ok).toBe(true)
-    expect(await ctx.chatluna_currency.balance('user:3', { currency: 'gold', scope: 'guild:onebot:100' })).toBe(15)
-    expect(await ctx.chatluna_currency.balance('user:3', { currency: 'gold', scope: 'guild:onebot:200' })).toBe(15)
+    expect(await ctx.chatluna.currency.balance('user:3', { currency: 'gold', scope: 'guild:onebot:100' })).toBe(15)
+    expect(await ctx.chatluna.currency.balance('user:3', { currency: 'gold', scope: 'guild:onebot:200' })).toBe(15)
   })
 })

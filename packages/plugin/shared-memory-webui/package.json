@@ -87,7 +87,7 @@
     },
     "service": {
       "required": [
-        "chatluna_shared_memory",
+        "chatluna:shared_memory",
         "chatluna:webui",
         "permissions",
         "satori"

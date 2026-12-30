@@ -11,7 +11,7 @@ import type { PlatformRequestsSnapshot, RequestBotOptionView } from './types'
 export * from './types'
 
 export const name = 'chatluna-platform-requests-webui'
-export const inject = ['chatluna_platform_requests', 'chatluna:webui', 'permissions', 'satori']
+export const inject = ['chatluna:platform_requests', 'chatluna:webui', 'permissions', 'satori']
 
 const KindSchema = Schema.union([
   Schema.const('friend' as const),
@@ -109,8 +109,8 @@ export function apply(ctx: Context): void {
         canView: true,
         canManage,
         hasDatabase: ctx.get('database') !== undefined,
-        pending: ctx.chatluna_platform_requests.listPending(),
-        rules: ctx.chatluna_platform_requests.listRules(),
+        pending: ctx.chatluna.platform_requests.listPending(),
+        rules: ctx.chatluna.platform_requests.listRules(),
         bots: listBotOptions(ctx)
       }
     }
@@ -127,13 +127,13 @@ export function apply(ctx: Context): void {
     },
     async ({ requestId, approve, comment }, action) => {
       await requirePermission(ctx, action, 'platform-requests.manage')
-      return ctx.chatluna_platform_requests.handle(requestId, approve, comment ?? '')
+      return ctx.chatluna.platform_requests.handle(requestId, approve, comment ?? '')
     }
   )
 
   ctx.chatluna.webui.action('platform-requests.rule.save', { input: RuleInput }, async (input, action) => {
     await requirePermission(ctx, action, 'platform-requests.manage')
-    return ctx.chatluna_platform_requests.saveRule(input)
+    return ctx.chatluna.platform_requests.saveRule(input)
   })
 
   ctx.chatluna.webui.action(
@@ -141,7 +141,7 @@ export function apply(ctx: Context): void {
     { input: Schema.object({ id: Schema.string().min(1).required() }) },
     async ({ id }, action) => {
       await requirePermission(ctx, action, 'platform-requests.manage')
-      return { ok: await ctx.chatluna_platform_requests.deleteRule(id) }
+      return { ok: await ctx.chatluna.platform_requests.deleteRule(id) }
     }
   )
 
@@ -153,7 +153,7 @@ export function apply(ctx: Context): void {
     },
     async ({ bot }, action) => {
       await requirePermission(ctx, action, 'platform-requests.view')
-      return { options: await ctx.chatluna_platform_requests.listDestinationOptions(bot) }
+      return { options: await ctx.chatluna.platform_requests.listDestinationOptions(bot) }
     }
   )
 }

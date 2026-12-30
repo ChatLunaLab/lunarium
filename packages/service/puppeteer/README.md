@@ -11,7 +11,7 @@ ChatLuna 的 Puppeteer 浏览器服务，提供 HTML / SVG / Canvas 渲染能力
 | `ctx.puppeteer` | 浏览器会话：`page()`、`render()`、`screenshot()`、`svg()`、`start()` / `stop()` / `restart()` / `health()` |
 | `ctx.canvas`    | Canvas 服务：`createCanvas()`、`loadImage()`、`render()`，需开启 `enableCanvas`                            |
 
-可选依赖服务：`http`、`timer`、`satori`、`koishi`、`glyph`、`tools`、`computer`、`chatluna_storage`。
+可选依赖服务：`std:http`、`std:timer`、`satori`、`koishi`、`glyph`、`tools`、`chatluna:computer`、`chatluna:storage`。
 
 ## 特性
 
@@ -19,7 +19,7 @@ ChatLuna 的 Puppeteer 浏览器服务，提供 HTML / SVG / Canvas 渲染能力
 - **断线重连与保活**：`enableReconnect` / `reconnectInterval` / `maxReconnectRetries` 控制重连，`enableKeepAlive` / `keepAliveInterval` 定期健康检查。
 - **字体注入**：`enableFont` 配合 `fontName`（来自 `glyph.fonts`）与 `fontInjectMode`（`smart` / `force`）在 `setContent` 后注入字体。
 - **HTML 组件**：`registerHtmlComponent` 注册 `html` 组件，把元素树或 URL 渲染为图片（需要 `satori`）。
-- **渲染工具**：注册 `puppeteer_render` 工具，支持 HTML 字符串或文件路径、选择器截图（需要 `tools`、`computer`、`chatluna_storage`）。
+- **渲染工具**：注册 `puppeteer_render` 工具，支持 HTML 字符串或文件路径、选择器截图（需要 `tools`、`chatluna:computer`、`chatluna:storage`）。
 - **重启指令**：`enableRestartCommand` 注册 `puppeteer.restart`（权限 4，需要 `koishi` 与 `i18n`）。
 - **SVG 构造器**：`SVG` / `Tag` 不依赖浏览器即可拼接 SVG，文本与属性均做转义。
 

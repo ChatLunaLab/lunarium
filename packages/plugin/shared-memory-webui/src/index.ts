@@ -12,7 +12,7 @@ import type { BotOptionView, PresetOptionView, SharedMemorySnapshot } from './ty
 export * from './types'
 
 export const name = 'chatluna-shared-memory-webui'
-export const inject = ['chatluna_shared_memory', 'chatluna:webui', 'permissions', 'satori']
+export const inject = ['chatluna:shared_memory', 'chatluna:webui', 'permissions', 'satori']
 
 const TargetInput = Schema.object({
   kind: Schema.union([Schema.const('guild' as const), Schema.const('direct' as const)]).required(),
@@ -139,8 +139,8 @@ export function apply(ctx: Context): void {
         canView: true,
         canManage,
         hasDatabase: ctx.get('database') !== undefined,
-        groups: ctx.chatluna_shared_memory.listGroups(),
-        userBindings: ctx.chatluna_shared_memory.listUserBindings(),
+        groups: ctx.chatluna.shared_memory.listGroups(),
+        userBindings: ctx.chatluna.shared_memory.listUserBindings(),
         bots: listBotOptions(ctx),
         presets: listPresetOptions(ctx)
       }
@@ -149,7 +149,7 @@ export function apply(ctx: Context): void {
 
   ctx.chatluna.webui.action('shared-memory.group.save', { input: GroupInput }, async (input, action) => {
     await requirePermission(ctx, action, 'shared-memory.manage')
-    return ctx.chatluna_shared_memory.saveGroup(input)
+    return ctx.chatluna.shared_memory.saveGroup(input)
   })
 
   ctx.chatluna.webui.action(
@@ -157,13 +157,13 @@ export function apply(ctx: Context): void {
     { input: Schema.object({ id: Schema.string().min(1).required() }) },
     async ({ id }, action) => {
       await requirePermission(ctx, action, 'shared-memory.manage')
-      return { ok: await ctx.chatluna_shared_memory.deleteGroup(id) }
+      return { ok: await ctx.chatluna.shared_memory.deleteGroup(id) }
     }
   )
 
   ctx.chatluna.webui.action('shared-memory.binding.save', { input: BindingInput }, async (input, action) => {
     await requirePermission(ctx, action, 'shared-memory.manage')
-    return ctx.chatluna_shared_memory.saveUserBinding(input)
+    return ctx.chatluna.shared_memory.saveUserBinding(input)
   })
 
   ctx.chatluna.webui.action(
@@ -171,7 +171,7 @@ export function apply(ctx: Context): void {
     { input: Schema.object({ id: Schema.string().min(1).required() }) },
     async ({ id }, action) => {
       await requirePermission(ctx, action, 'shared-memory.manage')
-      return { ok: await ctx.chatluna_shared_memory.deleteUserBinding(id) }
+      return { ok: await ctx.chatluna.shared_memory.deleteUserBinding(id) }
     }
   )
 
@@ -187,7 +187,7 @@ export function apply(ctx: Context): void {
     },
     async ({ groupId, target, presetId }, action) => {
       await requirePermission(ctx, action, 'shared-memory.view')
-      return ctx.chatluna_shared_memory.previewAdoption(groupId, target, presetId || undefined)
+      return ctx.chatluna.shared_memory.previewAdoption(groupId, target, presetId || undefined)
     }
   )
 
@@ -205,7 +205,7 @@ export function apply(ctx: Context): void {
     },
     async (input, action) => {
       await requirePermission(ctx, action, 'shared-memory.manage')
-      return ctx.chatluna_shared_memory.adoptChatData(input)
+      return ctx.chatluna.shared_memory.adoptChatData(input)
     }
   )
 
@@ -220,7 +220,7 @@ export function apply(ctx: Context): void {
     },
     async ({ bindingId, presetId }, action) => {
       await requirePermission(ctx, action, 'shared-memory.view')
-      return ctx.chatluna_shared_memory.previewBindingAdoption(bindingId, presetId)
+      return ctx.chatluna.shared_memory.previewBindingAdoption(bindingId, presetId)
     }
   )
 
@@ -237,7 +237,7 @@ export function apply(ctx: Context): void {
     },
     async (input, action) => {
       await requirePermission(ctx, action, 'shared-memory.manage')
-      return ctx.chatluna_shared_memory.adoptBindingData(input)
+      return ctx.chatluna.shared_memory.adoptBindingData(input)
     }
   )
 }

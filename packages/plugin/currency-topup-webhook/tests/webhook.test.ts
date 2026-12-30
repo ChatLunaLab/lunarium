@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context, Service } from 'cordis'
+import { installNamespace } from 'chatluna/namespace'
 import Database from '@cordisjs/database'
 import SQLiteDriver from '@cordisjs/database-sqlite'
 import Fs from '@cordisjs/fs'
@@ -17,7 +18,7 @@ class MockServer extends Service {
 }
 
 async function createTestCtx(webhookConfig: Partial<WebhookPlugin.Config> = {}) {
-  const ctx = new Context()
+  const ctx = installNamespace(new Context())
   await ctx.use(Fs)
   await ctx.use(NodeFs)
   await ctx.use(Timer)
@@ -59,7 +60,7 @@ async function createTestCtx(webhookConfig: Partial<WebhookPlugin.Config> = {}) 
     })
   )
   await new Promise<void>((resolve) => {
-    ctx.inject(['chatluna_currency_topup'], () => setTimeout(resolve, 10))
+    ctx.inject(['chatluna:currency_topup'], () => setTimeout(resolve, 10))
   })
   return ctx
 }
@@ -82,7 +83,7 @@ describe('chatluna-plugin-currency-topup-webhook', () => {
     const sig = WebhookPlugin.signWebhook('super-secret-key', ts, raw)
 
     // Wrong signature -> 401
-    const badSig = await ctx.chatluna_currency_topup.handleWebhook('webhook', {
+    const badSig = await ctx.chatluna.currency_topup.handleWebhook('webhook', {
       headers: { 'x-chatluna-timestamp': ts, 'x-chatluna-signature': 'sha256=deadbeef' },
       query: {},
       body: Buffer.from(raw)
@@ -92,7 +93,7 @@ describe('chatluna-plugin-currency-topup-webhook', () => {
     // Expired timestamp -> 401
     const oldTs = String(Math.floor(Date.now() / 1000) - 600)
     const oldSig = WebhookPlugin.signWebhook('super-secret-key', oldTs, raw)
-    const expired = await ctx.chatluna_currency_topup.handleWebhook('webhook', {
+    const expired = await ctx.chatluna.currency_topup.handleWebhook('webhook', {
       headers: { 'x-chatluna-timestamp': oldTs, 'x-chatluna-signature': oldSig },
       query: {},
       body: Buffer.from(raw)
@@ -100,29 +101,29 @@ describe('chatluna-plugin-currency-topup-webhook', () => {
     expect(expired.status).toBe(401)
 
     // Valid request -> 200 & balance credited
-    const ok = await ctx.chatluna_currency_topup.handleWebhook('webhook', {
+    const ok = await ctx.chatluna.currency_topup.handleWebhook('webhook', {
       headers: { 'x-chatluna-timestamp': ts, 'x-chatluna-signature': sig },
       query: {},
       body: Buffer.from(raw)
     })
     expect(ok.status).toBe(200)
-    expect(await ctx.chatluna_currency.balance('onebot:u1', { currency: 'gold' })).toBe(50)
+    expect(await ctx.chatluna.currency.balance('onebot:u1', { currency: 'gold' })).toBe(50)
 
     // Replay -> 200 duplicate, no double credit
-    const replay = await ctx.chatluna_currency_topup.handleWebhook('webhook', {
+    const replay = await ctx.chatluna.currency_topup.handleWebhook('webhook', {
       headers: { 'x-chatluna-timestamp': ts, 'x-chatluna-signature': sig },
       query: {},
       body: Buffer.from(raw)
     })
     expect(replay.status).toBe(200)
-    expect(await ctx.chatluna_currency.balance('onebot:u1', { currency: 'gold' })).toBe(50)
+    expect(await ctx.chatluna.currency.balance('onebot:u1', { currency: 'gold' })).toBe(50)
   })
 
   it('enforces trustGrant gating and renders checkoutUrl template', async () => {
     const ctxDenied = await createTestCtx({ trustGrant: false })
     contexts.push(ctxDenied)
 
-    const { checkout, order } = await ctxDenied.chatluna_currency_topup.create('onebot:u2', 'pack50', 'webhook')
+    const { checkout, order } = await ctxDenied.chatluna.currency_topup.create('onebot:u2', 'pack50', 'webhook')
     expect(checkout?.url).toBe(
       `https://pay.example/order/${encodeURIComponent(order.id)}?sku=pack50&account=${encodeURIComponent('onebot:u2')}`
     )
@@ -137,7 +138,7 @@ describe('chatluna-plugin-currency-topup-webhook', () => {
     const ts = String(Math.floor(Date.now() / 1000))
     const sig = WebhookPlugin.signWebhook('super-secret-key', ts, grantBody)
 
-    const denied = await ctxDenied.chatluna_currency_topup.handleWebhook('webhook', {
+    const denied = await ctxDenied.chatluna.currency_topup.handleWebhook('webhook', {
       headers: { 'x-chatluna-timestamp': ts, 'x-chatluna-signature': sig },
       query: {},
       body: Buffer.from(grantBody)
@@ -146,12 +147,12 @@ describe('chatluna-plugin-currency-topup-webhook', () => {
 
     const ctxAllowed = await createTestCtx({ trustGrant: true })
     contexts.push(ctxAllowed)
-    const allowed = await ctxAllowed.chatluna_currency_topup.handleWebhook('webhook', {
+    const allowed = await ctxAllowed.chatluna.currency_topup.handleWebhook('webhook', {
       headers: { 'x-chatluna-timestamp': ts, 'x-chatluna-signature': sig },
       query: {},
       body: Buffer.from(grantBody)
     })
     expect(allowed.status).toBe(200)
-    expect(await ctxAllowed.chatluna_currency.balance('onebot:u2', { currency: 'gold' })).toBe(123)
+    expect(await ctxAllowed.chatluna.currency.balance('onebot:u2', { currency: 'gold' })).toBe(123)
   })
 })

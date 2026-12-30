@@ -66,7 +66,7 @@ export default class CharacterWorldService extends Service {
   private readonly serviceConfig: CharacterWorldServiceConfig
 
   constructor(ctx: Context, config: CharacterWorldServiceConfig) {
-    super(ctx, 'chatluna_character_world')
+    super(ctx, 'chatluna:character_world')
     this.serviceConfig = config
     this.store = new WorldStore(ctx)
     this.schedules = new ScheduleManager(ctx, this.store)
@@ -1217,9 +1217,11 @@ export default class CharacterWorldService extends Service {
   }
 }
 
+export type {} from 'chatluna/namespace'
+
 declare module 'cordis' {
   interface Context {
-    chatluna_character_world: CharacterWorldService
+    'chatluna:character_world': CharacterWorldService
   }
   interface Events {
     'chatluna-world/change'(payload: WorldChangeEvent): void

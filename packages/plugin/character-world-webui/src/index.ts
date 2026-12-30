@@ -17,7 +17,7 @@ import type { CharacterWorldWebuiState } from './types'
 export * from './types'
 
 export const name = 'chatluna-character-world-webui'
-export const inject = ['chatluna_character_world', 'chatluna:webui']
+export const inject = ['chatluna:character_world', 'chatluna:webui']
 
 const GenerateDraftSchema = Schema.object({
   template: Schema.union([Schema.const('shared_apartment' as const), Schema.const('neighborhood' as const)]).default(
@@ -109,7 +109,7 @@ const GiftItemSchema = Schema.object({
 })
 
 export function apply(ctx: Context): void {
-  const worldSvc = ctx.chatluna_character_world
+  const worldSvc = ctx.chatluna.character_world
   const webui = ctx.chatluna.webui
 
   webui.addEntry({
