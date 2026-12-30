@@ -58,7 +58,7 @@
     "@chatluna/ui-server": "^2.0.0-alpha.0",
     "chatluna": "^2.0.0-alpha.0",
     "chatluna-plugin-platform-requests": "^0.1.2",
-    "cordis": "^4.0.0-rc.16"
+    "cordis": "4.0.0-rc.16"
   },
   "devDependencies": {
     "@chatluna/permission": "workspace:*",
@@ -74,7 +74,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "chatluna-plugin-platform-requests": "workspace:^",
-    "cordis": "^4.0.0-rc.16",
+    "cordis": "4.0.0-rc.16",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router": "^7.6.0"

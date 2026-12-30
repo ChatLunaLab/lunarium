@@ -51,7 +51,7 @@
     "@cordisjs/database": "^4.2.0",
     "chatluna": "^2.0.0-alpha.0",
     "chatluna-plugin-currency": "^0.1.0",
-    "cordis": "^4.0.0-rc.16",
+    "cordis": "4.0.0-rc.16",
     "koishi": "*"
   },
   "peerDependenciesMeta": {
@@ -61,13 +61,13 @@
   },
   "devDependencies": {
     "@cordisjs/database": "^4.2.0",
-    "@cordisjs/fs": "^2.0.0-rc.3",
-    "@cordisjs/fs-node": "^1.0.0-rc.1",
-    "@cordisjs/timer": "^2.0.0-rc.2",
+    "@cordisjs/fs": "2.0.0-rc.3",
+    "@cordisjs/fs-node": "1.0.0-rc.1",
+    "@cordisjs/timer": "2.0.0-rc.2",
     "@types/node": "^24.13.3",
     "chatluna": "^2.0.0-alpha.0",
     "chatluna-plugin-currency": "workspace:^",
-    "cordis": "^4.0.0-rc.16",
+    "cordis": "4.0.0-rc.16",
     "koishi": "npm:@koishijs/core@^4.18.11"
   },
   "cordis": {

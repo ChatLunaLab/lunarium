@@ -71,7 +71,7 @@
     "@chatluna/utils": "^2.0.0-alpha.0",
     "@cordisjs/database": "^4.2.0",
     "chatluna": "^2.0.0-alpha.0",
-    "cordis": "^4.0.0-rc.16"
+    "cordis": "4.0.0-rc.16"
   },
   "peerDependenciesMeta": {
     "@chatluna/agent": { "optional": true },
@@ -114,7 +114,7 @@
     "@cordisjs/database": "^4.2.0",
     "@types/node": "^24.13.3",
     "chatluna": "^2.0.0-alpha.0",
-    "cordis": "^4.0.0-rc.16"
+    "cordis": "4.0.0-rc.16"
   },
   "cordis": {
     "description": {

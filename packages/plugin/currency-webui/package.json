@@ -57,7 +57,7 @@
     "chatluna": "^2.0.0-alpha.0",
     "chatluna-plugin-currency": "^0.1.0",
     "chatluna-plugin-currency-topup": "^0.1.0",
-    "cordis": "^4.0.0-rc.16"
+    "cordis": "4.0.0-rc.16"
   },
   "peerDependenciesMeta": {
     "chatluna-plugin-currency-topup": {
@@ -80,7 +80,7 @@
     "@types/react-dom": "^19.2.0",
     "chatluna-plugin-currency": "workspace:^",
     "chatluna-plugin-currency-topup": "workspace:^",
-    "cordis": "^4.0.0-rc.16",
+    "cordis": "4.0.0-rc.16",
     "koishi": "npm:@koishijs/core@^4.18.11",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",

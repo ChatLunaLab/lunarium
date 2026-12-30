@@ -44,7 +44,7 @@
   },
   "peerDependencies": {
     "chatluna": "^2.0.0-alpha.0",
-    "cordis": "^4.0.0-rc.16"
+    "cordis": "4.0.0-rc.16"
   },
   "dependencies": {
     "@chatluna/schema": "^2.0.0-alpha.0",
@@ -53,9 +53,9 @@
     "schemastery": "^3.18.0"
   },
   "devDependencies": {
-    "@cordisjs/http": "^2.0.0-rc.2",
+    "@cordisjs/http": "2.0.0-rc.2",
     "chatluna": "^2.0.0-alpha.0",
-    "cordis": "^4.0.0-rc.16"
+    "cordis": "4.0.0-rc.16"
   },
   "cordis": {
     "description": {
