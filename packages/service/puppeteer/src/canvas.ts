@@ -1,4 +1,4 @@
-import type {} from '@cordisjs/plugin-http'
+import type {} from '@cordisjs/http'
 import h from '@satorijs/element'
 import { Context, Service } from 'cordis'
 import type { ElementHandle, Page } from 'puppeteer-core'
@@ -241,7 +241,7 @@ export default class CanvasService extends Service {
 
   async loadImage(source: string | URL | Buffer | ArrayBufferLike, type?: string): Promise<Image> {
     if (typeof source === 'string' || source instanceof URL) {
-      const blob = await this.ctx.http.get(source, { responseType: 'blob' })
+      const blob = await this.ctx.std.http.get(source, { responseType: 'blob' })
       return this.loadImage(Buffer.from(await blob.arrayBuffer()), type ?? (blob.type || undefined))
     }
     const data = Buffer.isBuffer(source) ? source : Buffer.from(source)
@@ -260,5 +260,5 @@ export default class CanvasService extends Service {
     }
   }
 
-  static inject = ['puppeteer', 'http']
+  static inject = ['puppeteer', 'std:http']
 }

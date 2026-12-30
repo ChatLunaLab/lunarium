@@ -28,7 +28,7 @@
   "homepage": "https://github.com/ChatLunaLab/lunarium/tree/main/packages/pack/multibot#readme",
   "peerDependencies": {
     "chatluna": "^2.0.0-alpha.0",
-    "cordis": "^4.0.0-rc.12"
+    "cordis": "^4.0.0-rc.16"
   },
   "cordis": {
     "exports": {

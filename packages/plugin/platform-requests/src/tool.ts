@@ -2,6 +2,7 @@ import type { Context } from 'cordis'
 import { isBotOnline } from '@chatluna/satori'
 import { Schema } from '@chatluna/schema'
 import { defineTool } from '@chatluna/tool'
+import { loggerOf } from '@chatluna/utils'
 import type {} from '@chatluna/permission'
 import type { PendingRequests } from './pending'
 import { settleRequest } from './settle'
@@ -21,7 +22,7 @@ const HandleRequestArgs = Schema.object({
 export function registerHandleRequestTool(ctx: Context, pending: PendingRequests): void {
   ctx.inject(['tools'], (scoped) => {
     if (scoped.tools.catalog().some((entry) => entry.definition.name === HANDLE_REQUEST_TOOL)) {
-      scoped.logger.warn(
+      loggerOf(scoped).warn(
         'tool %s is already registered (e.g. by another plugin); disable duplicate request handlers to avoid conflicts',
         HANDLE_REQUEST_TOOL
       )

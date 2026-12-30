@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from 'cordis'
-import Database from '@cordisjs/plugin-database'
-import SQLiteDriver from '@cordisjs/plugin-database-sqlite'
-import Timer from '@cordisjs/plugin-timer'
+import Database from '@cordisjs/database'
+import SQLiteDriver from '@cordisjs/database-sqlite'
+import Fs from '@cordisjs/fs'
+import NodeFs from '@cordisjs/fs-node'
+import Timer from '@cordisjs/timer'
 import * as CurrencyPlugin from 'chatluna-plugin-currency'
 import { Config, performCheckin } from '../src'
 
@@ -10,16 +12,21 @@ const contexts: Context[] = []
 
 async function createTestCtx(currencyConfig: Partial<CurrencyPlugin.Config> = {}) {
   const ctx = new Context()
-  ctx.plugin(Timer)
-  ctx.plugin(Database)
-  ctx.plugin(SQLiteDriver, { path: ':memory:' })
-  ctx.plugin(CurrencyPlugin, CurrencyPlugin.Config({
-    defaultCurrency: 'gold',
-    names: { gold: '金币' },
-    sweepInterval: 0,
-    retention: 0,
-    ...currencyConfig
-  }))
+  await ctx.use(Fs)
+  await ctx.use(NodeFs)
+  await ctx.use(Timer)
+  await ctx.use(Database)
+  await ctx.use(SQLiteDriver, { path: ':memory:' })
+  ctx.use(
+    CurrencyPlugin,
+    CurrencyPlugin.Config({
+      defaultCurrency: 'gold',
+      names: { gold: '金币' },
+      sweepInterval: 0,
+      retention: 0,
+      ...currencyConfig
+    })
+  )
   await new Promise<void>((resolve) => {
     ctx.inject(['chatluna_currency', 'database', 'model'], (ready) => {
       ready.model.extend(

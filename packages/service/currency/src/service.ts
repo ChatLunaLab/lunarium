@@ -1,14 +1,9 @@
 import { type Context, Service } from 'cordis'
 import type { Session } from 'koishi'
+import { loggerOf } from '@chatluna/utils'
 import type { Config } from './config'
 import { extendDatabase } from './database'
-import {
-  assertAccount,
-  assertConcreteCurrency,
-  assertPositiveInt,
-  Ledger,
-  uuidv7
-} from './ledger'
+import { assertAccount, assertConcreteCurrency, assertPositiveInt, Ledger, uuidv7 } from './ledger'
 import { Recovery } from './recovery'
 import type {
   Balance,
@@ -70,7 +65,7 @@ export class CurrencyService extends Service {
     try {
       this.ctx.emit('currency/change', { kind, entries })
     } catch (error) {
-      this.ctx.logger.warn('currency/change listener error: %o', error)
+      loggerOf(this.ctx).warn('currency/change listener error: %o', error)
     }
   }
 
@@ -210,7 +205,7 @@ export class CurrencyService extends Service {
         state.detached = true
         const expiresAt = new Date(Date.now() + (ttl ?? this.config.detachTtl))
         void this.ledger.markDetached(state.id, expiresAt).catch((err) => {
-          this.ctx.logger.warn('failed to mark hold %s detached: %o', state.id, err)
+          loggerOf(this.ctx).warn('failed to mark hold %s detached: %o', state.id, err)
         })
       }
     }

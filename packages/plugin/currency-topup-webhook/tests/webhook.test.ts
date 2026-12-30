@@ -1,26 +1,30 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context, Service } from 'cordis'
-import Database from '@cordisjs/plugin-database'
-import SQLiteDriver from '@cordisjs/plugin-database-sqlite'
-import Timer from '@cordisjs/plugin-timer'
+import Database from '@cordisjs/database'
+import SQLiteDriver from '@cordisjs/database-sqlite'
+import Fs from '@cordisjs/fs'
+import NodeFs from '@cordisjs/fs-node'
+import Timer from '@cordisjs/timer'
 import * as CurrencyPlugin from '../../../service/currency/src/index'
 import * as TopupPlugin from '../../../service/currency-topup/src/index'
 import * as WebhookPlugin from '../src/index'
 
 class MockServer extends Service {
   constructor(ctx: Context) {
-    super(ctx, 'server')
+    super(ctx, 'std:server')
   }
   post() {}
 }
 
 async function createTestCtx(webhookConfig: Partial<WebhookPlugin.Config> = {}) {
   const ctx = new Context()
-  ctx.plugin(Timer)
-  ctx.plugin(Database)
-  ctx.plugin(SQLiteDriver, { path: ':memory:' })
-  ctx.plugin(MockServer)
-  ctx.plugin(
+  await ctx.use(Fs)
+  await ctx.use(NodeFs)
+  await ctx.use(Timer)
+  await ctx.use(Database)
+  await ctx.use(SQLiteDriver, { path: ':memory:' })
+  await ctx.use(MockServer)
+  ctx.use(
     CurrencyPlugin,
     CurrencyPlugin.Config({
       defaultCurrency: 'gold',
@@ -28,7 +32,7 @@ async function createTestCtx(webhookConfig: Partial<WebhookPlugin.Config> = {}) 
       retention: 0
     })
   )
-  ctx.plugin(
+  ctx.use(
     TopupPlugin,
     TopupPlugin.Config({
       path: '/currency/topup',
@@ -43,7 +47,7 @@ async function createTestCtx(webhookConfig: Partial<WebhookPlugin.Config> = {}) 
       }
     })
   )
-  ctx.plugin(
+  ctx.use(
     WebhookPlugin,
     WebhookPlugin.Config({
       name: 'webhook',

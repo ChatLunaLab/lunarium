@@ -26,7 +26,7 @@ export type PlatformRequestDecision =
   | { readonly action: 'agent'; readonly destination?: string | undefined }
 
 declare module 'cordis' {
-  interface Events<C = any> {
+  interface Events {
     /**
      * Serial veto before built-in rules evaluate a platform request. Return a decision to handle or redirect the
      * request immediately; return undefined to fall through to configured rules.

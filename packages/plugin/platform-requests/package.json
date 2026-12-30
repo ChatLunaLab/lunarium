@@ -44,6 +44,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@chatluna/utils": "^2.0.0-alpha.0",
     "schemastery": "^3.18.0"
   },
   "peerDependencies": {
@@ -55,9 +56,9 @@
     "@chatluna/schema": "^2.0.0-alpha.0",
     "@chatluna/tool": "^2.0.0-alpha.0",
     "@chatluna/ui-schema-registry": "^2.0.0-alpha.0",
-    "@cordisjs/plugin-database": "^4.2.0",
+    "@cordisjs/database": "^4.2.0",
     "chatluna": "^2.0.0-alpha.0",
-    "cordis": "^4.0.0-rc.12"
+    "cordis": "^4.0.0-rc.16"
   },
   "peerDependenciesMeta": {
     "@chatluna/chat": {
@@ -78,7 +79,7 @@
     "@chatluna/ui-schema-registry": {
       "optional": true
     },
-    "@cordisjs/plugin-database": {
+    "@cordisjs/database": {
       "optional": true
     }
   },
@@ -91,10 +92,10 @@
     "@chatluna/schema": "workspace:*",
     "@chatluna/tool": "workspace:*",
     "@chatluna/ui-schema-registry": "workspace:*",
-    "@cordisjs/plugin-database": "^4.2.0",
+    "@cordisjs/database": "^4.2.0",
     "@satorijs/core": "^4.6.1",
     "@types/node": "^24.13.3",
-    "cordis": "^4.0.0-rc.12"
+    "cordis": "^4.0.0-rc.16"
   },
   "cordis": {
     "description": {
@@ -113,10 +114,10 @@
         "tools",
         "schemas",
         "permissions",
-        "routing",
+        "chatluna:routing",
         "database",
         "model",
-        "chatluna_notify"
+        "chatluna:notify"
       ]
     }
   },

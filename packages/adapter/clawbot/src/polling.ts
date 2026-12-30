@@ -1,5 +1,4 @@
 import { Adapter, type Context } from '@satorijs/core'
-import { delay } from '@chatluna/utils'
 import type { ClawBot } from './bot'
 import { ClawBotSessionExpired } from './internal'
 
@@ -57,10 +56,25 @@ export class ClawBotPolling extends Adapter<Context, ClawBot> {
         }
         bot.logger.warn('failed to get updates: %s', message(error))
         bot.status = RECONNECT
-        await delay(bot.config.retryInterval * 1000)
+        await waitRetry(bot.config.retryInterval * 1000, signal)
       }
     }
   }
+}
+
+function waitRetry(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted || ms <= 0) return Promise.resolve()
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    const onAbort = () => {
+      clearTimeout(timer)
+      resolve()
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
 }
 
 function message(error: unknown): string {

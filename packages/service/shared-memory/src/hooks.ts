@@ -1,4 +1,5 @@
 import type { Context } from 'cordis'
+import type { Bot } from '@satorijs/core'
 import { isBotOnline, type RouteIdentity, routeIdentityOf } from '@chatluna/satori'
 import type { MemoryScope } from '@chatluna/memory'
 import type {} from '@chatluna/chat'
@@ -18,10 +19,7 @@ export interface SharedMemoryHookSource {
   resolveIdentity(conversationKey: string): RouteIdentity | undefined
 }
 
-function bindingsForIdentity(
-  source: SharedMemoryHookSource,
-  identity: RouteIdentity
-): readonly UserIdentityBinding[] {
+function bindingsForIdentity(source: SharedMemoryHookSource, identity: RouteIdentity): readonly UserIdentityBinding[] {
   const bindings = source.userBindings()
   if (!identity.isDirect || !identity.userId) return bindings
   const resolved = source.resolveUser(identity.platform, identity.userId, identity.selfId)
@@ -78,7 +76,12 @@ export function registerSharedMemoryHooks(ctx: Context, source: SharedMemoryHook
     if (isSharedConversationKey(base.conversationKey)) return base
     const identity = source.resolveIdentity(base.conversationKey) ?? routeIdentityOf(base.conversationKey)
     if (!identity) return base
-    const matched = matchSharingGroup(source.groups(), identity, bindingsForIdentity(source, identity), 'characterMemory')
+    const matched = matchSharingGroup(
+      source.groups(),
+      identity,
+      bindingsForIdentity(source, identity),
+      'characterMemory'
+    )
     if (!matched) return base
     return {
       conversationKey: matched.sharedKey,
@@ -118,4 +121,10 @@ export function registerSharedMemoryHooks(ctx: Context, source: SharedMemoryHook
     }
     return undefined
   })
+}
+
+declare module 'cordis' {
+  interface Events {
+    'chat/resolve-bot'(route: { target: { platform: string; selfId: string } }): Bot | undefined
+  }
 }

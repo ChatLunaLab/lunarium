@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from 'cordis'
+import type {} from '@chatluna/ai-runtime'
+import { loggerOf } from '@chatluna/utils'
 import { Schema } from '@chatluna/schema'
 import type {} from '@chatluna/core'
 import { parseWindow } from '@chatluna/character'
@@ -65,7 +67,12 @@ export class ScheduleManager {
     private readonly store: WorldStore
   ) {}
 
-  async ensureToday(world: WorldRecord, char: WorldCharacter, now = Date.now(), forceLlm = false): Promise<WorldScheduleRecord> {
+  async ensureToday(
+    world: WorldRecord,
+    char: WorldCharacter,
+    now = Date.now(),
+    forceLlm = false
+  ): Promise<WorldScheduleRecord> {
     const day = logicalDayKey(now, world.settings.dayStartHour)
     const key = this.store.scheduleKey(world.id, char.presetId, day)
     const existing = this.store.schedules.get(key)
@@ -244,9 +251,9 @@ export class ScheduleManager {
     const isNight = startHour >= 21 || startHour < 6
     let nextBlock: WorldScheduleBlock | undefined
 
-    const chatluna = this.ctx.get('chatluna')
-    const allowLlm = options.forceLlm !== false && world.settings.mode !== 'deterministic' && chatluna !== undefined
-    if (allowLlm && chatluna) {
+    const extract = this.ctx.get('chatluna:extract')
+    const allowLlm = options.forceLlm !== false && world.settings.mode !== 'deterministic' && extract !== undefined
+    if (allowLlm && extract) {
       const prompt = [
         `Regenerate ONE schedule slot (${target.start}-${target.end}, ${isNight ? 'night' : 'daytime'}) for "${char.displayName}" in "${world.name}".`,
         `Previous slot was: [${target.kind}] ${target.activity} (${target.mood}). Give a fresh, distinct alternative!`,
@@ -255,7 +262,7 @@ export class ScheduleManager {
         'Respect time-of-day realism (no moon-watching in daytime, no sunbathing at night, meals around meal times). Write concise Simplified Chinese.'
       ].join('\n')
       try {
-        const res = await chatluna.extract<LlmSingleBlockResult>(SingleBlockSchema, {
+        const res = await extract<LlmSingleBlockResult>(SingleBlockSchema, {
           prompt,
           system: 'Generate one fresh, realistic daily schedule block in Simplified Chinese.',
           model: world.settings.smallModel || world.settings.model || '@chat'
@@ -268,7 +275,7 @@ export class ScheduleManager {
           ...(res.detail?.trim() ? { detail: res.detail.trim().slice(0, 60) } : {})
         }
       } catch (error) {
-        this.ctx.logger.warn('Single-block regeneration failed for %s: %s', char.presetId, String(error))
+        loggerOf(this.ctx).warn('Single-block regeneration failed for %s: %s', char.presetId, String(error))
       }
     }
 
@@ -356,8 +363,7 @@ export class ScheduleManager {
     // Background simulation ticks still follow `world.settings.mode` (`deterministic` / `hybrid` / `autonomous`).
     const idleDays = (now - char.lastChatAt) / (24 * 3_600_000)
     const allowLlm =
-      forceLlm ||
-      (idleDays <= world.settings.idleFreezeDays && this.ctx.get('chatluna') !== undefined)
+      forceLlm || (idleDays <= world.settings.idleFreezeDays && this.ctx.get('chatluna:extract') !== undefined)
 
     let blocks: WorldScheduleBlock[] | undefined
     let source: WorldScheduleRecord['source'] = 'deterministic'
@@ -420,8 +426,8 @@ export class ScheduleManager {
     yesterday: WorldScheduleRecord | undefined,
     pendingToday: readonly WorldPendingPlan[]
   ): Promise<WorldScheduleBlock[] | undefined> {
-    const chatluna = this.ctx.get('chatluna')
-    if (!chatluna) return undefined
+    const extract = this.ctx.get('chatluna:extract')
+    if (!extract) return undefined
     const neighbors = [...this.store.characters.values()]
       .filter((other) => other.presetId !== char.presetId)
       .map((other) => `${other.displayName}(${other.activity})`)
@@ -453,7 +459,7 @@ export class ScheduleManager {
       .join('\n')
 
     try {
-      const result = await chatluna.extract<LlmScheduleResult>(DailyScheduleSchema, {
+      const result = await extract<LlmScheduleResult>(DailyScheduleSchema, {
         prompt,
         system:
           'You create grounded, persona-faithful daily schedules for a living character world. Keep blocks continuous from dayStart to dayStart covering 24h with no gaps or overlaps.',
@@ -468,7 +474,7 @@ export class ScheduleManager {
         ...(block.detail?.trim() ? { detail: block.detail.trim().slice(0, 60) } : {})
       }))
     } catch (error) {
-      this.ctx.logger.warn('Daily schedule LLM generation failed for %s: %s', char.presetId, String(error))
+      loggerOf(this.ctx).warn('Daily schedule LLM generation failed for %s: %s', char.presetId, String(error))
       return undefined
     }
   }
@@ -493,10 +499,8 @@ export function generateDeterministicBlocks(
   const nocturnalInterests = char.personaProfile.interests.filter((item) =>
     NOCTURNAL_KEYWORDS.some((kw) => item.includes(kw))
   )
-  const interest =
-    daytimeInterests[Math.floor(rng() * Math.max(1, daytimeInterests.length))] ?? '看书听歌'
-  const eveningInterest =
-    nocturnalInterests[Math.floor(rng() * Math.max(1, nocturnalInterests.length))] ?? interest
+  const interest = daytimeInterests[Math.floor(rng() * Math.max(1, daytimeInterests.length))] ?? '看书听歌'
+  const eveningInterest = nocturnalInterests[Math.floor(rng() * Math.max(1, nocturnalInterests.length))] ?? interest
   const outing =
     char.personaProfile.outingDestinations[
       Math.floor(rng() * Math.max(1, char.personaProfile.outingDestinations.length))
@@ -647,9 +651,8 @@ function pickSlotAlternatives(
 ): readonly { kind: ActivityKind; activity: string; mood: string; detail: string }[] {
   const isNight = startHour >= 21 || startHour < 6
   const interest =
-    char.personaProfile.interests.find((i) =>
-      isNight ? true : !NOCTURNAL_KEYWORDS.some((kw) => i.includes(kw))
-    ) ?? '喜欢的小爱好'
+    char.personaProfile.interests.find((i) => (isNight ? true : !NOCTURNAL_KEYWORDS.some((kw) => i.includes(kw)))) ??
+    '喜欢的小爱好'
   const pool: { kind: ActivityKind; activity: string; mood: string; detail: string }[] = isNight
     ? [
         { kind: 'sleep', activity: '安稳睡觉', mood: '安稳', detail: '拉上窗帘早点休息' },

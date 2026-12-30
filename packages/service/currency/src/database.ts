@@ -1,5 +1,5 @@
 import type { Context } from 'cordis'
-import type {} from '@cordisjs/plugin-database'
+import type {} from '@cordisjs/database'
 
 export function extendDatabase(ctx: Context): void {
   ctx.model.extend(
@@ -39,13 +39,7 @@ export function extendDatabase(ctx: Context): void {
     {
       primary: 'id',
       unique: ['key'],
-      indexes: [
-        ['status', 'boot'],
-        ['status', 'expiresAt'],
-        ['account', 'createdAt'],
-        ['source', 'createdAt'],
-        ['ref']
-      ]
+      indexes: [['status', 'boot'], ['status', 'expiresAt'], ['account', 'createdAt'], ['source', 'createdAt'], ['ref']]
     }
   )
 }

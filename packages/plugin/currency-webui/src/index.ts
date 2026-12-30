@@ -6,7 +6,7 @@ import { type ActionContext, actionSubject, type StateContext } from '@chatluna/
 import type {} from '@chatluna/permission'
 import type {} from '@chatluna/runtime-config'
 import type {} from '@chatluna/ui-server'
-import type {} from '@cordisjs/plugin-database'
+import type {} from '@cordisjs/database'
 import type { Entry } from 'chatluna-plugin-currency'
 import type { Order, Product } from 'chatluna-plugin-currency-topup'
 import type {
@@ -26,10 +26,10 @@ import type {
 export * from './types'
 
 export const name = 'chatluna-currency-webui'
-export const inject = ['chatluna_currency', 'chatluna_webui', 'chatluna_config', 'koishi', 'permissions']
+export const inject = ['chatluna_currency', 'chatluna:webui', 'chatluna:config', 'koishi', 'permissions']
 
 const DAY_MS = 24 * 60 * 60_000
-const REFRESH_EVENTS = ['currency/change', 'currency/topup', 'currency/topup-rejected']
+const REFRESH_EVENTS = ['currency/change', 'currency/topup', 'currency/topup-rejected'] as const
 
 function toEntryView(entry: Entry): CurrencyEntryView {
   return {
@@ -172,10 +172,11 @@ async function listAccounts(ctx: Context, queryText: string): Promise<CurrencyAc
 
   const userLabels = new Map<string, string>()
   try {
-    const users = (await (db as unknown as { get(table: string, q: object): Promise<Record<string, unknown>[]> }).get(
-      'user',
-      {}
-    )) ?? []
+    const users =
+      (await (db as unknown as { get(table: string, q: object): Promise<Record<string, unknown>[]> }).get(
+        'user',
+        {}
+      )) ?? []
     for (const u of users) {
       const id = u['id']
       const name = typeof u['name'] === 'string' && u['name'].trim() !== '' ? u['name'].trim() : undefined
@@ -216,9 +217,7 @@ async function listAccounts(ctx: Context, queryText: string): Promise<CurrencyAc
   let list = [...byAccount.values()]
   if (needle) {
     list = list.filter(
-      (item) =>
-        item.account.toLowerCase().includes(needle) ||
-        (item.label?.toLowerCase().includes(needle) ?? false)
+      (item) => item.account.toLowerCase().includes(needle) || (item.label?.toLowerCase().includes(needle) ?? false)
     )
   }
   list.sort((a, b) => a.account.localeCompare(b.account))
@@ -235,21 +234,21 @@ export function apply(ctx: Context): void {
     description: 'Grant/set currency balances, refund/reverse entries, and resolve top-up orders.'
   })
 
-  ctx.chatluna_webui.addEntry({
+  ctx.chatluna.webui.addEntry({
     baseUrl: import.meta.url,
     source: '../client/index.ts',
     bundle: '../dist/client.js'
   })
 
   const refreshAll = (): void => {
-    ctx.chatluna_webui.refresh('currency.meta')
-    ctx.chatluna_webui.refresh('currency.overview')
-    ctx.chatluna_webui.refresh('currency.accounts')
-    ctx.chatluna_webui.refresh('currency.entries')
-    ctx.chatluna_webui.refresh('currency.topup.orders')
+    ctx.chatluna.webui.refresh('currency.meta')
+    ctx.chatluna.webui.refresh('currency.overview')
+    ctx.chatluna.webui.refresh('currency.accounts')
+    ctx.chatluna.webui.refresh('currency.entries')
+    ctx.chatluna.webui.refresh('currency.topup.orders')
   }
 
-  ctx.chatluna_webui.state('currency.meta', {
+  ctx.chatluna.webui.state('currency.meta', {
     get: async (_params, context): Promise<CurrencyMetaView> => {
       const topup = ctx.get('chatluna_currency_topup')
       const user = context?.user
@@ -271,7 +270,7 @@ export function apply(ctx: Context): void {
     refreshOn: [...REFRESH_EVENTS, 'chatluna/config-change']
   })
 
-  ctx.chatluna_webui.state('currency.overview', {
+  ctx.chatluna.webui.state('currency.overview', {
     get: async (_params, context): Promise<CurrencyOverviewView> => {
       await requireStateView(ctx, context)
       return computeOverview(ctx)
@@ -280,7 +279,7 @@ export function apply(ctx: Context): void {
     refreshOn: REFRESH_EVENTS
   })
 
-  ctx.chatluna_webui.state('currency.accounts', {
+  ctx.chatluna.webui.state('currency.accounts', {
     params: Schema.object({ q: Schema.string().default('') }),
     get: async ({ q }: { q: string }, context): Promise<CurrencyAccountsSnapshot> => {
       await requireStateView(ctx, context)
@@ -290,7 +289,7 @@ export function apply(ctx: Context): void {
     refreshOn: REFRESH_EVENTS
   })
 
-  ctx.chatluna_webui.state('currency.entries', {
+  ctx.chatluna.webui.state('currency.entries', {
     params: Schema.object({
       status: Schema.union(['held', 'settled', 'refunded'] as const),
       account: Schema.string(),
@@ -332,7 +331,7 @@ export function apply(ctx: Context): void {
     refreshOn: REFRESH_EVENTS
   })
 
-  ctx.chatluna_webui.action(
+  ctx.chatluna.webui.action(
     'currency.grant',
     {
       input: Schema.object({
@@ -359,7 +358,7 @@ export function apply(ctx: Context): void {
     }
   )
 
-  ctx.chatluna_webui.action(
+  ctx.chatluna.webui.action(
     'currency.deduct',
     {
       input: Schema.object({
@@ -390,7 +389,7 @@ export function apply(ctx: Context): void {
     }
   )
 
-  ctx.chatluna_webui.action(
+  ctx.chatluna.webui.action(
     'currency.settings.save',
     {
       input: Schema.object({
@@ -405,7 +404,7 @@ export function apply(ctx: Context): void {
     },
     async (input, action) => {
       await requirePermission(ctx, action, 'currency.manage')
-      const configService = ctx.chatluna_config
+      const configService = ctx.chatluna.config
       const id = configService.idOf('chatluna-plugin-currency', 'currency-core')
       const entry = configService.entry(id)
       const currentConfig = entry?.config ?? {}
@@ -433,12 +432,12 @@ export function apply(ctx: Context): void {
         by: action.user,
         reason: 'update currency settings'
       })
-      ctx.chatluna_webui.refresh('currency.meta')
+      ctx.chatluna.webui.refresh('currency.meta')
       return { ok: true as const }
     }
   )
 
-  ctx.chatluna_webui.action(
+  ctx.chatluna.webui.action(
     'currency.set',
     {
       input: Schema.object({
@@ -465,7 +464,7 @@ export function apply(ctx: Context): void {
     }
   )
 
-  ctx.chatluna_webui.action(
+  ctx.chatluna.webui.action(
     'currency.refund',
     {
       input: Schema.object({
@@ -483,7 +482,7 @@ export function apply(ctx: Context): void {
     }
   )
 
-  ctx.chatluna_webui.action(
+  ctx.chatluna.webui.action(
     'currency.reverse',
     {
       input: Schema.object({
@@ -501,7 +500,7 @@ export function apply(ctx: Context): void {
   ctx.inject(['chatluna_currency_topup'], (topupCtx) => {
     refreshAll()
 
-    topupCtx.chatluna_webui.state('currency.topup.orders', {
+    topupCtx.chatluna.webui.state('currency.topup.orders', {
       params: Schema.object({
         status: Schema.union(['pending', 'paid', 'credited', 'expired', 'rejected'] as const),
         provider: Schema.string(),
@@ -534,7 +533,7 @@ export function apply(ctx: Context): void {
       refreshOn: REFRESH_EVENTS
     })
 
-    topupCtx.chatluna_webui.action(
+    topupCtx.chatluna.webui.action(
       'currency.topup.resolve',
       {
         input: Schema.object({
@@ -565,7 +564,7 @@ export function apply(ctx: Context): void {
       }
     )
 
-    topupCtx.chatluna_webui.action(
+    topupCtx.chatluna.webui.action(
       'currency.topup.retry',
       {
         input: Schema.object({
@@ -583,7 +582,7 @@ export function apply(ctx: Context): void {
       }
     )
 
-    topupCtx.chatluna_webui.action(
+    topupCtx.chatluna.webui.action(
       'currency.topup.products.save',
       {
         input: Schema.object({
@@ -592,7 +591,7 @@ export function apply(ctx: Context): void {
       },
       async (input, action) => {
         await requirePermission(topupCtx, action, 'currency.manage')
-        const configService = topupCtx.chatluna_config
+        const configService = topupCtx.chatluna.config
         const id = configService.idOf('chatluna-plugin-currency-topup', 'currency-topup')
         const entry = configService.entry(id)
         const currentConfig = entry?.config ?? {}

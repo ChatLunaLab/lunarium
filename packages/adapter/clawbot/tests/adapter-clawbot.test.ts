@@ -6,7 +6,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from 'cordis'
-import HTTP from '@cordisjs/plugin-http'
+import HTTP from '@cordisjs/http'
 import { h, Satori, type Session } from '@satorijs/core'
 import { isClawBot, ClawBot } from 'chatluna-plugin-adapter-clawbot'
 
@@ -134,13 +134,13 @@ async function boot(t: TestContext): Promise<Booted> {
   t.onTestFinished(() => channel.close())
   const ctx = new Context()
   t.onTestFinished(() => ctx.fiber.dispose())
-  await ctx.plugin(HTTP)
-  await ctx.plugin(Satori)
+  await ctx.use(HTTP)
+  await ctx.use(Satori)
   const sessions: Session[] = []
   ctx.on('message', (session) => {
     sessions.push(session)
   })
-  await ctx.plugin(ClawBot, {
+  await ctx.use(ClawBot, {
     selfId: 'self-1',
     token: 'wx-token',
     baseUrl: channel.baseUrl,
@@ -382,9 +382,9 @@ test('clawbot: the cursor and the context token survive a restart', async (t) =>
   const config = { selfId: 'self-1', token: 'wx-token', baseUrl: channel.baseUrl, pollTimeout: 1, retryInterval: 0.02 }
   const first = new Context()
   t.onTestFinished(() => first.fiber.dispose())
-  await first.plugin(HTTP)
-  await first.plugin(Satori)
-  await first.plugin(ClawBot, config)
+  await first.use(HTTP)
+  await first.use(Satori)
+  await first.use(ClawBot, config)
   const bot = first.bots.find((bot) => isClawBot(bot))
   assert.ok(bot !== undefined, 'the first bot registered itself')
   channel.push(textMessage())
@@ -393,9 +393,9 @@ test('clawbot: the cursor and the context token survive a restart', async (t) =>
 
   const second = new Context()
   t.onTestFinished(() => second.fiber.dispose())
-  await second.plugin(HTTP)
-  await second.plugin(Satori)
-  await second.plugin(ClawBot, config)
+  await second.use(HTTP)
+  await second.use(Satori)
+  await second.use(ClawBot, config)
   const resumed = second.bots.find((bot) => isClawBot(bot))
   assert.ok(resumed !== undefined, 'the second bot registered itself')
   assert.equal(resumed.cursor, 'cursor-1')

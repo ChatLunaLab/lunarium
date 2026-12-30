@@ -179,7 +179,8 @@ export default class CharacterWorldService extends Service {
     return this.store.events
       .filter((evt) => {
         if (options.day && evt.day !== options.day) return false
-        if (options.presetId && evt.presetId !== options.presetId && evt.partnerPresetId !== options.presetId) return false
+        if (options.presetId && evt.presetId !== options.presetId && evt.partnerPresetId !== options.presetId)
+          return false
         if (options.kind && evt.kind !== options.kind) return false
         return true
       })
@@ -221,17 +222,24 @@ export default class CharacterWorldService extends Service {
       createdAt: now,
       updatedAt: now
     }
+    const residents = draft.residents.map((resident) => ({
+      ...resident,
+      activityStartedAt: now,
+      activityUntil: now,
+      lastChatAt: now,
+      lastTickAt: now
+    }))
     await this.store.replaceAll({
       world: worldRecord,
       rooms: draft.rooms,
       objects: draft.objects,
-      characters: draft.residents,
+      characters: residents,
       items: draft.items,
       relations: draft.relations
     })
     this.drafts.delete(draft.id)
 
-    for (const resident of draft.residents) {
+    for (const resident of residents) {
       await this.schedules.ensureToday(worldRecord, resident, now)
     }
     // Immediately align residents with real clock / sleep schedule
@@ -528,7 +536,8 @@ export default class CharacterWorldService extends Service {
     const block = this.activeBlockOf(presetId, now)
     const naturalWakeAt = prevSleep.naturalWakeAt ?? block?.until ?? now + 4 * 3_600_000
     const bed = [...this.store.objects.values()].find(
-      (o) => o.roomId === resident.homeRoomId && (o.icon === 'bed' || o.affordances.some((a) => a.activityKind === 'sleep'))
+      (o) =>
+        o.roomId === resident.homeRoomId && (o.icon === 'bed' || o.affordances.some((a) => a.activityKind === 'sleep'))
     )
     const nextSleep: ResidentSleepInfo = {
       state: 'asleep',
@@ -662,7 +671,10 @@ export default class CharacterWorldService extends Service {
   }
 
   /** Reroll the resident's current awake activity immediately ("换件事做"). */
-  async rerollActivity(presetId: string, now = Date.now()): Promise<{ ok: boolean; message: string; resident?: WorldCharacter }> {
+  async rerollActivity(
+    presetId: string,
+    now = Date.now()
+  ): Promise<{ ok: boolean; message: string; resident?: WorldCharacter }> {
     await this.store.load()
     const world = this.store.world
     const resident = this.store.characters.get(presetId)
@@ -690,12 +702,7 @@ export default class CharacterWorldService extends Service {
     return record
   }
 
-  async regenerateScheduleBlock(
-    presetId: string,
-    blockIndex: number,
-    forceLlm = true,
-    now = Date.now()
-  ) {
+  async regenerateScheduleBlock(presetId: string, blockIndex: number, forceLlm = true, now = Date.now()) {
     await this.store.load()
     const world = this.store.world
     const resident = this.store.characters.get(presetId)
@@ -1214,7 +1221,7 @@ declare module 'cordis' {
   interface Context {
     chatluna_character_world: CharacterWorldService
   }
-  interface Events<C = any> {
+  interface Events {
     'chatluna-world/change'(payload: WorldChangeEvent): void
   }
 }

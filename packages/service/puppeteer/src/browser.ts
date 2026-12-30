@@ -6,8 +6,9 @@ import { join, resolve } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import puppeteer, { type Browser, type BrowserContext, type BrowserContextOptions, type Page } from 'puppeteer-core'
 import find from 'puppeteer-finder'
-import type { Context } from 'cordis'
-import type {} from '@cordisjs/plugin-http'
+import { type Context, Service } from 'cordis'
+import type { Http } from '@cordisjs/http'
+import { loggerOf } from '@chatluna/utils'
 import { type Config, connectionOptions } from './config'
 
 const CLOSE_TIMEOUT_MS = 5000
@@ -180,7 +181,7 @@ export class BrowserSession {
             return
           }
         } catch (error) {
-          this.ctx.logger.warn('Browser health check failed: %s', error)
+          loggerOf(this.ctx).warn('Browser health check failed: %s', error)
         }
         await this.close()
         if (!this.config.enableReconnect) {
@@ -292,7 +293,7 @@ export class BrowserSession {
         return connection
       } catch (error) {
         if (this.abort.signal.aborted || attempt >= this.config.maxReconnectRetries) throw error
-        this.ctx.logger.warn(
+        loggerOf(this.ctx).warn(
           'Browser connection failed, retrying (%d/%d): %s',
           attempt,
           this.config.maxReconnectRetries,
@@ -305,10 +306,10 @@ export class BrowserSession {
 
   private async launch() {
     const configured = this.config.executablePath
-    if (configured && !existsSync(configured)) this.ctx.logger.warn('Browser executable not found; using discovery')
+    if (configured && !existsSync(configured)) loggerOf(this.ctx).warn('Browser executable not found; using discovery')
     this.executable = configured && existsSync(configured) ? configured : findExecutable()
     const args = [...this.config.args]
-    const proxy = this.ctx.get('http')?.config.proxyAgent
+    const proxy = proxyAgentOf(this.ctx.get('std:http'))
     if (proxy && !args.some((arg) => arg.startsWith('--proxy-server'))) args.push(`--proxy-server=${proxy}`)
     const userDataDir = this.config.enableTempUserDataDir
       ? resolve(this.config.TempUserDataDir || join(tmpdir(), '.chatluna-puppeteer-userDataDir'))
@@ -364,7 +365,7 @@ export class BrowserSession {
       connection.pages.delete(page)
       if (!this.config.immediateClose || this.abort.signal.aborted) return
       this.run(() => this.closeIfIdle(connection)).catch((error) =>
-        this.ctx.logger.warn('Idle browser cleanup failed: %s', error)
+        loggerOf(this.ctx).warn('Idle browser cleanup failed: %s', error)
       )
     })
     return page
@@ -395,7 +396,7 @@ export class BrowserSession {
     try {
       await withTimeout(browser.close(), CLOSE_TIMEOUT_MS, 'Browser close timed out')
     } catch (error) {
-      this.ctx.logger.warn('Browser graceful close failed, forcing termination: %s', error)
+      loggerOf(this.ctx).warn('Browser graceful close failed, forcing termination: %s', error)
       await browser.disconnect().catch(() => {})
     }
     if (proc && isProcessAlive(proc)) {
@@ -429,6 +430,20 @@ export class BrowserSession {
       await connection.browser.disconnect()
     }
   }
+}
+
+function proxyAgentOf(http: Http | undefined): string | undefined {
+  if (!http) return undefined
+  if (typeof http[Service.resolveIntercept] === 'function') {
+    const intercepted = http[Service.resolveIntercept]()?.proxyAgent
+    if (intercepted) return intercepted
+  }
+  const rawConfig: unknown = Reflect.get(http, 'config')
+  if (rawConfig && typeof rawConfig === 'object') {
+    const value: unknown = Reflect.get(rawConfig, 'proxyAgent')
+    if (typeof value === 'string') return value
+  }
+  return undefined
 }
 
 function findExecutable() {

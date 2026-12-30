@@ -61,7 +61,9 @@ async function decodeItem(bot: ClawBot, item: MessageItem): Promise<h[]> {
       const data = await download(bot, item, 'file_item')
       if (data === undefined) return []
       const filename = readString(file, 'file_name')
-      return [h('file', { src: dataUri('application/octet-stream', data), ...(filename === undefined ? {} : { filename }) })]
+      return [
+        h('file', { src: dataUri('application/octet-stream', data), ...(filename === undefined ? {} : { filename }) })
+      ]
     }
     case ItemType.Video: {
       const data = await download(bot, item, 'video_item')
@@ -90,7 +92,7 @@ async function download(bot: ClawBot, item: MessageItem, container: string): Pro
     return undefined
   }
   // An absolute URL needs no base URL, and the media host wants no bot headers.
-  const response = await bot.ctx.http.get(url, { responseType: 'arraybuffer' })
+  const response = await bot.ctx.std.http.get(url, { responseType: 'arraybuffer' })
   const body = Buffer.from(response)
   const key = mediaKey(item, media)
   // Images may arrive unencrypted; without a key the downloaded bytes are the media itself.

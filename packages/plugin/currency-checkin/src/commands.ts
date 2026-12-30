@@ -1,4 +1,5 @@
 import type { Context } from 'cordis'
+import { loggerOf } from '@chatluna/utils'
 import type {} from 'chatluna-plugin-currency'
 import type { Session } from 'koishi'
 import type { Config } from './config'
@@ -8,9 +9,7 @@ export function applyCommands(ctx: Context, config: Config): void {
   ctx.inject(['koishi'], (kCtx) => {
     const command = (kCtx as unknown as { command?: unknown }).command
     if (typeof command !== 'function') {
-      kCtx.logger.error(
-        'koishi context has no command API; chatluna.currency.checkin was not registered'
-      )
+      loggerOf(kCtx).error('koishi context has no command API; chatluna.currency.checkin was not registered')
       return
     }
 

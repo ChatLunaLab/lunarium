@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { describe, test } from 'node:test'
+import { describe, test, type TestContext } from 'vitest'
 import { Context } from 'cordis'
 import puppeteer, { type Browser, type LaunchOptions } from 'puppeteer-core'
 import { BrowserSession } from '../src/browser'
@@ -128,15 +128,15 @@ function createFakeBrowser(
   return browser
 }
 
-function stubLaunch(t: { after: (fn: () => void) => void }, impl: (options?: LaunchOptions) => Promise<unknown>) {
+function stubLaunch(t: TestContext, impl: (options?: LaunchOptions) => Promise<unknown>) {
   const original = puppeteer.launch
   puppeteer.launch = impl as typeof puppeteer.launch
-  t.after(() => {
+  t.onTestFinished(() => {
     puppeteer.launch = original
   })
 }
 
-describe('BrowserSession lifecycle and leak prevention', { concurrency: false }, () => {
+describe('BrowserSession lifecycle and leak prevention', () => {
   test('early fiber disposal immediately aborts failing launch retries and kills launch signal', async (t) => {
     let attempts = 0
     let launchAborted = false
@@ -158,7 +158,7 @@ describe('BrowserSession lifecycle and leak prevention', { concurrency: false },
     })
 
     const ctx = new Context()
-    const fiber = ctx.plugin(plugin, {
+    const fiber = ctx.use(plugin, {
       enablePuppeteer: true,
       immediateClose: false,
       executablePath: process.execPath,
@@ -188,7 +188,7 @@ describe('BrowserSession lifecycle and leak prevention', { concurrency: false },
 
     const ctx = new Context()
     const session = new BrowserSession(ctx, makeConfig({ reconnectInterval: 10, maxReconnectRetries: 3 }))
-    t.after(() => session.dispose())
+    t.onTestFinished(() => session.dispose())
 
     await session.start()
     assert.equal(attemptSignals.length, 2)
@@ -235,7 +235,7 @@ describe('BrowserSession lifecycle and leak prevention', { concurrency: false },
       detached: process.platform !== 'win32',
       stdio: 'ignore'
     })
-    t.after(() => {
+    t.onTestFinished(() => {
       try {
         if (child.pid && child.exitCode === null && child.signalCode === null) {
           child.kill('SIGKILL')
@@ -309,7 +309,7 @@ describe('BrowserSession lifecycle and leak prevention', { concurrency: false },
 
     const ctx = new Context()
     const session = new BrowserSession(ctx, makeConfig({ enableReconnect: true }))
-    t.after(() => session.dispose())
+    t.onTestFinished(() => session.dispose())
 
     await session.start()
     await session.health()
@@ -324,7 +324,7 @@ describe('BrowserSession lifecycle and leak prevention', { concurrency: false },
 
     // When enableReconnect is false, health() must close the unhealthy browser and refuse to reconnect.
     const noReconnect = new BrowserSession(ctx, makeConfig({ enableReconnect: false }))
-    t.after(() => noReconnect.dispose())
+    t.onTestFinished(() => noReconnect.dispose())
     shouldFailProbe = false
     await noReconnect.start()
     assert.equal(launches, 3)
@@ -341,7 +341,7 @@ describe('BrowserSession lifecycle and leak prevention', { concurrency: false },
 
     const ctx = new Context()
     const session = new BrowserSession(ctx, makeConfig({ immediateClose: true }))
-    t.after(() => session.dispose())
+    t.onTestFinished(() => session.dispose())
 
     const page = await session.page()
     browser.setConnected(false)

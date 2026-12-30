@@ -1,12 +1,13 @@
 import { Context } from 'cordis'
 import { Schema } from '@chatluna/schema'
+import { detached, loggerOf } from '@chatluna/utils'
 import type { Session } from 'koishi'
 import type { MarketEntry } from '@chatluna/market'
 import type {} from '@chatluna/market'
 import type {} from 'koishi'
 
 export const name = 'chatluna-market-info'
-export const inject = ['koishi', 'satori', 'chatluna_market']
+export const inject = ['koishi', 'satori', 'chatluna:market']
 
 interface Receiver {
   platform: string
@@ -40,22 +41,20 @@ export const Config: Schema<Config> = Schema.object({
 
 export function apply(ctx: Context, config: Config) {
   // Reading a snapshot warms the market service, which is what starts its own refresh timer.
-  const initial = ctx.chatluna_market.snapshot()
+  const initial = ctx.chatluna.market.snapshot()
   // A cold cache leaves the first populated snapshot as the baseline; diffing against nothing would announce the whole catalog.
   let previous = initial.objects.length ? dictOf(initial.objects, config.sources) : undefined
 
   ctx.on('chatluna/market-change', () => {
-    const { loading, objects } = ctx.chatluna_market.snapshot()
+    const { loading, objects } = ctx.chatluna.market.snapshot()
     if (loading) return
     const current = dictOf(objects, config.sources)
     const diff = previous && diffOf(previous, current, config)
     previous = current
     if (!diff?.length) return
     const content = ['[插件市场更新]', ...diff].join('\n')
-    ctx.logger.info(content)
-    void broadcast(ctx, config, content).catch((error: unknown) => {
-      ctx.logger.warn('failed to broadcast market updates: %s', String(error))
-    })
+    loggerOf(ctx).info(content)
+    detached(ctx, 'market-info broadcast', () => broadcast(ctx, config, content))
   })
 
   ctx
@@ -70,10 +69,10 @@ export function apply(ctx: Context, config: Config) {
       const { receive, refresh } = options ?? {}
       if (typeof receive === 'boolean') return subscribe(ctx, config, session, receive)
       if (refresh) {
-        await ctx.chatluna_market.refresh(true)
+        await ctx.chatluna.market.refresh(true)
         return '已请求刷新插件市场。'
       }
-      const entries = dictOf(ctx.chatluna_market.snapshot().objects, config.sources)
+      const entries = dictOf(ctx.chatluna.market.snapshot().objects, config.sources)
       if (!name) return `当前共有 ${Object.keys(entries).length} 个插件。`
       const entry = entries[name] ?? Object.values(entries).find((item) => item.shortname === name)
       if (!entry) return `未找到插件 ${name}。`

@@ -60,7 +60,7 @@ export function tools(ctx: Context) {
           ? element.screenshot({ type: 'png' })
           : page.screenshot({ type: 'png', fullPage: true }))
         const buffer = Buffer.from(image)
-        const storage = ctx.get('chatluna_storage')
+        const storage = ctx.get('chatluna:storage')
         if (!storage) return { image: buffer.toString('base64') }
         const file = await storage.createTempFile(buffer, 'render.png', { mimeType: 'image/png' })
         return {

@@ -1,5 +1,6 @@
 import { useId, useMemo } from 'react'
-import { formatModelAddress, parseModelAddress, Schema } from '@chatluna/schema'
+import { Schema } from '@chatluna/schema'
+import { formatModelAddress, parseModelAddress } from '@chatluna/utils/model-address'
 import { ModelPicker } from '@chatluna/ui-schema-model/client/model-picker'
 
 function normalizeModelValue(value: unknown): string | undefined {

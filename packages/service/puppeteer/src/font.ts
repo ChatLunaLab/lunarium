@@ -1,5 +1,6 @@
 import type { Context } from 'cordis'
 import type { Page } from 'puppeteer-core'
+import { loggerOf } from '@chatluna/utils'
 import type { Config } from './config'
 
 declare module 'cordis' {
@@ -37,7 +38,7 @@ export async function injectDefaultFont(page: Page, ctx: Context, config: Config
     )
     await waitForFonts(page, config.defaultTimeout)
   } catch (error) {
-    ctx.logger.warn('Default font injection failed: %s', error)
+    loggerOf(ctx).warn('Default font injection failed: %s', error)
   }
 }
 

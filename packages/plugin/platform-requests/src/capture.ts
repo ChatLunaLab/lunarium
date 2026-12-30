@@ -1,6 +1,7 @@
 import type { Context } from 'cordis'
 import type { Session } from '@satorijs/core'
 import { normalizePlatformRequest } from '@chatluna/satori'
+import { loggerOf } from '@chatluna/utils'
 import { type Config, effectiveRules, matchRule, type RequestRule } from './config'
 import type { PendingRequests } from './pending'
 import { settleRequest } from './settle'
@@ -25,7 +26,7 @@ export function registerRequestCapture(
   for (const [event, kind] of REQUEST_EVENTS) {
     ctx.on(event, async (session: Session) => {
       if (!session.messageId) {
-        ctx.logger.warn('ignoring %s on %s:%s without a request handle', event, session.platform, session.selfId)
+        loggerOf(ctx).warn('ignoring %s on %s:%s without a request handle', event, session.platform, session.selfId)
         return
       }
       const info = normalizePlatformRequest(ctx, session, {
@@ -60,7 +61,13 @@ export function registerRequestCapture(
         ctx.emit('platform-requests/change')
         const result = await settleRequest(ctx, request, decision.action === 'approve', decision.comment ?? '')
         if (!result.ok) {
-          ctx.logger.warn('request %s (%s): auto-%s failed: %s', request.id, request.kind, decision.action, result.message)
+          loggerOf(ctx).warn(
+            'request %s (%s): auto-%s failed: %s',
+            request.id,
+            request.kind,
+            decision.action,
+            result.message
+          )
         }
         return
       }

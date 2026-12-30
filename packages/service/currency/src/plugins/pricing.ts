@@ -1,5 +1,6 @@
 import type { Context } from 'cordis'
 import { type Argv, Command, Schema, type Session } from 'koishi'
+import { loggerOf } from '@chatluna/utils'
 import type { CurrencyService } from '../service'
 import type { Price } from '../types'
 
@@ -84,7 +85,7 @@ export function applyPricing(ctx: Context, currency: CurrencyService): void {
   )
 
   if (!hasAfterExecutePatch()) {
-    ctx.logger.error(
+    loggerOf(ctx).error(
       'Koishi runtime does not provide command/after-execute (missing %s); command pricing is disabled.',
       String(AFTER_EXECUTE_SYMBOL)
     )
@@ -103,8 +104,7 @@ export function applyPricing(ctx: Context, currency: CurrencyService): void {
     const price = resolveCommandPrice(command)
     if (!price) return
 
-    const resolvedAmount =
-      typeof price.amount === 'function' ? session.resolve(price.amount) : price.amount
+    const resolvedAmount = typeof price.amount === 'function' ? session.resolve(price.amount) : price.amount
     if (typeof resolvedAmount !== 'number' || !Number.isSafeInteger(resolvedAmount) || resolvedAmount <= 0) {
       return
     }
@@ -144,7 +144,7 @@ export function applyPricing(ctx: Context, currency: CurrencyService): void {
         await charge.refund(`command ${outcome}`)
       }
     } catch (error) {
-      ctx.logger.warn('failed to finalize charge %s (%s): %o', charge.id, outcome, error)
+      loggerOf(ctx).warn('failed to finalize charge %s (%s): %o', charge.id, outcome, error)
     }
   })
 

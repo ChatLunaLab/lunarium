@@ -1,16 +1,20 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from 'cordis'
-import Database from '@cordisjs/plugin-database'
-import SQLiteDriver from '@cordisjs/plugin-database-sqlite'
-import Timer from '@cordisjs/plugin-timer'
+import Database from '@cordisjs/database'
+import SQLiteDriver from '@cordisjs/database-sqlite'
+import Fs from '@cordisjs/fs'
+import NodeFs from '@cordisjs/fs-node'
+import Timer from '@cordisjs/timer'
 import * as CurrencyPlugin from '../src/index'
 import type { Config } from '../src/config'
 
 async function createTestCtx(overrides: Partial<Config> = {}) {
   const ctx = new Context()
-  ctx.plugin(Timer)
-  ctx.plugin(Database)
-  ctx.plugin(SQLiteDriver, { path: ':memory:' })
+  await ctx.use(Fs)
+  await ctx.use(NodeFs)
+  await ctx.use(Timer)
+  await ctx.use(Database)
+  await ctx.use(SQLiteDriver, { path: ':memory:' })
   const config: Config = CurrencyPlugin.Config({
     defaultCurrency: 'gold',
     names: { gold: '金币', free: '赠币', paid: '充值币' },
@@ -18,7 +22,7 @@ async function createTestCtx(overrides: Partial<Config> = {}) {
     retention: 0,
     ...overrides
   })
-  ctx.plugin(CurrencyPlugin, config)
+  ctx.use(CurrencyPlugin, config)
   await new Promise<void>((resolve) => {
     ctx.inject(['chatluna_currency'], () => resolve())
   })
@@ -27,9 +31,7 @@ async function createTestCtx(overrides: Partial<Config> = {}) {
 
 async function sumLedger(ctx: Context, account: string, currency: string, scope = ''): Promise<number> {
   const rows = await ctx.database.get('chatluna_currency_entry', { account, currency, scope })
-  return rows
-    .filter((r) => r.status === 'settled' || r.status === 'held')
-    .reduce((acc, r) => acc + r.amount, 0)
+  return rows.filter((r) => r.status === 'settled' || r.status === 'held').reduce((acc, r) => acc + r.amount, 0)
 }
 
 describe('chatluna-plugin-currency', () => {
@@ -50,9 +52,7 @@ describe('chatluna-plugin-currency', () => {
 
     // 5 concurrent debits of 30 on a 100 balance: at most 3 can succeed
     const results = await Promise.all(
-      Array.from({ length: 5 }, (_, i) =>
-        cur.hold('onebot:u1', 30, { currency: 'gold', source: `test:race:${i}` })
-      )
+      Array.from({ length: 5 }, (_, i) => cur.hold('onebot:u1', 30, { currency: 'gold', source: `test:race:${i}` }))
     )
     const succeeded = results.filter((r) => r !== undefined)
     expect(succeeded.length).toBe(3)

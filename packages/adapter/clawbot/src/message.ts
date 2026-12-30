@@ -99,7 +99,7 @@ export class ClawBotMessageEncoder extends MessageEncoder<Context> {
       },
       AbortSignal.timeout(FILE_TIMEOUT_MS)
     )
-    const response = await this.bot.ctx.http(url, {
+    const response = await this.bot.ctx.std.http(url, {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream' },
       data: new Uint8Array(sealed),
@@ -169,7 +169,7 @@ async function readSource(bot: ClawBot, element: h): Promise<{ data: Buffer; fil
     }
   }
   if (/^https?:\/\//i.test(src)) {
-    const data = await bot.ctx.http.get(src, { responseType: 'arraybuffer', timeout: FILE_TIMEOUT_MS })
+    const data = await bot.ctx.std.http.get(src, { responseType: 'arraybuffer', timeout: FILE_TIMEOUT_MS })
     return { data: Buffer.from(data), filename: basename(new URL(src).pathname) || 'file' }
   }
   const path = src.startsWith('file://') ? fileURLToPath(src) : src

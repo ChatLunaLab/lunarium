@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from 'cordis'
+import type {} from '@chatluna/ai-runtime'
+import { loggerOf } from '@chatluna/utils'
 import { Schema } from '@chatluna/schema'
 import type {} from '@chatluna/core'
 import type { WorldStore } from './database'
@@ -100,7 +102,8 @@ export class WorldSimulator {
     const hour = new Date(now).getHours()
     const isNight = hour >= 20 || hour < 6
     const hasLocation = Boolean(world.settings.weatherLocation?.trim()) && world.settings.weatherSource !== 'virtual'
-    const weatherNeedsNightFix = !hasLocation && ((isNight && world.weather === 'sunny') || (!isNight && world.weather === 'starry'))
+    const weatherNeedsNightFix =
+      !hasLocation && ((isNight && world.weather === 'sunny') || (!isNight && world.weather === 'starry'))
     if (weatherNeedsNightFix || now - world.weatherUpdatedAt >= 3 * 3_600_000) {
       if (hasLocation) {
         const fetched = await fetchLocationWeather(this.ctx, world.settings.weatherLocation!, {
@@ -249,7 +252,15 @@ export class WorldSimulator {
           return next
         }
         // Grace period elapsed -> go back to sleep peacefully
-        return this.enterSleepLock(world, char, blockInfo, now, day, silentCatchUp, '聊完/安静下来后又迷糊着重新睡了过去。')
+        return this.enterSleepLock(
+          world,
+          char,
+          blockInfo,
+          now,
+          day,
+          silentCatchUp,
+          '聊完/安静下来后又迷糊着重新睡了过去。'
+        )
       }
 
       if (sleep.state === 'asleep') {
@@ -352,11 +363,7 @@ export class WorldSimulator {
 
     // Autonomous takeout ordering when utility AI picks `order_takeout`
     let activeDelivery = char.activeDelivery
-    if (
-      affordance.id === 'order_takeout' &&
-      !activeDelivery &&
-      world.settings.allowAutonomousDelivery !== false
-    ) {
+    if (affordance.id === 'order_takeout' && !activeDelivery && world.settings.allowAutonomousDelivery !== false) {
       const pickedDish = pickPersonaDish(char, rng)
       const etaMin = 20 + Math.floor(rng() * 15)
       activeDelivery = {
@@ -451,10 +458,10 @@ export class WorldSimulator {
     }
 
     const mood = deriveMoodLabel(needs, thoughts, now, sleep)
-    const recentAffordanceIds = [
-      affordance.id,
-      ...char.recentAffordanceIds.filter((id) => id !== affordance.id)
-    ].slice(0, 6)
+    const recentAffordanceIds = [affordance.id, ...char.recentAffordanceIds.filter((id) => id !== affordance.id)].slice(
+      0,
+      6
+    )
 
     const updated: WorldCharacter = {
       ...char,
@@ -664,10 +671,7 @@ export class WorldSimulator {
     }
 
     // eating -> completed
-    if (
-      currentOrder.status === 'eating' &&
-      (forceStep || now >= (currentOrder.startedEatingAt ?? now) + 18 * 60_000)
-    ) {
+    if (currentOrder.status === 'eating' && (forceStep || now >= (currentOrder.startedEatingAt ?? now) + 18 * 60_000)) {
       const needs = applyNeedEffects(
         char.needs,
         { hunger: currentOrder.hungerRestore, mood: currentOrder.orderedBy === 'user' ? 18 : 12, comfort: 12 },
@@ -738,7 +742,11 @@ export class WorldSimulator {
 
     const lureMap = new Map<string, number>()
     for (const item of this.store.items.values()) {
-      if (item.ownerPresetId === char.presetId || item.roomId === char.currentRoomId || item.roomId === char.homeRoomId) {
+      if (
+        item.ownerPresetId === char.presetId ||
+        item.roomId === char.currentRoomId ||
+        item.roomId === char.homeRoomId
+      ) {
         for (const [tag, weight] of Object.entries(item.lureWeights)) {
           lureMap.set(tag.toLowerCase(), Math.max(lureMap.get(tag.toLowerCase()) ?? 1, weight))
         }
@@ -765,7 +773,10 @@ export class WorldSimulator {
         if (affordance.activityKind === 'sleep') continue // Sleep is exclusively governed by Hard Sleep Lock
         if (affordance.mode === 'llm_only' && world.settings.mode === 'deterministic') continue
         if (affordance.timeWindow && !inHourWindow(hour, affordance.timeWindow)) continue
-        if (affordance.id === 'order_takeout' && (char.activeDelivery || world.settings.allowAutonomousDelivery === false)) {
+        if (
+          affordance.id === 'order_takeout' &&
+          (char.activeDelivery || world.settings.allowAutonomousDelivery === false)
+        ) {
           continue
         }
 
@@ -899,12 +910,14 @@ export class WorldSimulator {
           world.settings.mode !== 'deterministic' &&
           idleDays <= world.settings.idleFreezeDays &&
           this.dailySocialScenes < world.settings.dailySocialSceneCap &&
-          this.ctx.get('chatluna') !== undefined
+          this.ctx.get('chatluna:extract') !== undefined
 
         const scene = canRunLlm ? await this.runMicroScene(world, a, b, room, existing, now) : undefined
         if (scene) this.dailySocialScenes += 1
 
-        const title = scene?.title ?? (sameRoom ? `${a.displayName}与${b.displayName}在${room.name}偶遇` : `${a.displayName}去${room.name}串门`)
+        const title =
+          scene?.title ??
+          (sameRoom ? `${a.displayName}与${b.displayName}在${room.name}偶遇` : `${a.displayName}去${room.name}串门`)
         const content = scene
           ? scene.dialogue.map((d) => `${d.speaker}：${d.line}`).join('\n')
           : `${a.displayName}和${b.displayName}在${room.name}聊起各自的兴趣（${[...a.personaProfile.interests, ...b.personaProfile.interests].slice(0, 2).join('、') || '日常琐事'}），顺便一起喝了杯热饮。`
@@ -924,7 +937,7 @@ export class WorldSimulator {
           lastInteractionAt: now,
           sharedMemories: scene?.sharedMemory
             ? [scene.sharedMemory, ...(existing?.sharedMemories ?? [])].slice(0, 8)
-            : existing?.sharedMemories ?? []
+            : (existing?.sharedMemories ?? [])
         }
         await this.store.saveRelation(nextRel)
 
@@ -994,8 +1007,8 @@ export class WorldSimulator {
     relation: WorldRelation | undefined,
     now: number
   ): Promise<MicroSceneResult | undefined> {
-    const chatluna = this.ctx.get('chatluna')
-    if (!chatluna) return undefined
+    const extract = this.ctx.get('chatluna:extract')
+    if (!extract) return undefined
     const hour = new Date(now).getHours()
     const prompt = [
       `Write a brief cozy co-living micro-scene (2-4 short lines) between two roommates/neighbors meeting in "${room.name}" of "${world.name}".`,
@@ -1006,13 +1019,13 @@ export class WorldSimulator {
       'Keep each line short, natural, faithful to each character’s voice, and grounded in the room.'
     ].join('\n')
     try {
-      return await chatluna.extract<MicroSceneResult>(MicroSceneSchema, {
+      return await extract<MicroSceneResult>(MicroSceneSchema, {
         prompt,
         system: 'You write short, charming 2-4 line slice-of-life encounters between co-living AI characters.',
         model: world.settings.smallModel || world.settings.model || '@small'
       })
     } catch (error) {
-      this.ctx.logger.debug('Social micro-scene skipped due to LLM error: %s', String(error))
+      loggerOf(this.ctx).debug('Social micro-scene skipped due to LLM error: %s', String(error))
       return undefined
     }
   }
@@ -1051,10 +1064,7 @@ function inferBlockIntentTags(activity: string | undefined): Set<string> {
   return tags
 }
 
-function pickPersonaDish(
-  char: WorldCharacter,
-  rng: () => number
-): { dish: string; shop: string; hunger: number } {
+function pickPersonaDish(char: WorldCharacter, rng: () => number): { dish: string; shop: string; hunger: number } {
   const text = [...char.personaProfile.interests, ...char.personaProfile.traits].join(' ')
   if (/甜|布丁|芭菲|蛋糕/.test(text) && rng() < 0.55) {
     return { dish: '焦糖布丁芭菲与热牛奶', shop: '街角甜品屋', hunger: 45 }

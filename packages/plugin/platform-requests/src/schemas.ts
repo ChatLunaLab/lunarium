@@ -176,7 +176,7 @@ async function resolvePeerProfiles(
   ctx: Context,
   identities: readonly RouteIdentity[]
 ): Promise<Map<string, { name?: string; avatar?: string }>> {
-  const peers = ctx.get('routing')?.peers
+  const peers = ctx.get('chatluna:routing')?.peers
   if (!peers || identities.length === 0) return new Map()
   const keys = [...new Set(identities.map(peerLookupKey))]
   return peers.get(keys).catch(() => new Map())

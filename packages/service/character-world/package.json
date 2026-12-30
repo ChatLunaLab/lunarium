@@ -46,61 +46,74 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@chatluna/utils": "^2.0.0-alpha.0",
     "schemastery": "^3.18.0"
   },
   "peerDependencies": {
     "@chatluna/agent": "^2.0.0-alpha.0",
+    "@chatluna/ai-runtime": "^2.0.0-alpha.0",
     "@chatluna/character": "^2.0.0-alpha.0",
     "@chatluna/chat": "^2.0.0-alpha.0",
     "@chatluna/chat-observer": "^2.0.0-alpha.0",
     "@chatluna/core": "^2.0.0-alpha.0",
+    "@chatluna/draw": "^2.0.0-alpha.0",
     "@chatluna/engine": "^2.0.0-alpha.0",
     "@chatluna/memory": "^2.0.0-alpha.0",
     "@chatluna/message": "^2.0.0-alpha.0",
     "@chatluna/preset": "^2.0.0-alpha.0",
+    "@chatluna/prompt": "^2.0.0-alpha.0",
     "@chatluna/routing": "^2.0.0-alpha.0",
     "@chatluna/schedule": "^2.0.0-alpha.0",
     "@chatluna/schema": "^2.0.0-alpha.0",
     "@chatluna/session": "^2.0.0-alpha.0",
     "@chatluna/tool": "^2.0.0-alpha.0",
+    "@chatluna/tts": "^2.0.0-alpha.0",
     "@chatluna/utils": "^2.0.0-alpha.0",
-    "@cordisjs/plugin-database": "^4.2.0",
+    "@cordisjs/database": "^4.2.0",
     "chatluna": "^2.0.0-alpha.0",
-    "cordis": "^4.0.0-rc.12"
+    "cordis": "^4.0.0-rc.16"
   },
   "peerDependenciesMeta": {
     "@chatluna/agent": { "optional": true },
+    "@chatluna/ai-runtime": { "optional": true },
     "@chatluna/character": { "optional": true },
     "@chatluna/chat": { "optional": true },
     "@chatluna/chat-observer": { "optional": true },
     "@chatluna/core": { "optional": true },
+    "@chatluna/draw": { "optional": true },
     "@chatluna/engine": { "optional": true },
     "@chatluna/memory": { "optional": true },
     "@chatluna/message": { "optional": true },
     "@chatluna/preset": { "optional": true },
+    "@chatluna/prompt": { "optional": true },
     "@chatluna/routing": { "optional": true },
     "@chatluna/schedule": { "optional": true },
     "@chatluna/session": { "optional": true },
     "@chatluna/tool": { "optional": true },
-    "@cordisjs/plugin-database": { "optional": true }
+    "@chatluna/tts": { "optional": true },
+    "@cordisjs/database": { "optional": true }
   },
   "devDependencies": {
     "@chatluna/agent": "workspace:*",
+    "@chatluna/ai-runtime": "workspace:*",
     "@chatluna/character": "workspace:*",
     "@chatluna/chat": "workspace:*",
     "@chatluna/chat-observer": "workspace:*",
     "@chatluna/core": "workspace:*",
+    "@chatluna/draw": "workspace:*",
     "@chatluna/engine": "workspace:*",
     "@chatluna/memory": "workspace:*",
     "@chatluna/preset": "workspace:*",
+    "@chatluna/prompt": "workspace:*",
     "@chatluna/routing": "workspace:*",
     "@chatluna/schedule": "workspace:*",
     "@chatluna/schema": "workspace:*",
     "@chatluna/tool": "workspace:*",
+    "@chatluna/tts": "workspace:*",
     "@chatluna/utils": "workspace:*",
-    "@cordisjs/plugin-database": "^4.2.0",
+    "@cordisjs/database": "^4.2.0",
     "@types/node": "^24.13.3",
-    "cordis": "^4.0.0-rc.12"
+    "cordis": "^4.0.0-rc.16"
   },
   "cordis": {
     "description": {
@@ -112,16 +125,17 @@
       "optional": [
         "database",
         "model",
-        "presets",
+        "chatluna:presets",
         "character",
         "engines",
         "chat",
-        "chat_observer",
-        "chatluna",
+        "chatluna:chat_observer",
+        "chatluna:core",
+        "chatluna:prompt",
         "tools",
         "memory",
         "schedule",
-        "routing"
+        "chatluna:routing"
       ]
     }
   },

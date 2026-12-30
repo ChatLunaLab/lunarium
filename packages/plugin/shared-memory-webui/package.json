@@ -58,7 +58,7 @@
     "@chatluna/ui-server": "^2.0.0-alpha.0",
     "chatluna": "^2.0.0-alpha.0",
     "chatluna-plugin-shared-memory": "^0.1.2",
-    "cordis": "^4.0.0-rc.12"
+    "cordis": "^4.0.0-rc.16"
   },
   "devDependencies": {
     "@chatluna/memory": "workspace:*",
@@ -75,7 +75,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "chatluna-plugin-shared-memory": "workspace:^",
-    "cordis": "^4.0.0-rc.12",
+    "cordis": "^4.0.0-rc.16",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router": "^7.6.0"
@@ -88,12 +88,12 @@
     "service": {
       "required": [
         "chatluna_shared_memory",
-        "chatluna_webui",
+        "chatluna:webui",
         "permissions",
         "satori"
       ],
       "optional": [
-        "presets",
+        "chatluna:presets",
         "database"
       ]
     }

@@ -1,5 +1,6 @@
 import type { Context } from 'cordis'
-import type {} from '@cordisjs/plugin-timer'
+import type {} from '@cordisjs/timer'
+import { loggerOf } from '@chatluna/utils'
 import type { Config } from './config'
 import type { Ledger } from './ledger'
 import type { ChangeKind, Entry } from './types'
@@ -30,7 +31,7 @@ export class Recovery {
       }
     }
     if (count > 0) {
-      this.ctx.logger.info('recovered %d stale currency holds from previous boot', count)
+      loggerOf(this.ctx).info('recovered %d stale currency holds from previous boot', count)
     }
     return count
   }
@@ -64,17 +65,17 @@ export class Recovery {
 
   start(): void {
     if (this.config.sweepInterval > 0) {
-      this.ctx.setInterval(() => {
+      this.ctx.std.timer.interval(() => {
         void this.sweepExpiredHolds().catch((err) => {
-          this.ctx.logger.warn('currency hold sweep failed: %o', err)
+          loggerOf(this.ctx).warn('currency hold sweep failed: %o', err)
         })
       }, this.config.sweepInterval)
     }
 
     if (this.config.retention > 0) {
-      this.ctx.setInterval(() => {
+      this.ctx.std.timer.interval(() => {
         void this.pruneOldEntries().catch((err) => {
-          this.ctx.logger.warn('currency retention cleanup failed: %o', err)
+          loggerOf(this.ctx).warn('currency retention cleanup failed: %o', err)
         })
       }, DAY)
     }

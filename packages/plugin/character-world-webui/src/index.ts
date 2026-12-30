@@ -1,6 +1,7 @@
 import type { Context } from 'cordis'
 import Schema from 'schemastery'
 import { ApiError } from '@chatluna/server'
+import type {} from '@chatluna/ai-runtime'
 import type {} from '@chatluna/core'
 import type {} from '@chatluna/ui-server'
 import {
@@ -10,23 +11,18 @@ import {
   type WorldObjectBinding,
   type WorldRoom
 } from 'chatluna-plugin-character-world'
-import {
-  buildWorldSettingsSchema,
-  formValueToSettingsPatch,
-  settingsToFormValue
-} from './schema'
+import { buildWorldSettingsSchema, formValueToSettingsPatch, settingsToFormValue } from './schema'
 import type { CharacterWorldWebuiState } from './types'
 
 export * from './types'
 
 export const name = 'chatluna-character-world-webui'
-export const inject = ['chatluna_character_world', 'chatluna_webui']
+export const inject = ['chatluna_character_world', 'chatluna:webui']
 
 const GenerateDraftSchema = Schema.object({
-  template: Schema.union([
-    Schema.const('shared_apartment' as const),
-    Schema.const('neighborhood' as const)
-  ]).default('shared_apartment'),
+  template: Schema.union([Schema.const('shared_apartment' as const), Schema.const('neighborhood' as const)]).default(
+    'shared_apartment'
+  ),
   presetIds: Schema.array(Schema.string()).default([]),
   mode: Schema.union([
     Schema.const('deterministic' as const),
@@ -114,7 +110,7 @@ const GiftItemSchema = Schema.object({
 
 export function apply(ctx: Context): void {
   const worldSvc = ctx.chatluna_character_world
-  const webui = ctx.chatluna_webui
+  const webui = ctx.chatluna.webui
 
   webui.addEntry({
     baseUrl: import.meta.url,
@@ -134,7 +130,7 @@ export function apply(ctx: Context): void {
         snapshot,
         presets: worldSvc.listPresets(),
         hasDatabase: ctx.get('database') !== undefined,
-        hasLlm: ctx.get('chatluna') !== undefined,
+        hasLlm: ctx.get('chatluna:extract') !== undefined,
         availableTools,
         drivers: worldSvc.listObjectDrivers(),
         boundChannels,
@@ -151,10 +147,8 @@ export function apply(ctx: Context): void {
     }
   })
 
-  webui.action(
-    'character-world.draft.generate',
-    { input: GenerateDraftSchema },
-    async (input) => worldSvc.generateDraft(input)
+  webui.action('character-world.draft.generate', { input: GenerateDraftSchema }, async (input) =>
+    worldSvc.generateDraft(input)
   )
 
   webui.action(
@@ -243,10 +237,8 @@ export function apply(ctx: Context): void {
     }
   )
 
-  webui.action(
-    'character-world.delivery.order',
-    { input: DeliveryOrderSchema },
-    async (input) => worldSvc.orderDelivery({ ...input, orderedBy: 'user' })
+  webui.action('character-world.delivery.order', { input: DeliveryOrderSchema }, async (input) =>
+    worldSvc.orderDelivery({ ...input, orderedBy: 'user' })
   )
 
   webui.action(
@@ -303,20 +295,16 @@ export function apply(ctx: Context): void {
     }
   )
 
-  webui.action(
-    'character-world.plan.apply',
-    { input: PlanApplySchema },
-    async (input) => {
-      const res = await worldSvc.applyPlan(input.presetId, {
-        at: input.at,
-        activity: input.activity,
-        kind: input.kind,
-        mood: input.mood,
-        source: 'webui'
-      })
-      return { ok: res.ok, message: res.message }
-    }
-  )
+  webui.action('character-world.plan.apply', { input: PlanApplySchema }, async (input) => {
+    const res = await worldSvc.applyPlan(input.presetId, {
+      at: input.at,
+      activity: input.activity,
+      kind: input.kind,
+      mood: input.mood,
+      source: 'webui'
+    })
+    return { ok: res.ok, message: res.message }
+  })
 
   webui.action(
     'character-world.object.inspect',
@@ -329,24 +317,18 @@ export function apply(ctx: Context): void {
     async (input) => worldSvc.inspectObject(input.presetId, input.objectId)
   )
 
-  webui.action(
-    'character-world.object.interact',
-    { input: ObjectInteractSchema },
-    async (input) => worldSvc.interactWithObject(input)
+  webui.action('character-world.object.interact', { input: ObjectInteractSchema }, async (input) =>
+    worldSvc.interactWithObject(input)
   )
 
-  webui.action(
-    'character-world.object.configure',
-    { input: ObjectConfigureSchema },
-    async (input) => {
-      const binding: WorldObjectBinding | undefined = input.binding
-      return worldSvc.configureObject(input.objectId, {
-        name: input.name,
-        description: input.description,
-        binding
-      })
-    }
-  )
+  webui.action('character-world.object.configure', { input: ObjectConfigureSchema }, async (input) => {
+    const binding: WorldObjectBinding | undefined = input.binding
+    return worldSvc.configureObject(input.objectId, {
+      name: input.name,
+      description: input.description,
+      binding
+    })
+  })
 
   webui.action(
     'character-world.object.delete',
@@ -366,21 +348,13 @@ export function apply(ctx: Context): void {
     }
   )
 
-  webui.action(
-    'character-world.object.add',
-    { input: ObjectAddSchema },
-    async (input) => worldSvc.addObject(input)
-  )
+  webui.action('character-world.object.add', { input: ObjectAddSchema }, async (input) => worldSvc.addObject(input))
 
-  webui.action(
-    'character-world.room.upsert',
-    { input: Schema.any() },
-    async (input) => {
-      const room: (Partial<WorldRoom> & { name?: string }) | undefined = input
-      if (!room?.name?.trim()) throw new ApiError('BAD_REQUEST', 'Room name is required')
-      return worldSvc.upsertRoom({ ...room, name: room.name.trim() })
-    }
-  )
+  webui.action('character-world.room.upsert', { input: Schema.any() }, async (input) => {
+    const room: (Partial<WorldRoom> & { name?: string }) | undefined = input
+    if (!room?.name?.trim()) throw new ApiError('BAD_REQUEST', 'Room name is required')
+    return worldSvc.upsertRoom({ ...room, name: room.name.trim() })
+  })
 
   webui.action(
     'character-world.room.regenerate',
@@ -391,11 +365,7 @@ export function apply(ctx: Context): void {
     }
   )
 
-  webui.action(
-    'character-world.item.gift',
-    { input: GiftItemSchema },
-    async (input) => worldSvc.giftItem(input)
-  )
+  webui.action('character-world.item.gift', { input: GiftItemSchema }, async (input) => worldSvc.giftItem(input))
 
   webui.action(
     'character-world.item.delete',
@@ -412,21 +382,13 @@ export function apply(ctx: Context): void {
     async (input) => worldSvc.moveInPreset(input.presetId)
   )
 
-  webui.action(
-    'character-world.settings.update',
-    { input: Schema.any() },
-    async (input) => {
-      const payload: Record<string, unknown> = input && typeof input === 'object' ? input : {}
-      return worldSvc.updateSettings(formValueToSettingsPatch(payload))
-    }
-  )
+  webui.action('character-world.settings.update', { input: Schema.any() }, async (input) => {
+    const payload: Record<string, unknown> = input && typeof input === 'object' ? input : {}
+    return worldSvc.updateSettings(formValueToSettingsPatch(payload))
+  })
 
-  webui.action(
-    'character-world.weather.refresh',
-    { input: Schema.object({}) },
-    async () => {
-      const res = await worldSvc.refreshWeather()
-      return { ok: res.ok, message: res.message }
-    }
-  )
+  webui.action('character-world.weather.refresh', { input: Schema.object({}) }, async () => {
+    const res = await worldSvc.refreshWeather()
+    return { ok: res.ok, message: res.message }
+  })
 }

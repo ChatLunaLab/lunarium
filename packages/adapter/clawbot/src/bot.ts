@@ -24,7 +24,7 @@ export interface ClawBotConfig extends Http.Config {
 
 export class ClawBot extends Bot<Context, ClawBotConfig> {
   static override readonly name = 'chatluna-plugin-adapter-clawbot'
-  static override readonly inject = ['satori', 'http']
+  static override readonly inject = ['satori', 'std:http']
   static readonly Config: Schema<ClawBotConfig> = Schema.intersect([
     Schema.object({
       selfId: Schema.string().required(),
@@ -50,12 +50,12 @@ export class ClawBot extends Bot<Context, ClawBotConfig> {
   constructor(ctx: Context, config: ClawBotConfig) {
     super(ctx, config, 'clawbot')
     this.internal = new ClawBotInternal(this)
-    this.file = stateFile(config.selfId)
+    this.file = stateFile(ctx, config.selfId)
     const state = readState(this.file)
     this.cursor = state.cursor
     for (const [user, token] of Object.entries(state.contexts)) this.contexts.set(user, token)
     this.user = { id: config.selfId, name: 'ClawBot' }
-    ctx.plugin(ClawBotPolling, this)
+    ctx.use(ClawBotPolling, this)
   }
 
   /** The poll loop starts the bot: only a successful `getupdates` proves the token works. */

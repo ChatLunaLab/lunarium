@@ -1,6 +1,8 @@
 import type { Context } from 'cordis'
+import type {} from '@chatluna/ai-runtime'
 import type {} from '@chatluna/core'
 import type {} from '@chatluna/tool'
+import { loggerOf } from '@chatluna/utils'
 import { Schema } from '@chatluna/schema'
 import { isRecord } from '@chatluna/utils/object'
 import { formatClock, weatherLabelFor } from './needs'
@@ -61,8 +63,8 @@ async function fetchViaLlmSearch(
   isNight: boolean
 ): Promise<WeatherLookupResult | undefined> {
   const tools = ctx.get('tools')
-  const chatluna = ctx.get('chatluna')
-  if (!tools || !chatluna) return undefined
+  const extract = ctx.get('chatluna:extract')
+  if (!tools || !extract) return undefined
   if (!tools.list().some((t) => t.name === 'web_search')) return undefined
 
   let snippet = ''
@@ -75,13 +77,13 @@ async function fetchViaLlmSearch(
     if (!res.ok) return undefined
     snippet = (typeof res.value === 'string' ? res.value : JSON.stringify(res.value)).slice(0, 900)
   } catch (error) {
-    ctx.logger.debug('Weather web_search failed for %s: %s', city, String(error))
+    loggerOf(ctx).debug('Weather web_search failed for %s: %s', city, String(error))
     return undefined
   }
   if (!snippet.trim()) return undefined
 
   try {
-    const parsed = await chatluna.extract<WeatherExtractResult>(WeatherExtractSchema, {
+    const parsed = await extract<WeatherExtractResult>(WeatherExtractSchema, {
       prompt: [
         `Location: ${city} | Local clock: ${formatClock(now)} (${isNight ? 'nighttime' : 'daytime'})`,
         `Search results:\n${snippet}`,
@@ -99,16 +101,12 @@ async function fetchViaLlmSearch(
       source: 'llm_search'
     }
   } catch (error) {
-    ctx.logger.debug('Weather LLM extract failed for %s: %s', city, String(error))
+    loggerOf(ctx).debug('Weather LLM extract failed for %s: %s', city, String(error))
     return undefined
   }
 }
 
-async function fetchDirectWttr(
-  ctx: Context,
-  city: string,
-  isNight: boolean
-): Promise<WeatherLookupResult | undefined> {
+async function fetchDirectWttr(ctx: Context, city: string, isNight: boolean): Promise<WeatherLookupResult | undefined> {
   try {
     const url = `https://wttr.in/${encodeURIComponent(city)}?format=j1&lang=zh`
     const response = await fetch(url, {
@@ -139,7 +137,7 @@ async function fetchDirectWttr(
       source: 'direct'
     }
   } catch (error) {
-    ctx.logger.debug('Direct weather fetch failed for %s: %s', city, String(error))
+    loggerOf(ctx).debug('Direct weather fetch failed for %s: %s', city, String(error))
     return undefined
   }
 }

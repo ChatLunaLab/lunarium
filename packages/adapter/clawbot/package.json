@@ -44,7 +44,7 @@
   },
   "peerDependencies": {
     "chatluna": "^2.0.0-alpha.0",
-    "cordis": "^4.0.0-rc.12"
+    "cordis": "^4.0.0-rc.16"
   },
   "dependencies": {
     "@chatluna/schema": "^2.0.0-alpha.0",
@@ -53,13 +53,20 @@
     "schemastery": "^3.18.0"
   },
   "devDependencies": {
+    "@cordisjs/http": "^2.0.0-rc.2",
     "chatluna": "^2.0.0-alpha.0",
-    "cordis": "^4.0.0-rc.12"
+    "cordis": "^4.0.0-rc.16"
   },
   "cordis": {
     "description": {
       "en": "ClawBot adapter over the iLink API: direct messages in and out, token from QR sign-in",
       "zh": "ClawBot 机器人适配器（iLink API）：收发私聊消息，token 来自扫码登录"
+    },
+    "service": {
+      "required": [
+        "satori",
+        "std:http"
+      ]
     }
   },
   "chatluna": {

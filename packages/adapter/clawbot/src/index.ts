@@ -14,10 +14,10 @@ export * from './state'
 export type Config = ClawBotConfig
 
 export const name = 'chatluna-plugin-adapter-clawbot'
-export const inject = ['satori', 'http']
+export const inject = ['satori', 'std:http']
 export const Config: Schema<Config> = ClawBot.Config
 
 /** Mount ClawBot as a constructor plugin, so bot registration belongs to the entry's own fiber. */
 export function apply(ctx: Context, config: Config) {
-  ctx.plugin(ClawBot, config)
+  ctx.use(ClawBot, config)
 }

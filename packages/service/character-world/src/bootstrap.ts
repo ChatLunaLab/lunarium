@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from 'cordis'
 import { Schema } from '@chatluna/schema'
 import { CHARACTER_KIND, isCharacterPreset } from '@chatluna/character'
+import type {} from '@chatluna/ai-runtime'
 import type {} from '@chatluna/core'
 import type {} from '@chatluna/preset'
+import { loggerOf } from '@chatluna/utils'
 import { defaultNeeds, defaultSleepInfo, logicalDayKey } from './needs'
 import { arrangeObjects, instantiateObject } from './objects'
 import {
@@ -96,7 +98,7 @@ interface LlmWorldDraftResult {
 }
 
 export function collectCharacterPresets(ctx: Context, existingResidentIds: ReadonlySet<string>): PresetSummary[] {
-  const presets = ctx.get('presets')
+  const presets = ctx.get('chatluna:presets')
   if (!presets) return []
   const records = presets.list()
   const out: PresetSummary[] = []
@@ -385,8 +387,7 @@ function buildResidentEntities(params: {
     id: roomId,
     worldId,
     name:
-      llmResident?.roomName?.trim() ||
-      (template === 'neighborhood' ? `${preset.name}的小屋` : `${preset.name}的房间`),
+      llmResident?.roomName?.trim() || (template === 'neighborhood' ? `${preset.name}的小屋` : `${preset.name}的房间`),
     kind: 'bedroom',
     description:
       llmResident?.roomDescription?.trim() ||
@@ -599,8 +600,8 @@ async function tryGenerateWithLlm(
   presets: readonly PresetSummary[],
   settings: WorldSettings
 ): Promise<LlmWorldDraftResult | undefined> {
-  const chatluna = ctx.get('chatluna')
-  if (!chatluna) return undefined
+  const extract = ctx.get('chatluna:extract')
+  if (!extract) return undefined
   const presetBriefs = presets
     .map(
       (p) =>
@@ -618,7 +619,7 @@ async function tryGenerateWithLlm(
     .filter(Boolean)
     .join('\n\n')
   try {
-    const result = await chatluna.extract<LlmWorldDraftResult>(LlmWorldDraftSchema, {
+    const result = await extract<LlmWorldDraftResult>(LlmWorldDraftSchema, {
       prompt,
       system:
         'You are a world-builder for a Tomodachi Life / Lo-Fi companion life simulation. Return concise, grounded, cozy, character-faithful structured JSON.',
@@ -626,7 +627,7 @@ async function tryGenerateWithLlm(
     })
     return result
   } catch (error) {
-    ctx.logger.warn('LLM world bootstrap failed, falling back to preset-aware template: %s', String(error))
+    loggerOf(ctx).warn('LLM world bootstrap failed, falling back to preset-aware template: %s', String(error))
     return undefined
   }
 }

@@ -64,7 +64,10 @@ export interface TopupProvider {
   name: string
   receive(request: TopupRequest): Promise<Receipt>
   checkout?(order: Order): Promise<Checkout>
-  acknowledge?(result: 'credited' | 'duplicate' | 'rejected', order?: Order): {
+  acknowledge?(
+    result: 'credited' | 'duplicate' | 'rejected',
+    order?: Order
+  ): {
     status: number
     body: string | object
   }
@@ -118,14 +121,14 @@ declare module 'cordis' {
     chatluna_currency_topup: CurrencyTopupService
   }
 
-  interface Events<C = any> {
+  interface Events {
     'currency/before-topup'(draft: TopupBeforeDraft): Awaitable<void>
     'currency/topup'(order: Order, entry: Entry): void
     'currency/topup-rejected'(order: Order): void
   }
 }
 
-declare module '@cordisjs/plugin-database' {
+declare module '@cordisjs/database' {
   interface Tables {
     chatluna_currency_topup_order: Order
   }

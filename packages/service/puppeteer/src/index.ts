@@ -1,5 +1,6 @@
 import type { Context } from 'cordis'
-import type {} from '@cordisjs/plugin-timer'
+import type {} from '@cordisjs/timer'
+import { loggerOf } from '@chatluna/utils'
 import { Config } from './config'
 import Puppeteer from './service'
 import Canvas from './canvas'
@@ -17,21 +18,21 @@ export const name = 'chatluna-puppeteer'
 
 export function apply(ctx: Context, config: Config) {
   if (!config.enablePuppeteer) return
-  ctx.plugin(Puppeteer, config)
+  ctx.use(Puppeteer, config)
   ctx.inject(['puppeteer', 'tools', 'computer'], tools)
-  if (config.enableCanvas) ctx.plugin(Canvas)
+  if (config.enableCanvas) ctx.use(Canvas)
   if (config.registerHtmlComponent) ctx.inject(['puppeteer', 'satori'], html)
   if (config.enableRestartCommand && !config.immediateClose) ctx.inject(['puppeteer', 'koishi', 'i18n'], restart)
   if (config.enableKeepAlive && !config.immediateClose) {
-    ctx.inject(['puppeteer', 'timer'], (ctx) => {
+    ctx.inject(['puppeteer', 'std:timer'], (ctx) => {
       let running = false
-      ctx.setInterval(async () => {
+      ctx.std.timer.interval(async () => {
         if (running) return
         running = true
         try {
           await ctx.puppeteer.health()
         } catch (error) {
-          ctx.logger.warn('Browser keep-alive failed: %s', error)
+          loggerOf(ctx).warn('Browser keep-alive failed: %s', error)
         } finally {
           running = false
         }

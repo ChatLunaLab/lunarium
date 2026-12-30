@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { Context, Disposable } from 'cordis'
 import type {} from '@chatluna/chat'
+import type {} from '@chatluna/draw'
 import type {} from '@chatluna/memory'
 import type {} from '@chatluna/tool'
+import type {} from '@chatluna/tts'
 import { detached } from '@chatluna/utils'
 import { isRecord } from '@chatluna/utils/object'
 import type { WorldStore } from './database'
@@ -126,7 +128,11 @@ export class SpatialObserver {
       detached(this.ctx, 'world spatial memory badge', async () => {
         for (const obj of this.store.objects.values()) {
           if (obj.pluginKind === 'bookshelf') {
-            await this.store.saveObject({ ...obj, badgeCount: Math.min(99, obj.badgeCount + 1), lastUsedAt: Date.now() })
+            await this.store.saveObject({
+              ...obj,
+              badgeCount: Math.min(99, obj.badgeCount + 1),
+              lastUsedAt: Date.now()
+            })
           }
         }
         this.onNotify('spatial:memory')
@@ -206,7 +212,9 @@ export class SpatialObserver {
     )
   }
 
-  private resolveResidentForSession(session: Parameters<import('@chatluna/chat').ChatService['binding']>[0] | undefined): WorldCharacter | undefined {
+  private resolveResidentForSession(
+    session: Parameters<import('@chatluna/chat').ChatService['binding']>[0] | undefined
+  ): WorldCharacter | undefined {
     const chat = this.ctx.get('chat')
     if (chat && session) {
       try {
@@ -229,9 +237,17 @@ export class SpatialObserver {
 
 function mapToolToSpatial(
   name: string
-): { pluginKinds: ObjectPluginKind[]; eventKind: WorldEventKind; title: string; verb: string; bookmark?: boolean } | undefined {
+):
+  | { pluginKinds: ObjectPluginKind[]; eventKind: WorldEventKind; title: string; verb: string; bookmark?: boolean }
+  | undefined {
   if (name === 'web_search' || name === 'fetch' || name.includes('search')) {
-    return { pluginKinds: ['computer'], eventKind: 'search', title: '电脑搜索记录', verb: '用电脑检索了', bookmark: true }
+    return {
+      pluginKinds: ['computer'],
+      eventKind: 'search',
+      title: '电脑搜索记录',
+      verb: '用电脑检索了',
+      bookmark: true
+    }
   }
   if (name.startsWith('memory_') || name === 'remember' || name === 'recall') {
     return { pluginKinds: ['bookshelf'], eventKind: 'memory', title: '书架记忆更新', verb: '整理了记忆' }

@@ -3,24 +3,14 @@ import type { Agent } from '@chatluna/agent'
 import { DIRECT_TRIGGERS, isDirectTrigger } from '@chatluna/chat'
 import type {} from '@chatluna/chat-observer'
 import type {} from '@chatluna/engine'
-import {
-  CHARACTER_ENGINE_ID,
-  RHYTHM_BUSY,
-  RHYTHM_FLAT,
-  RHYTHM_SLEEPING
-} from '@chatluna/character'
+import type {} from '@chatluna/prompt'
+import { CHARACTER_ENGINE_ID, RHYTHM_BUSY, RHYTHM_FLAT, RHYTHM_SLEEPING } from '@chatluna/character'
 import { Schema } from '@chatluna/schema'
 import { defineTool } from '@chatluna/tool'
 import { agentOf } from '@chatluna/utils/agent-local'
 import { isRecord } from '@chatluna/utils/object'
 import { describeObjectState } from './drivers'
-import {
-  formatClock,
-  logicalDayKey,
-  normalizeNeeds,
-  normalizeSleepInfo,
-  weatherLabelFor
-} from './needs'
+import { formatClock, logicalDayKey, normalizeNeeds, normalizeSleepInfo, weatherLabelFor } from './needs'
 import type CharacterWorldService from './service'
 import type { ActivityKind, WorldEngineExtensionConfig } from './types'
 
@@ -39,8 +29,12 @@ const directTriggersSchema = () =>
     .default([...DIRECT_TRIGGERS])
 
 export const WorldEngineConfigSchema = Schema.object({
-  enabled: Schema.boolean().default(true).description('启用角色生活世界联动（接管作息、注入房间与世界日志、启用 <plan> 与世界工具）'),
-  injectLogs: Schema.boolean().default(true).description('在每轮提示中注入近期世界事件、自主发现、群聊见闻与室友串门日志'),
+  enabled: Schema.boolean()
+    .default(true)
+    .description('启用角色生活世界联动（接管作息、注入房间与世界日志、启用 <plan> 与世界工具）'),
+  injectLogs: Schema.boolean()
+    .default(true)
+    .description('在每轮提示中注入近期世界事件、自主发现、群聊见闻与室友串门日志'),
   logLimit: Schema.natural().min(0).max(8).default(3).description('单轮最多注入的世界日志条数'),
   directTriggers: directTriggersSchema().description('角色处于世界睡眠时段时仍可唤醒的方式')
 })
@@ -163,8 +157,7 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
       run: async (attrs, context) => {
         const at = typeof attrs['at'] === 'string' ? attrs['at'] : ''
         const rawKind = typeof attrs['kind'] === 'string' ? attrs['kind'] : 'free'
-        const kind: ActivityKind =
-          rawKind === 'sleep' || rawKind === 'busy' || rawKind === 'outing' ? rawKind : 'free'
+        const kind: ActivityKind = rawKind === 'sleep' || rawKind === 'busy' || rawKind === 'outing' ? rawKind : 'free'
         const mood = typeof attrs['mood'] === 'string' ? attrs['mood'] : undefined
         const activity = typeof attrs['activity'] === 'string' ? attrs['activity'].trim() : '临时安排'
         await service.applyPlan(presetId, {
@@ -179,7 +172,7 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
   }
 
   // System guidance for world continuity (static for prefix-cache stability)
-  const promptSvc = ctx.get('prompt')
+  const promptSvc = ctx.get('chatluna:prompt')
   if (promptSvc) {
     promptSvc.block({
       id: `character-world:guide:${presetId}`,
@@ -211,7 +204,9 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
 
     if (!inSleepWindow) return
 
-    const isBackground = turn.input.some((message) => isRecord(message.meta) && message.meta['background'] !== undefined)
+    const isBackground = turn.input.some(
+      (message) => isRecord(message.meta) && message.meta['background'] !== undefined
+    )
     if (isBackground) return
 
     if (isDirectTrigger(turn.trigger, config.directTriggers)) {
@@ -332,7 +327,9 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
         'Inspect your current room, furniture/objects (with live state), personal items, vitals, delivery status, or inspect one specific object (e.g. what is currently on the computer screen or inside the fridge).',
       args: Schema.object({
         presetId: Schema.string().description('Optional character preset ID; defaults to current resident.'),
-        objectName: Schema.string().description('Optional specific object name to inspect in detail (e.g. "电脑", "冰箱", "手机")')
+        objectName: Schema.string().description(
+          'Optional specific object name to inspect in detail (e.g. "电脑", "冰箱", "手机")'
+        )
       }),
       traits: { effect: 'read' },
       run: async ({ presetId, objectName }) => {
@@ -342,9 +339,7 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
 
         // If inspecting a specific object, delegate to ObjectDriverRegistry for rich live observation
         if (objectName?.trim()) {
-          const target = snapshot.objects.find(
-            (o) => o.name.includes(objectName.trim()) || o.id === objectName.trim()
-          )
+          const target = snapshot.objects.find((o) => o.name.includes(objectName.trim()) || o.id === objectName.trim())
           if (!target) return { ok: false, message: `房间里没找到名为「${objectName}」的物件。` }
           const obs = await service.inspectObject(resident.presetId, target.id)
           return {

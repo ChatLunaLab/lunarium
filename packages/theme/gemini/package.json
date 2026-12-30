@@ -53,7 +53,7 @@
     "@chatluna/schema": "^2.0.0-alpha.0",
     "@chatluna/ui-server": "^2.0.0-alpha.0",
     "chatluna": "^2.0.0-alpha.0",
-    "cordis": "^4.0.0-rc.12"
+    "cordis": "^4.0.0-rc.16"
   },
   "devDependencies": {
     "@chatluna/schema": "workspace:*",
@@ -64,7 +64,7 @@
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "cordis": "^4.0.0-rc.12",
+    "cordis": "^4.0.0-rc.16",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"
   },
@@ -75,7 +75,7 @@
     },
     "service": {
       "required": [
-        "chatluna_webui"
+        "chatluna:webui"
       ]
     }
   },

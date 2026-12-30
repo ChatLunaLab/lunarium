@@ -44,12 +44,10 @@ export const name = 'chatluna-character-world'
 export const Config: Schema<CharacterWorldServiceConfig> = Schema.object({
   defaultMode: Schema.enum(['deterministic', 'hybrid', 'autonomous'])
     .default('hybrid')
-    .description('默认世界模拟模式：deterministic（零 Token 确定性模拟）、hybrid（混合每日日程与微场景）、autonomous（预设耦合自主生活心跳）'),
-  tickMinutes: Schema.natural()
-    .min(1)
-    .max(120)
-    .default(15)
-    .description('确定性世界推演步进周期（分钟，零 Token）'),
+    .description(
+      '默认世界模拟模式：deterministic（零 Token 确定性模拟）、hybrid（混合每日日程与微场景）、autonomous（预设耦合自主生活心跳）'
+    ),
+  tickMinutes: Schema.natural().min(1).max(120).default(15).description('确定性世界推演步进周期（分钟，零 Token）'),
   idleFreezeDays: Schema.natural()
     .min(1)
     .max(30)
@@ -60,32 +58,29 @@ export const Config: Schema<CharacterWorldServiceConfig> = Schema.object({
     .max(50)
     .default(6)
     .description('自主模式下每位角色每日最大后台 LLM 行动次数上限'),
-  model: Schema.string()
-    .default('@chat')
-    .description('用于世界初始化、每日日程规划与自主行动的模型别名'),
-  smallModel: Schema.string()
-    .default('@small')
-    .description('用于角色间串门轻量微场景的小模型别名')
+  model: Schema.string().default('@chat').description('用于世界初始化、每日日程规划与自主行动的模型别名'),
+  smallModel: Schema.string().default('@small').description('用于角色间串门轻量微场景的小模型别名')
 })
 
 export const inject = {
   optional: [
     'database',
     'model',
-    'presets',
+    'chatluna:presets',
     'character',
     'engines',
     'chat',
-    'chat_observer',
-    'chatluna',
+    'chatluna:chat_observer',
+    'chatluna:core',
+    'chatluna:prompt',
     'tools',
     'memory',
     'schedule',
     'sessions',
-    'routing'
+    'chatluna:routing'
   ]
 }
 
 export function apply(ctx: Context, config: CharacterWorldServiceConfig) {
-  ctx.plugin(CharacterWorldService, config)
+  ctx.use(CharacterWorldService, config)
 }

@@ -2,7 +2,7 @@ import { Context, Service } from 'cordis'
 import type { RouteIdentity } from '@chatluna/satori'
 import type {} from '@chatluna/chat-observer'
 import type {} from '@chatluna/identity'
-import type {} from '@cordisjs/plugin-database'
+import type {} from '@cordisjs/database'
 import type { Binding, User } from 'koishi'
 import type { Config } from './config'
 import {
@@ -48,7 +48,7 @@ export default class SharedMemoryService extends Service {
       resolveUser: (platform, userId, selfId) => this.resolveUser(platform, userId, selfId),
       resolveIdentity: (conversationKey) => this.resolveIdentity(conversationKey)
     })
-    ctx.inject(['chatluna_identity'], (scoped) => {
+    ctx.inject(['chatluna:identity'], (scoped) => {
       const refresh = () => {
         void this.reloadIdentityBindings().catch(() => {})
       }
@@ -80,7 +80,7 @@ export default class SharedMemoryService extends Service {
   }
 
   async reloadIdentityBindings(emit = true): Promise<void> {
-    const identity = this.ctx.get('chatluna_identity')
+    const identity = this.ctx.get('chatluna:identity')
     const db = this.ctx.get('database')
     if (!identity || !db) {
       const changed = this.identityBindings.length > 0
@@ -223,7 +223,7 @@ export default class SharedMemoryService extends Service {
   resolveUser(platform: string, userId: string, selfId?: string) {
     const resolved = resolveCanonicalUser(this.listUserBindings(), platform, userId, selfId)
     if (resolved.binding) return resolved
-    const identity = this.ctx.get('chatluna_identity')
+    const identity = this.ctx.get('chatluna:identity')
     if (!identity) return resolved
     const uid = identity.uidOf(platform, userId)
     if (uid === undefined) return resolved
@@ -280,13 +280,13 @@ export default class SharedMemoryService extends Service {
   }
 
   private resolveIdentity(conversationKey: string): RouteIdentity | undefined {
-    return this.ctx.get('chat_observer')?.identityOfConversation(conversationKey)
+    return this.ctx.get('chatluna:chat_observer')?.identityOfConversation(conversationKey)
   }
 
   static override name = 'chatluna-shared-memory'
   static inject = {
     required: ['satori'],
-    optional: ['memory', 'character', 'chat', 'chat_observer', 'chatluna_identity', 'database', 'model']
+    optional: ['memory', 'character', 'chat', 'chatluna:chat_observer', 'chatluna:identity', 'database', 'model']
   }
 }
 
@@ -294,7 +294,7 @@ declare module 'cordis' {
   interface Context {
     chatluna_shared_memory: SharedMemoryService
   }
-  interface Events<C = any> {
+  interface Events {
     'shared-memory/change'(): void
   }
 }

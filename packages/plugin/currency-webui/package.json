@@ -57,7 +57,7 @@
     "chatluna": "^2.0.0-alpha.0",
     "chatluna-plugin-currency": "^0.1.0",
     "chatluna-plugin-currency-topup": "^0.1.0",
-    "cordis": "^4.0.0-rc.12"
+    "cordis": "^4.0.0-rc.16"
   },
   "peerDependenciesMeta": {
     "chatluna-plugin-currency-topup": {
@@ -73,14 +73,14 @@
     "@chatluna/ui-client": "workspace:*",
     "@chatluna/ui-kit": "workspace:*",
     "@chatluna/ui-server": "workspace:*",
-    "@cordisjs/plugin-database": "^4.2.0",
+    "@cordisjs/database": "^4.2.0",
     "@tabler/icons-react": "^3.31.0",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "chatluna-plugin-currency": "workspace:^",
     "chatluna-plugin-currency-topup": "workspace:^",
-    "cordis": "^4.0.0-rc.12",
+    "cordis": "^4.0.0-rc.16",
     "koishi": "npm:@koishijs/core@^4.18.11",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
@@ -94,8 +94,8 @@
     "service": {
       "required": [
         "chatluna_currency",
-        "chatluna_webui",
-        "chatluna_config",
+        "chatluna:webui",
+        "chatluna:config",
         "koishi",
         "permissions"
       ],

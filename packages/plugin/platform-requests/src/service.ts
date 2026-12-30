@@ -1,9 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { Context, Service } from 'cordis'
 import { isBotOnline } from '@chatluna/satori'
-import type {} from '@cordisjs/plugin-database'
+import type {} from '@cordisjs/database'
 import { type Config, effectiveRules, type RequestRule } from './config'
-import { extendRequestRulesTable, REQUEST_RULES_TABLE, rowFromRule, ruleFromRow, type SavedRequestRule } from './database'
+import {
+  extendRequestRulesTable,
+  REQUEST_RULES_TABLE,
+  rowFromRule,
+  ruleFromRow,
+  type SavedRequestRule
+} from './database'
 import type { PendingRequests } from './pending'
 import { type DestinationOption, listDestinationOptions } from './schemas'
 import { settleRequest, type SettleResult } from './settle'
@@ -87,7 +93,9 @@ export default class PlatformRequestsService extends Service {
         message: `Request ${requestId} is not pending; it may have expired or been handled.`
       }
     }
-    const bot = this.ctx.satori.bots.find((item) => item.platform === request.platform && item.selfId === request.selfId)
+    const bot = this.ctx.satori.bots.find(
+      (item) => item.platform === request.platform && item.selfId === request.selfId
+    )
     if (!bot || !isBotOnline(bot)) {
       return {
         ok: false,
@@ -109,14 +117,14 @@ export default class PlatformRequestsService extends Service {
   }
 
   static override name = 'chatluna-platform-requests-service'
-  static inject = { required: ['satori'], optional: ['chat', 'permissions', 'routing', 'database', 'model'] }
+  static inject = { required: ['satori'], optional: ['chat', 'permissions', 'chatluna:routing', 'database', 'model'] }
 }
 
 declare module 'cordis' {
   interface Context {
     chatluna_platform_requests: PlatformRequestsService
   }
-  interface Events<C = any> {
+  interface Events {
     'platform-requests/change'(): void
   }
 }

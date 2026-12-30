@@ -22,7 +22,7 @@ const Attributes: Schema<Partial<Attributes>, Attributes> = Schema.object({
 })
 
 export function html(ctx: Context) {
-  ctx.component('html', async (input, children) => {
+  ctx.satori.component('html', async (input, children) => {
     const attrs = Attributes(input)
     const page = await ctx.puppeteer.page(attrs.src ? { url: attrs.src } : undefined)
     try {

@@ -56,9 +56,9 @@
     "@chatluna/satori": "^2.0.0-alpha.0",
     "@chatluna/schema": "^2.0.0-alpha.0",
     "@chatluna/ui-schema-registry": "^2.0.0-alpha.0",
-    "@cordisjs/plugin-database": "^4.2.0",
+    "@cordisjs/database": "^4.2.0",
     "chatluna": "^2.0.0-alpha.0",
-    "cordis": "^4.0.0-rc.12",
+    "cordis": "^4.0.0-rc.16",
     "koishi": "*"
   },
   "peerDependenciesMeta": {
@@ -80,7 +80,7 @@
     "@chatluna/ui-schema-registry": {
       "optional": true
     },
-    "@cordisjs/plugin-database": {
+    "@cordisjs/database": {
       "optional": true
     },
     "koishi": {
@@ -96,10 +96,12 @@
     "@chatluna/satori": "workspace:*",
     "@chatluna/schema": "workspace:*",
     "@chatluna/ui-schema-registry": "workspace:*",
-    "@cordisjs/plugin-database": "^4.2.0",
+    "@cordisjs/database": "^4.2.0",
+    "@cordisjs/fs": "^2.0.0-rc.3",
+    "@cordisjs/fs-node": "^1.0.0-rc.1",
     "@satorijs/core": "^4.6.1",
     "@types/node": "^24.13.3",
-    "cordis": "^4.0.0-rc.12",
+    "cordis": "^4.0.0-rc.16",
     "koishi": "npm:@koishijs/core@^4.18.11"
   },
   "cordis": {
@@ -118,8 +120,8 @@
         "memory",
         "character",
         "chat",
-        "chat_observer",
-        "chatluna_identity",
+        "chatluna:chat_observer",
+        "chatluna:identity",
         "schemas",
         "database",
         "model",

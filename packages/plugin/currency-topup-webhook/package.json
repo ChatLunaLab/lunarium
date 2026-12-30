@@ -49,12 +49,14 @@
   "peerDependencies": {
     "chatluna": "^2.0.0-alpha.0",
     "chatluna-plugin-currency-topup": "^0.1.0",
-    "cordis": "^4.0.0-rc.12"
+    "cordis": "^4.0.0-rc.16"
   },
   "devDependencies": {
+    "@cordisjs/fs": "^2.0.0-rc.3",
+    "@cordisjs/fs-node": "^1.0.0-rc.1",
     "@types/node": "^24.13.3",
     "chatluna-plugin-currency-topup": "workspace:^",
-    "cordis": "^4.0.0-rc.12"
+    "cordis": "^4.0.0-rc.16"
   },
   "cordis": {
     "description": {

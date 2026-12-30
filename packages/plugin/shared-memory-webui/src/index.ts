@@ -12,7 +12,7 @@ import type { BotOptionView, PresetOptionView, SharedMemorySnapshot } from './ty
 export * from './types'
 
 export const name = 'chatluna-shared-memory-webui'
-export const inject = ['chatluna_shared_memory', 'chatluna_webui', 'permissions', 'satori']
+export const inject = ['chatluna_shared_memory', 'chatluna:webui', 'permissions', 'satori']
 
 const TargetInput = Schema.object({
   kind: Schema.union([Schema.const('guild' as const), Schema.const('direct' as const)]).required(),
@@ -26,7 +26,9 @@ const GroupInput = Schema.object({
   enabled: Schema.boolean().default(true),
   bots: Schema.array(Schema.string().min(1)).default([]),
   preset: Schema.string().optional(),
-  scopeMode: Schema.union([Schema.const('explicit' as const), Schema.const('all-matched' as const)]).default('explicit'),
+  scopeMode: Schema.union([Schema.const('explicit' as const), Schema.const('all-matched' as const)]).default(
+    'explicit'
+  ),
   targets: Schema.array(TargetInput).default([]),
   shares: Schema.object({
     memory: Schema.boolean().default(true),
@@ -100,7 +102,7 @@ function listBotOptions(ctx: Context): BotOptionView[] {
 }
 
 function listPresetOptions(ctx: Context): PresetOptionView[] {
-  const presets = ctx.get('presets')
+  const presets = ctx.get('chatluna:presets')
   if (!presets) return []
   return presets.list().map((preset) => ({ id: preset.id, name: preset.name || preset.id }))
 }
@@ -115,20 +117,20 @@ export function apply(ctx: Context): void {
     description: 'Edit multi-bot memory sharing groups, user bindings, and adopt or migrate stored memories.'
   })
 
-  ctx.chatluna_webui.addEntry({
+  ctx.chatluna.webui.addEntry({
     baseUrl: import.meta.url,
     source: '../client/index.ts',
     bundle: '../dist/client.js'
   })
 
-  const refresh = () => ctx.chatluna_webui.refresh('shared-memory.state')
+  const refresh = () => ctx.chatluna.webui.refresh('shared-memory.state')
   ctx.on('shared-memory/change', refresh)
   ctx.on('bot-added', () => queueMicrotask(refresh))
   ctx.on('bot-removed', refresh)
   ctx.on('bot-status-updated', refresh)
   ctx.on('presets/change', refresh)
 
-  ctx.chatluna_webui.state('shared-memory.state', {
+  ctx.chatluna.webui.state('shared-memory.state', {
     get: async (_params, context): Promise<SharedMemorySnapshot> => {
       await requireView(ctx, context)
       const user = context?.user
@@ -145,12 +147,12 @@ export function apply(ctx: Context): void {
     }
   })
 
-  ctx.chatluna_webui.action('shared-memory.group.save', { input: GroupInput }, async (input, action) => {
+  ctx.chatluna.webui.action('shared-memory.group.save', { input: GroupInput }, async (input, action) => {
     await requirePermission(ctx, action, 'shared-memory.manage')
     return ctx.chatluna_shared_memory.saveGroup(input)
   })
 
-  ctx.chatluna_webui.action(
+  ctx.chatluna.webui.action(
     'shared-memory.group.delete',
     { input: Schema.object({ id: Schema.string().min(1).required() }) },
     async ({ id }, action) => {
@@ -159,12 +161,12 @@ export function apply(ctx: Context): void {
     }
   )
 
-  ctx.chatluna_webui.action('shared-memory.binding.save', { input: BindingInput }, async (input, action) => {
+  ctx.chatluna.webui.action('shared-memory.binding.save', { input: BindingInput }, async (input, action) => {
     await requirePermission(ctx, action, 'shared-memory.manage')
     return ctx.chatluna_shared_memory.saveUserBinding(input)
   })
 
-  ctx.chatluna_webui.action(
+  ctx.chatluna.webui.action(
     'shared-memory.binding.delete',
     { input: Schema.object({ id: Schema.string().min(1).required() }) },
     async ({ id }, action) => {
@@ -173,7 +175,7 @@ export function apply(ctx: Context): void {
     }
   )
 
-  ctx.chatluna_webui.action(
+  ctx.chatluna.webui.action(
     'shared-memory.adoption.preview',
     {
       readOnly: true,
@@ -189,7 +191,7 @@ export function apply(ctx: Context): void {
     }
   )
 
-  ctx.chatluna_webui.action(
+  ctx.chatluna.webui.action(
     'shared-memory.adoption.apply',
     {
       input: Schema.object({
@@ -207,7 +209,7 @@ export function apply(ctx: Context): void {
     }
   )
 
-  ctx.chatluna_webui.action(
+  ctx.chatluna.webui.action(
     'shared-memory.binding.preview',
     {
       readOnly: true,
@@ -222,7 +224,7 @@ export function apply(ctx: Context): void {
     }
   )
 
-  ctx.chatluna_webui.action(
+  ctx.chatluna.webui.action(
     'shared-memory.binding.apply',
     {
       input: Schema.object({

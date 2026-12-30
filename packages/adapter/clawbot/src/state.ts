@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { resolveChatlunaDataDir } from '@chatluna/utils'
+import type { Context } from 'cordis'
+import { dataDirOf } from '@chatluna/utils'
 import { isRecord } from './read'
 
 /** What a restart must remember: the long-poll cursor and the newest `context_token` per user. */
@@ -14,8 +15,8 @@ export function emptyState(): ClawBotRuntimeState {
   return { cursor: '', contexts: {} }
 }
 
-export function stateFile(selfId: string): string {
-  return join(resolveChatlunaDataDir(), 'adapter-clawbot', encodeURIComponent(selfId), 'state.json')
+export function stateFile(ctx: Context, selfId: string): string {
+  return join(dataDirOf(ctx), 'adapter-clawbot', encodeURIComponent(selfId), 'state.json')
 }
 
 /** A truncated or foreign file must not stop the bot: it resumes from the beginning and learns tokens again. */

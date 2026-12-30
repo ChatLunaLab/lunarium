@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from 'cordis'
+import type {} from '@chatluna/ai-runtime'
+import { loggerOf } from '@chatluna/utils'
 import { Schema } from '@chatluna/schema'
 import { isRecord } from '@chatluna/utils/object'
 import type {} from '@chatluna/core'
@@ -47,11 +49,19 @@ const AutonomousDecisionSchema = Schema.object({
   ]).description('Choose idle if nothing interesting needs to happen right now'),
   toolName: Schema.string().default('').description('Registered tool name to call when action is explore_tool'),
   toolArgsJson: Schema.string().default('').description('Optional JSON object of arguments for explore_tool'),
-  customActionId: Schema.string().default('').description('ID of the chosen custom heartbeat action when action is custom_action'),
-  queryOrTopic: Schema.string().default('').description('Search query (web_search), dish name (order_delivery), art prompt (draw_sketch), or topic'),
-  title: Schema.string().default('').description('Short title for the note, diary, sketch, group-lurk takeaway, or keepsake'),
+  customActionId: Schema.string()
+    .default('')
+    .description('ID of the chosen custom heartbeat action when action is custom_action'),
+  queryOrTopic: Schema.string()
+    .default('')
+    .description('Search query (web_search), dish name (order_delivery), art prompt (draw_sketch), or topic'),
+  title: Schema.string()
+    .default('')
+    .description('Short title for the note, diary, sketch, group-lurk takeaway, or keepsake'),
   content: Schema.string().default('').description('In-character reflection, diary text, note, or discovery story'),
-  shareSummary: Schema.string().default('').description('One casual sentence to mention next time you chat with the user'),
+  shareSummary: Schema.string()
+    .default('')
+    .description('One casual sentence to mention next time you chat with the user'),
   salience: Schema.number().default(0.4).description('0..1 importance; >= 0.85 may proactively message user if allowed')
 })
 
@@ -133,8 +143,8 @@ export class AutonomousHeartbeat {
       return { ran: false, action: 'idle', reason: 'cooldown' }
     }
 
-    const chatluna = this.ctx.get('chatluna')
-    if (!chatluna) {
+    const extract = this.ctx.get('chatluna:extract')
+    if (!extract) {
       return { ran: false, action: 'idle', reason: 'llm-unavailable' }
     }
 
@@ -145,29 +155,24 @@ export class AutonomousHeartbeat {
     const charItems = [...this.store.items.values()]
       .filter((item) => item.ownerPresetId === char.presetId || item.roomId === char.homeRoomId)
       .slice(0, 8)
-    const recentEvents = this.store.events
-      .filter((evt) => evt.presetId === char.presetId)
-      .slice(0, 6)
+    const recentEvents = this.store.events.filter((evt) => evt.presetId === char.presetId).slice(0, 6)
 
     const allTools = this.drivers.listAvailableTools()
     const toolAllowSet =
       world.settings.allowedAutonomousTools && world.settings.allowedAutonomousTools.length > 0
         ? new Set(world.settings.allowedAutonomousTools)
         : undefined
-    const explorableTools = allTools
-      .filter((tool) => !toolAllowSet || toolAllowSet.has(tool.name))
-      .slice(0, 16)
+    const explorableTools = allTools.filter((tool) => !toolAllowSet || toolAllowSet.has(tool.name)).slice(0, 16)
     const canSearch = world.settings.allowAutonomousSearch && this.hasTool('web_search')
     const canDraw = world.settings.allowAutonomousDraw
-    const canOrderDelivery = world.settings.allowAutonomousDelivery !== false && !char.activeDelivery && char.needs.hunger < 70
+    const canOrderDelivery =
+      world.settings.allowAutonomousDelivery !== false && !char.activeDelivery && char.needs.hunger < 70
     const canBrowseGroups = world.settings.allowAutonomousGroupBrowse !== false
     const groupDigests = canBrowseGroups
       ? await this.drivers.readMultiGroupDigest(char.presetId, world.settings.browseChannels, 3)
       : []
     const customActions = (world.settings.customHeartbeatActions ?? []).filter((a) => a.enabled)
-    const forcedCustom = options.customActionId
-      ? customActions.find((a) => a.id === options.customActionId)
-      : undefined
+    const forcedCustom = options.customActionId ? customActions.find((a) => a.id === options.customActionId) : undefined
     const memorySnippets = await this.readRecentMemorySnippets(char.presetId)
 
     const clock = formatClock(now)
@@ -185,7 +190,9 @@ export class AutonomousHeartbeat {
             : []),
           ...(canSearch ? ['web_search (secretly search something you are curious about on your desk computer)'] : []),
           ...(groupDigests.length > 0
-            ? ['browse_groups (quietly lurk/scroll recent chat messages across your bound groups and react in-character)']
+            ? [
+                'browse_groups (quietly lurk/scroll recent chat messages across your bound groups and react in-character)'
+              ]
             : []),
           ...(canOrderDelivery ? ['order_delivery (order a takeout dish you crave right now on your phone)'] : []),
           'write_diary',
@@ -212,7 +219,9 @@ export class AutonomousHeartbeat {
         ? `Recent chat activity across your groups (read-only lurk):\n${groupDigests.map((g) => `[Group ${g.label}]\n${g.snippets.map((s) => `  - ${s}`).join('\n')}`).join('\n')}`
         : '',
       memorySnippets.length > 0 ? `Recent memories from bookshelf:\n${memorySnippets.join('\n')}` : '',
-      recentEvents.length > 0 ? `Recent life logs (avoid repeating!):\n${recentEvents.map((e) => `- ${e.summary}`).join('\n')}` : '',
+      recentEvents.length > 0
+        ? `Recent life logs (avoid repeating!):\n${recentEvents.map((e) => `- ${e.summary}`).join('\n')}`
+        : '',
       `Allowed autonomous actions:\n${allowedActions.map((a) => `- ${a}`).join('\n')}`,
       'Decide ONE authentic, time-appropriate, persona-faithful thing to do right now (or idle). Write all output in Simplified Chinese.'
     ]
@@ -221,14 +230,14 @@ export class AutonomousHeartbeat {
 
     let decision: AutonomousDecision
     try {
-      decision = await chatluna.extract<AutonomousDecision>(AutonomousDecisionSchema, {
+      decision = await extract<AutonomousDecision>(AutonomousDecisionSchema, {
         prompt,
         system:
           'You control one character’s autonomous free-time heartbeat in a cozy virtual world. Strictly respect the real clock time (day vs night) and return concise, grounded, in-character JSON.',
         model: world.settings.model || '@chat'
       })
     } catch (error) {
-      this.ctx.logger.warn('Autonomous heartbeat failed for %s: %s', char.presetId, String(error))
+      loggerOf(this.ctx).warn('Autonomous heartbeat failed for %s: %s', char.presetId, String(error))
       return { ran: false, action: 'idle', reason: 'llm-error' }
     }
 
@@ -339,7 +348,8 @@ export class AutonomousHeartbeat {
     if (decision.action === 'explore_tool' && decision.toolName?.trim()) {
       const toolName = decision.toolName.trim()
       const computer = findObject('computer') ?? findObject('phone')
-      const query = decision.queryOrTopic?.trim() || decision.title?.trim() || char.personaProfile.curiosityTopics[0] || '探索'
+      const query =
+        decision.queryOrTopic?.trim() || decision.title?.trim() || char.personaProfile.curiosityTopics[0] || '探索'
       const toolOutput = await this.runAnyRegisteredTool(toolName, decision.toolArgsJson, query)
       const title = decision.title?.trim() || `用 ${toolName} 探索：${query.slice(0, 18)}`
       const reflection = decision.content?.trim() || toolOutput || `悄悄用了 ${toolName} 查了点东西。`
@@ -431,7 +441,8 @@ export class AutonomousHeartbeat {
         arrivesAt: now + etaMin * 60_000,
         hungerRestore: 52
       }
-      const content = decision.content?.trim() || `肚子有点饿了，手机下单了一份「${delivery.dish}」，预计 ${etaMin} 分钟送达门口。`
+      const content =
+        decision.content?.trim() || `肚子有点饿了，手机下单了一份「${delivery.dish}」，预计 ${etaMin} 分钟送达门口。`
       return {
         targetObject: phone,
         delivery,
@@ -461,8 +472,7 @@ export class AutonomousHeartbeat {
     }
 
     if (decision.action === 'custom_action') {
-      const matched =
-        customActions.find((a) => a.id === decision.customActionId) ?? customActions[0]
+      const matched = customActions.find((a) => a.id === decision.customActionId) ?? customActions[0]
       const targetObj = matched?.objectKind ? findObject(matched.objectKind) : undefined
       const title = decision.title?.trim() || matched?.name || '自定义日常心动'
       const content = decision.content?.trim() || '按自己的小习惯完成了一件心血来潮的事。'
@@ -788,7 +798,7 @@ export class AutonomousHeartbeat {
         break
       }
     } catch (error) {
-      this.ctx.logger.debug('Proactive world share skipped for %s: %s', char.presetId, String(error))
+      loggerOf(this.ctx).debug('Proactive world share skipped for %s: %s', char.presetId, String(error))
     }
   }
 }

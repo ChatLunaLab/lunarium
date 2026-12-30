@@ -1,5 +1,5 @@
 import type { Awaitable } from 'cosmokit'
-import type { Computed, Session } from 'koishi'
+import type { Argv, Computed, Session } from 'koishi'
 import type { CurrencyService } from './service'
 
 export type EntryStatus = 'held' | 'settled' | 'refunded'
@@ -114,13 +114,14 @@ declare module 'cordis' {
     chatluna_currency: CurrencyService
   }
 
-  interface Events<C = any> {
+  interface Events {
+    'command/after-execute'(argv: Argv, outcome: 'ok' | 'aborted' | 'error'): Awaitable<void>
     'currency/before-charge'(draft: ChargeDraft): Awaitable<void | boolean>
     'currency/change'(change: CurrencyChangeEvent): void
   }
 }
 
-declare module '@cordisjs/plugin-database' {
+declare module '@cordisjs/database' {
   interface Tables {
     chatluna_currency_balance: Balance
     chatluna_currency_entry: Entry

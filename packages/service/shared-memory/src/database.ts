@@ -1,5 +1,5 @@
 import type { Context } from 'cordis'
-import type {} from '@cordisjs/plugin-database'
+import type {} from '@cordisjs/database'
 import type { LinkedAccount, SharingGroup, SharingOptions, SharingTarget, UserIdentityBinding } from './types'
 
 export const GROUPS_TABLE = 'chatluna_shared_memory_groups'
@@ -27,7 +27,7 @@ export interface SharedBindingRow {
   updatedAt: number
 }
 
-declare module '@cordisjs/plugin-database' {
+declare module '@cordisjs/database' {
   interface Tables {
     [GROUPS_TABLE]: SharedGroupRow
     [BINDINGS_TABLE]: SharedBindingRow

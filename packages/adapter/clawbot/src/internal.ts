@@ -45,7 +45,7 @@ export class ClawBotInternal {
 
   constructor(private readonly bot: ClawBot) {
     // The host's client contributes its proxy, keep-alive and timeout settings.
-    this.http = bot.ctx.http.extend({ ...bot.config })
+    this.http = bot.ctx.std.http.extend({ ...bot.config })
     this.pollTimeout = bot.config.pollTimeout * 1000
   }
 

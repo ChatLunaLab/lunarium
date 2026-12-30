@@ -44,12 +44,13 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@chatluna/utils": "^2.0.0-alpha.0",
     "schemastery": "^3.18.0"
   },
   "peerDependencies": {
-    "@cordisjs/plugin-database": "^4.2.0",
+    "@cordisjs/database": "^4.2.0",
     "chatluna": "^2.0.0-alpha.0",
-    "cordis": "^4.0.0-rc.12",
+    "cordis": "^4.0.0-rc.16",
     "koishi": "*"
   },
   "peerDependenciesMeta": {
@@ -58,11 +59,13 @@
     }
   },
   "devDependencies": {
-    "@cordisjs/plugin-database": "^4.2.0",
-    "@cordisjs/plugin-timer": "^1.1.4",
+    "@cordisjs/database": "^4.2.0",
+    "@cordisjs/fs": "^2.0.0-rc.3",
+    "@cordisjs/fs-node": "^1.0.0-rc.1",
+    "@cordisjs/timer": "^2.0.0-rc.2",
     "@satorijs/core": "^4.6.1",
     "@types/node": "^24.13.3",
-    "cordis": "^4.0.0-rc.12",
+    "cordis": "^4.0.0-rc.16",
     "koishi": "npm:@koishijs/core@^4.18.11"
   },
   "cordis": {
@@ -77,7 +80,7 @@
       "required": [
         "model",
         "database",
-        "timer"
+        "std:timer"
       ],
       "optional": [
         "koishi"

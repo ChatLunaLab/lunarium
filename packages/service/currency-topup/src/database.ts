@@ -1,5 +1,5 @@
 import type { Context } from 'cordis'
-import type {} from '@cordisjs/plugin-database'
+import type {} from '@cordisjs/database'
 
 export function extendDatabase(ctx: Context): void {
   ctx.model.extend(

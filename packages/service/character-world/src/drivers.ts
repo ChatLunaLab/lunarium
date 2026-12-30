@@ -1,9 +1,11 @@
 import type { Context, Disposable } from 'cordis'
+import type {} from '@chatluna/ai-runtime'
 import type {} from '@chatluna/chat'
 import type {} from '@chatluna/core'
 import type { JsonValue } from '@chatluna/protocol'
 import type {} from '@chatluna/session'
 import type {} from '@chatluna/tool'
+import { loggerOf } from '@chatluna/utils'
 import { Schema } from '@chatluna/schema'
 import { isRecord } from '@chatluna/utils/object'
 import { formatClock, weatherLabelFor } from './needs'
@@ -47,8 +49,12 @@ const SimulatedInteractionSchema = Schema.object({
   observation: Schema.string().description(
     'Concrete, vivid 1-3 sentence observation of what is seen/shown/felt (e.g. exact tabs/apps on screen, dishes in fridge, page in diary). Stay strictly grounded in time of day and prior state.'
   ),
-  activeAppOrFocus: Schema.string().default('').description('Short state label such as active app/window, dish name, or book title'),
-  screenOrStateSummary: Schema.string().default('').description('Persistent 1-line summary of the object state after this interaction'),
+  activeAppOrFocus: Schema.string()
+    .default('')
+    .description('Short state label such as active app/window, dish name, or book title'),
+  screenOrStateSummary: Schema.string()
+    .default('')
+    .description('Persistent 1-line summary of the object state after this interaction'),
   thoughtLabel: Schema.string().default('').description('Optional short character thought (<= 24 chars)'),
   thoughtValence: Schema.number().default(4).description('-10 to +12 mood impact'),
   shareSummary: Schema.string().default('').description('Optional casual 1-line note worth mentioning in chat later')
@@ -296,11 +302,8 @@ export class ObjectDriverRegistry {
     const sessions = this.ctx.get('sessions')
     if (!sessions) return []
     const channels = await this.listBoundChannels(presetId)
-    const allowSet =
-      allowedChannels && allowedChannels.length > 0 ? new Set(allowedChannels) : undefined
-    const candidates = channels
-      .filter((ch) => !allowSet || allowSet.has(ch.conversationKey))
-      .slice(0, maxGroups + 2)
+    const allowSet = allowedChannels && allowedChannels.length > 0 ? new Set(allowedChannels) : undefined
+    const candidates = channels.filter((ch) => !allowSet || allowSet.has(ch.conversationKey)).slice(0, maxGroups + 2)
 
     const digests: GroupDigest[] = []
     for (const ch of candidates) {
@@ -405,14 +408,14 @@ export class ObjectDriverRegistry {
         artifacts: [{ kind: 'text', title: `${toolName} 输出`, content: rawText }]
       }
     } catch (error) {
-      this.ctx.logger.warn('Bound tool %s on object %s failed: %s', toolName, req.object.name, String(error))
+      loggerOf(this.ctx).warn('Bound tool %s on object %s failed: %s', toolName, req.object.name, String(error))
       return this.runSimulator(req, false)
     }
   }
 
   private async runSimulator(req: ObjectDriverContext, readOnly: boolean): Promise<ObjectObservation> {
-    const chatluna = this.ctx.get('chatluna')
-    if (!chatluna) return this.runRule(req, readOnly)
+    const extract = this.ctx.get('chatluna:extract')
+    if (!extract) return this.runRule(req, readOnly)
 
     const hour = new Date(req.now).getHours()
     const clock = formatClock(req.now)
@@ -441,7 +444,7 @@ export class ObjectDriverRegistry {
       .join('\n')
 
     try {
-      const res = await chatluna.extract<SimulatedInteractionResult>(SimulatedInteractionSchema, {
+      const res = await extract<SimulatedInteractionResult>(SimulatedInteractionSchema, {
         prompt,
         system:
           'You are a grounded virtual-home environment simulator. Maintain coherent, concrete object state across interactions and strictly respect the real clock time and weather.',
@@ -463,7 +466,8 @@ export class ObjectDriverRegistry {
         ...(res.thoughtLabel?.trim()
           ? {
               thought: {
-                category: req.object.pluginKind === 'computer' || req.object.pluginKind === 'phone' ? 'discovery' : 'routine',
+                category:
+                  req.object.pluginKind === 'computer' || req.object.pluginKind === 'phone' ? 'discovery' : 'routine',
                 label: res.thoughtLabel.trim().slice(0, 30),
                 valence: Math.max(-10, Math.min(12, Math.round(res.thoughtValence ?? 4)))
               }
@@ -472,7 +476,7 @@ export class ObjectDriverRegistry {
         ...(res.shareSummary?.trim() ? { shareSummary: res.shareSummary.trim() } : {})
       }
     } catch (error) {
-      this.ctx.logger.warn('Simulator model failed for %s: %s', req.object.name, String(error))
+      loggerOf(this.ctx).warn('Simulator model failed for %s: %s', req.object.name, String(error))
       return this.runRule(req, readOnly)
     }
   }
@@ -495,9 +499,7 @@ export class ObjectDriverRegistry {
       }
     }
 
-    const summary = actionText
-      ? `在${req.room.name}${actionText}`
-      : `在${req.room.name}使用了${req.object.name}`
+    const summary = actionText ? `在${req.room.name}${actionText}` : `在${req.room.name}使用了${req.object.name}`
     const observation = stateDesc
       ? `${req.resident.displayName}${summary}。当前对象状态：${stateDesc}。`
       : `${req.resident.displayName}${summary}，周围正值${weatherText}。`
@@ -580,9 +582,12 @@ function extractReadableSnippets(message: unknown): string[] {
   for (const part of message['content']) {
     if (!isRecord(part)) continue
     if (part['type'] === 'envelope' && Array.isArray(part['content'])) {
-      const sender = isRecord(part['sender']) && typeof part['sender']['name'] === 'string' ? part['sender']['name'] : '群友'
+      const sender =
+        isRecord(part['sender']) && typeof part['sender']['name'] === 'string' ? part['sender']['name'] : '群友'
       const text = part['content']
-        .filter((c): c is Record<string, unknown> => isRecord(c) && c['type'] === 'text' && typeof c['text'] === 'string')
+        .filter(
+          (c): c is Record<string, unknown> => isRecord(c) && c['type'] === 'text' && typeof c['text'] === 'string'
+        )
         .map((c) => String(c['text']).trim())
         .filter(Boolean)
         .join(' ')

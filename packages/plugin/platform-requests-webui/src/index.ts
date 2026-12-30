@@ -11,7 +11,7 @@ import type { PlatformRequestsSnapshot, RequestBotOptionView } from './types'
 export * from './types'
 
 export const name = 'chatluna-platform-requests-webui'
-export const inject = ['chatluna_platform_requests', 'chatluna_webui', 'permissions', 'satori']
+export const inject = ['chatluna_platform_requests', 'chatluna:webui', 'permissions', 'satori']
 
 const KindSchema = Schema.union([
   Schema.const('friend' as const),
@@ -87,20 +87,20 @@ export function apply(ctx: Context): void {
     description: 'Approve or reject pending platform requests and edit handling rules.'
   })
 
-  ctx.chatluna_webui.addEntry({
+  ctx.chatluna.webui.addEntry({
     baseUrl: import.meta.url,
     source: '../client/index.ts',
     bundle: '../dist/client.js'
   })
 
-  const refresh = () => ctx.chatluna_webui.refresh('platform-requests.state')
+  const refresh = () => ctx.chatluna.webui.refresh('platform-requests.state')
   ctx.on('platform-requests/change', refresh)
   ctx.on('platform-requests/settled', refresh)
   ctx.on('bot-added', () => queueMicrotask(refresh))
   ctx.on('bot-removed', refresh)
   ctx.on('bot-status-updated', refresh)
 
-  ctx.chatluna_webui.state('platform-requests.state', {
+  ctx.chatluna.webui.state('platform-requests.state', {
     get: async (_params, context): Promise<PlatformRequestsSnapshot> => {
       await requireView(ctx, context)
       const user = context?.user
@@ -116,7 +116,7 @@ export function apply(ctx: Context): void {
     }
   })
 
-  ctx.chatluna_webui.action(
+  ctx.chatluna.webui.action(
     'platform-requests.handle',
     {
       input: Schema.object({
@@ -131,12 +131,12 @@ export function apply(ctx: Context): void {
     }
   )
 
-  ctx.chatluna_webui.action('platform-requests.rule.save', { input: RuleInput }, async (input, action) => {
+  ctx.chatluna.webui.action('platform-requests.rule.save', { input: RuleInput }, async (input, action) => {
     await requirePermission(ctx, action, 'platform-requests.manage')
     return ctx.chatluna_platform_requests.saveRule(input)
   })
 
-  ctx.chatluna_webui.action(
+  ctx.chatluna.webui.action(
     'platform-requests.rule.delete',
     { input: Schema.object({ id: Schema.string().min(1).required() }) },
     async ({ id }, action) => {
@@ -145,7 +145,7 @@ export function apply(ctx: Context): void {
     }
   )
 
-  ctx.chatluna_webui.action(
+  ctx.chatluna.webui.action(
     'platform-requests.destinations',
     {
       readOnly: true,

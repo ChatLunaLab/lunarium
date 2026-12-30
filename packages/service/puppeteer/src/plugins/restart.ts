@@ -1,5 +1,6 @@
 import type { Context } from 'cordis'
 import type {} from 'koishi'
+import { loggerOf } from '@chatluna/utils'
 import type {} from '../service'
 import zh from '../locales/zh.yml'
 import en from '../locales/en.yml'
@@ -12,7 +13,7 @@ export function restart(ctx: Context) {
       await ctx.puppeteer.restart()
       return session?.text('.success')
     } catch (error) {
-      ctx.logger.error('Browser restart failed: %s', error)
+      loggerOf(ctx).error('Browser restart failed: %s', error)
       return session?.text('.failed')
     }
   })

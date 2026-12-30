@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto'
 import type { Context } from 'cordis'
-import type {} from '@cordisjs/plugin-database'
+import type {} from '@cordisjs/database'
 import type {} from 'chatluna-plugin-currency'
 import type { Config } from './config'
 import type { CheckinRecord, CheckinResult } from './types'
@@ -70,9 +70,7 @@ export async function performCheckin(
   const total = (existing?.total ?? 0) + 1
   const base = rollReward(config.minReward, config.maxReward)
   const bonus =
-    streak > 1 && config.streakBonus > 0
-      ? Math.min((streak - 1) * config.streakBonus, config.maxStreakBonus)
-      : 0
+    streak > 1 && config.streakBonus > 0 ? Math.min((streak - 1) * config.streakBonus, config.maxStreakBonus) : 0
   const reward = base + bonus
 
   const granted = await cur.gain(account, reward, {

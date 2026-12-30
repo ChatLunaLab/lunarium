@@ -1,5 +1,5 @@
 import type { Context } from 'cordis'
-import type {} from '@cordisjs/plugin-database'
+import type {} from '@cordisjs/database'
 import { normalizeNeeds, normalizeSleepInfo } from './needs'
 import {
   DEFAULT_WORLD_SETTINGS,
@@ -14,7 +14,7 @@ import {
   type WorldScheduleRecord
 } from './types'
 
-declare module '@cordisjs/plugin-database' {
+declare module '@cordisjs/database' {
   interface Tables {
     chatluna_world: WorldRecord
     chatluna_world_room: WorldRoom

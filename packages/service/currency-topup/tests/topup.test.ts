@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context, Service } from 'cordis'
-import Database from '@cordisjs/plugin-database'
-import SQLiteDriver from '@cordisjs/plugin-database-sqlite'
-import Timer from '@cordisjs/plugin-timer'
+import Database from '@cordisjs/database'
+import SQLiteDriver from '@cordisjs/database-sqlite'
+import Fs from '@cordisjs/fs'
+import NodeFs from '@cordisjs/fs-node'
+import Timer from '@cordisjs/timer'
 import * as CurrencyPlugin from '../../currency/src/index'
 import * as TopupPlugin from '../src/index'
 import type { Order, TopupProvider } from '../src/types'
@@ -10,7 +12,7 @@ import type { Order, TopupProvider } from '../src/types'
 class MockServer extends Service {
   routes: { method: string; path: string; handler: Function }[] = []
   constructor(ctx: Context) {
-    super(ctx, 'server')
+    super(ctx, 'std:server')
   }
   post(path: string, handler: Function) {
     this.routes.push({ method: 'POST', path, handler })
@@ -19,11 +21,13 @@ class MockServer extends Service {
 
 async function createTestCtx() {
   const ctx = new Context()
-  ctx.plugin(Timer)
-  ctx.plugin(Database)
-  ctx.plugin(SQLiteDriver, { path: ':memory:' })
-  ctx.plugin(MockServer)
-  ctx.plugin(
+  await ctx.use(Fs)
+  await ctx.use(NodeFs)
+  await ctx.use(Timer)
+  await ctx.use(Database)
+  await ctx.use(SQLiteDriver, { path: ':memory:' })
+  await ctx.use(MockServer)
+  ctx.use(
     CurrencyPlugin,
     CurrencyPlugin.Config({
       defaultCurrency: 'gold',
@@ -31,7 +35,7 @@ async function createTestCtx() {
       retention: 0
     })
   )
-  ctx.plugin(
+  ctx.use(
     TopupPlugin,
     TopupPlugin.Config({
       path: '/currency/topup',

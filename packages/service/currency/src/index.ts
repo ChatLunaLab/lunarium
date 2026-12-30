@@ -10,14 +10,21 @@ import en from './locales/en.yml'
 export * from './types'
 export { Config, type ScopeMode, type TransferConfig } from './config'
 export { CurrencyService } from './service'
-export { ACCOUNT_RE, assertAccount, assertConcreteCurrency, assertNonNegativeInt, assertPositiveInt, uuidv7 } from './ledger'
+export {
+  ACCOUNT_RE,
+  assertAccount,
+  assertConcreteCurrency,
+  assertNonNegativeInt,
+  assertPositiveInt,
+  uuidv7
+} from './ledger'
 export { AFTER_EXECUTE_SYMBOL, hasAfterExecutePatch } from './plugins/pricing'
 
 export const name = 'chatluna-currency'
-export const inject = ['model', 'database', 'timer']
+export const inject = ['model', 'database', 'std:timer']
 
 export function apply(ctx: Context, config: Config): void {
-  ctx.plugin(CurrencyService, config)
+  ctx.use(CurrencyService, config)
   ctx.inject(['chatluna_currency', 'koishi'], (kCtx) => {
     const i18n = (kCtx as unknown as { i18n?: { define(locale: string, dict: unknown): void } }).i18n
     i18n?.define('zh', zh)

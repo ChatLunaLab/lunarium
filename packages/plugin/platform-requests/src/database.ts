@@ -1,5 +1,5 @@
 import type { Context } from 'cordis'
-import type {} from '@cordisjs/plugin-database'
+import type {} from '@cordisjs/database'
 import type { RequestRule } from './config'
 import type { PlatformRequestAction, PlatformRequestKind } from './types'
 
@@ -21,7 +21,7 @@ export interface RequestRuleRow {
   updatedAt: number
 }
 
-declare module '@cordisjs/plugin-database' {
+declare module '@cordisjs/database' {
   interface Tables {
     [REQUEST_RULES_TABLE]: RequestRuleRow
   }

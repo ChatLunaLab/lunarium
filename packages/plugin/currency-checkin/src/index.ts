@@ -1,5 +1,5 @@
 import type { Context } from 'cordis'
-import type {} from '@cordisjs/plugin-database'
+import type {} from '@cordisjs/database'
 import type {} from 'chatluna-plugin-currency'
 import { Config } from './config'
 import { applyCommands } from './commands'

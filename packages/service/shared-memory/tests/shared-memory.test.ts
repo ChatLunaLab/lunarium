@@ -3,15 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from 'cordis'
+import Fs from '@cordisjs/fs'
+import NodeFs from '@cordisjs/fs-node'
+import { installNamespace } from 'chatluna/namespace'
 import { type RouteIdentity, routeIdOf } from '@chatluna/satori'
 import { MemoryService } from '@chatluna/memory'
-import {
-  apply,
-  Config,
-  impactOfIdentity,
-  resolveCanonicalUser,
-  sharedConversationKey
-} from '../src'
+import { apply, Config, impactOfIdentity, resolveCanonicalUser, sharedConversationKey } from '../src'
 
 const tempDirs: string[] = []
 
@@ -30,7 +27,9 @@ afterEach(() => {
 describe('chatluna-plugin-shared-memory', () => {
   it('shares conversation memory across grouped bots while keeping ungrouped bots and other groups isolated', async () => {
     const dir = makeTempDir()
-    const ctx = new Context()
+    const ctx = installNamespace(new Context())
+    await ctx.use(Fs)
+    await ctx.use(NodeFs)
 
     const botAGroup1: RouteIdentity = {
       platform: 'onebot',
@@ -75,16 +74,20 @@ describe('chatluna-plugin-shared-memory', () => {
     ])
 
     ctx.provide('satori', { bots: [] } as unknown as Context['satori'])
-    ctx.provide('chatluna_watcher', { watch: () => () => {}, ignore: () => {} } as never)
-    ctx.provide('chat_observer', {
+    ctx.provide('chatluna:watcher', { watch: () => () => {}, ignore: () => {} } as never)
+    ctx.provide('chatluna:chat_observer', {
       identityOfConversation: (key: string) => identities.get(key),
       recentOfConversation: () => [],
       rulesOf: () => undefined
     } as never)
 
-    ctx.plugin(MemoryService, { dir })
-    ctx.plugin(
-      { name: 'test-shared-memory', inject: { required: ['satori'], optional: ['memory', 'chat_observer'] }, apply },
+    ctx.use(MemoryService, { dir })
+    ctx.use(
+      {
+        name: 'test-shared-memory',
+        inject: { required: ['satori'], optional: ['memory', 'chatluna:chat_observer'] },
+        apply
+      },
       Config.parse({
         groups: [
           {
@@ -158,7 +161,9 @@ describe('chatluna-plugin-shared-memory', () => {
 
   it('previews conflicts and adopts legacy per-bot memories into a sharing group without silent overwrite', async () => {
     const dir = makeTempDir()
-    const ctx = new Context()
+    const ctx = installNamespace(new Context())
+    await ctx.use(Fs)
+    await ctx.use(NodeFs)
 
     const botAGroup1: RouteIdentity = {
       platform: 'onebot',
@@ -178,14 +183,14 @@ describe('chatluna-plugin-shared-memory', () => {
     const convB1 = routeIdOf(botBGroup1)
 
     ctx.provide('satori', { bots: [] } as unknown as Context['satori'])
-    ctx.provide('chatluna_watcher', { watch: () => () => {}, ignore: () => {} } as never)
-    ctx.provide('chat_observer', {
+    ctx.provide('chatluna:watcher', { watch: () => () => {}, ignore: () => {} } as never)
+    ctx.provide('chatluna:chat_observer', {
       identityOfConversation: (key: string) => (key === convA1 ? botAGroup1 : key === convB1 ? botBGroup1 : undefined),
       recentOfConversation: () => [],
       rulesOf: () => undefined
     } as never)
 
-    ctx.plugin(MemoryService, { dir })
+    ctx.use(MemoryService, { dir })
     await new Promise((resolve) => setTimeout(resolve, 10))
 
     // Seed legacy per-bot memories BEFORE enabling the sharing group.
@@ -203,8 +208,12 @@ describe('chatluna-plugin-shared-memory', () => {
       { by: 'model', raw: true }
     )
 
-    ctx.plugin(
-      { name: 'test-shared-memory', inject: { required: ['satori'], optional: ['memory', 'chat_observer'] }, apply },
+    ctx.use(
+      {
+        name: 'test-shared-memory',
+        inject: { required: ['satori'], optional: ['memory', 'chatluna:chat_observer'] },
+        apply
+      },
       Config.parse({
         groups: [
           {
@@ -264,7 +273,7 @@ describe('chatluna-plugin-shared-memory', () => {
   })
 
   it('routes outbound delivery to an online sibling bot only when failoverDelivery is explicitly enabled', async () => {
-    const ctx = new Context()
+    const ctx = installNamespace(new Context())
     const offlineBot = { platform: 'onebot', selfId: 'botA', status: 0 }
     const onlineBot = { platform: 'onebot', selfId: 'botB', status: 1 }
     const bots = Object.assign([offlineBot, onlineBot], {
@@ -273,7 +282,7 @@ describe('chatluna-plugin-shared-memory', () => {
     })
     ctx.provide('satori', { bots } as unknown as Context['satori'])
 
-    ctx.plugin(
+    ctx.use(
       { name: 'test-shared-memory', inject: { required: ['satori'] }, apply },
       Config.parse({
         groups: [
@@ -305,7 +314,9 @@ describe('chatluna-plugin-shared-memory', () => {
 
   it('automatically inherits linked accounts from @chatluna/identity while letting explicit bindings take precedence', async () => {
     const dir = makeTempDir()
-    const ctx = new Context()
+    const ctx = installNamespace(new Context())
+    await ctx.use(Fs)
+    await ctx.use(NodeFs)
 
     const dmBotA: RouteIdentity = {
       platform: 'qq',
@@ -323,8 +334,8 @@ describe('chatluna-plugin-shared-memory', () => {
     const convB = routeIdOf(dmBotB)
 
     ctx.provide('satori', { bots: [] } as unknown as Context['satori'])
-    ctx.provide('chatluna_watcher', { watch: () => () => {}, ignore: () => {} } as never)
-    ctx.provide('chat_observer', {
+    ctx.provide('chatluna:watcher', { watch: () => () => {}, ignore: () => {} } as never)
+    ctx.provide('chatluna:chat_observer', {
       identityOfConversation: (key: string) => (key === convA ? dmBotA : key === convB ? dmBotB : undefined),
       recentOfConversation: () => [],
       rulesOf: () => undefined
@@ -354,7 +365,7 @@ describe('chatluna-plugin-shared-memory', () => {
       ['qq:openid-override-A', 8],
       ['qq:openid-override-B', 8]
     ])
-    ctx.provide('chatluna_identity', {
+    ctx.provide('chatluna:identity', {
       available: true,
       uidOf: (platform: string, user: string) => uidByKey.get(`${platform}:${user}`),
       accountsOf: (platform: string, user: string) => {
@@ -364,11 +375,11 @@ describe('chatluna-plugin-shared-memory', () => {
       accountsByUidOf: (uid: number) => accountsByUid.get(uid) ?? []
     } as never)
 
-    ctx.plugin(MemoryService, { dir })
-    ctx.plugin(
+    ctx.use(MemoryService, { dir })
+    ctx.use(
       {
         name: 'test-shared-memory',
-        inject: { required: ['satori'], optional: ['memory', 'chat_observer', 'chatluna_identity'] },
+        inject: { required: ['satori'], optional: ['memory', 'chatluna:chat_observer', 'chatluna:identity'] },
         apply
       },
       Config.parse({

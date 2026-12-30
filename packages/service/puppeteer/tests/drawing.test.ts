@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { after, before, describe, test } from 'node:test'
+import { afterAll, beforeAll, describe, test } from 'vitest'
 import { Context } from 'cordis'
 import puppeteer, { type Browser, type Page } from 'puppeteer-core'
 import CanvasService, { type Canvas } from '../src/canvas'
@@ -40,19 +40,19 @@ test('SVG uses view box extents and fills non-square, translated coordinates cor
   assert.match(new SVG({ size: 20, width: 40, viewSize: 10 }).outer, /viewBox="0 0 20 10"/)
 })
 
-describe('Canvas and SVG with real Chrome', { skip: !existsSync(executablePath), timeout: 60_000 }, () => {
+describe.skipIf(!existsSync(executablePath))('Canvas and SVG with real Chrome', () => {
   let browser: Browser
-  before(async () => {
+  beforeAll(async () => {
     browser = await puppeteer.launch({ executablePath, headless: true })
-  })
-  after(async () => {
+  }, 60_000)
+  afterAll(async () => {
     await browser.close()
-  })
+  }, 60_000)
 
   async function setup(prepare?: (page: Page) => Promise<void>) {
     const ctx = new Context()
     // Stub service boundaries only; browser drawing, HTTP requests and Cordis fibers are real.
-    ctx.provide('http', {
+    ctx.provide('std:http', {
       async get(source: string | URL, options: { responseType: 'blob' }) {
         assert.equal(options.responseType, 'blob')
         const response = await fetch(source)
@@ -67,7 +67,7 @@ describe('Canvas and SVG with real Chrome', { skip: !existsSync(executablePath),
         return page
       }
     })
-    const fiber = await ctx.plugin(CanvasService)
+    const fiber = await ctx.use(CanvasService)
     return { ctx, fiber }
   }
 
@@ -97,7 +97,7 @@ describe('Canvas and SVG with real Chrome', { skip: !existsSync(executablePath),
 
   test('queued state, paths, transforms and quoted text produce actual pixels without eval', async (t) => {
     const { ctx } = await setup()
-    t.after(() => ctx.fiber.dispose())
+    t.onTestFinished(() => ctx.fiber.dispose())
     const canvas = await ctx.canvas.createCanvas(20, 10)
     const context = canvas.getContext('2d')
     assert.equal(context.canvas, canvas)
@@ -132,7 +132,7 @@ describe('Canvas and SVG with real Chrome', { skip: !existsSync(executablePath),
 
   test('drawImage flushes other canvases and supports cross-page images, cropping and self-draw', async (t) => {
     const { ctx } = await setup()
-    t.after(() => ctx.fiber.dispose())
+    t.onTestFinished(() => ctx.fiber.dispose())
     const source = await ctx.canvas.createCanvas(4, 2)
     source.getContext('2d').fillStyle = 'red'
     source.getContext('2d').fillRect(0, 0, 2, 2)
@@ -159,7 +159,7 @@ describe('Canvas and SVG with real Chrome', { skip: !existsSync(executablePath),
 
   test('loadImage accepts buffers, ArrayBuffers, URL objects and HTTP MIME types without retaining pages', async (t) => {
     const { ctx } = await setup()
-    t.after(() => ctx.fiber.dispose())
+    t.onTestFinished(() => ctx.fiber.dispose())
     const svg = new SVG({ width: 7, height: 3 }).fill('lime').outer
     const data = Buffer.from(svg)
     const baseline = (await browser.pages()).length
@@ -171,7 +171,9 @@ describe('Canvas and SVG with real Chrome', { skip: !existsSync(executablePath),
     await new Promise<void>((resolve) => {
       server.listen(0, '127.0.0.1', resolve)
     })
-    t.after(() => new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve()))))
+    t.onTestFinished(
+      () => new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())))
+    )
     const address = server.address()
     assert.ok(address && typeof address !== 'string')
     const sources = [
@@ -194,7 +196,7 @@ describe('Canvas and SVG with real Chrome', { skip: !existsSync(executablePath),
 
   test('render closes pages on success, callback failure and queued drawing failure', async (t) => {
     const { ctx } = await setup()
-    t.after(() => ctx.fiber.dispose())
+    t.onTestFinished(() => ctx.fiber.dispose())
     const baseline = (await browser.pages()).length
     const rendered = await ctx.canvas.render(3, 5, (context) => {
       context.fillStyle = 'red'
@@ -214,15 +216,16 @@ describe('Canvas and SVG with real Chrome', { skip: !existsSync(executablePath),
 
   test('consumer fiber disposal releases forgotten canvases', async (t) => {
     const { ctx } = await setup()
-    t.after(() => ctx.fiber.dispose())
+    t.onTestFinished(() => ctx.fiber.dispose())
     const baseline = (await browser.pages()).length
     let canvas: Canvas | undefined
-    const consumer = await ctx.plugin({
+    const consumer = ctx.use({
       inject: ['canvas'],
       async apply(child: Context) {
         canvas = await child.canvas.createCanvas(2, 2)
       }
     })
+    await consumer
     assert.ok(canvas)
     assert.equal((await browser.pages()).length, baseline + 1)
     await consumer.dispose()
@@ -232,7 +235,7 @@ describe('Canvas and SVG with real Chrome', { skip: !existsSync(executablePath),
 
   test('new canvases and retained images work after the browser is replaced', async (t) => {
     const { ctx } = await setup()
-    t.after(() => ctx.fiber.dispose())
+    t.onTestFinished(() => ctx.fiber.dispose())
     const old = await ctx.canvas.createCanvas(2, 2)
     old.getContext('2d').fillStyle = 'red'
     old.getContext('2d').fillRect(0, 0, 2, 2)
@@ -248,7 +251,7 @@ describe('Canvas and SVG with real Chrome', { skip: !existsSync(executablePath),
 
   test('SVG render clips precisely, honors magnification and closes its page', async (t) => {
     const { ctx } = await setup()
-    t.after(() => ctx.fiber.dispose())
+    t.onTestFinished(() => ctx.fiber.dispose())
     const baseline = (await browser.pages()).length
     const svg = new SVG({
       width: 12,
@@ -267,7 +270,7 @@ describe('Canvas and SVG with real Chrome', { skip: !existsSync(executablePath),
         throw new Error('content failed')
       }
     })
-    t.after(() => ctx.fiber.dispose())
+    t.onTestFinished(() => ctx.fiber.dispose())
     const baseline = (await browser.pages()).length
     await assert.rejects(new SVG().render(ctx), /content failed/)
     await assert.rejects(ctx.canvas.createCanvas(2, 2), /content failed/)

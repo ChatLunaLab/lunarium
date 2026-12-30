@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { Context } from 'cordis'
-import { $, type Database } from '@cordisjs/plugin-database'
+import { $, type Database } from '@cordisjs/database'
 import type { Config } from './config'
 import type { Balance, ChangeKind, EntriesFilter, EntriesPage, Entry, Leg } from './types'
 
@@ -94,11 +94,10 @@ async function creditConcrete(
 ): Promise<void> {
   const existing = await tx.get('chatluna_currency_balance', { account, scope, currency })
   if (existing.length > 0) {
-    await tx.set(
-      'chatluna_currency_balance',
-      { account, scope, currency },
-      (row) => ({ value: $.add(row.value, amount), updatedAt: now })
-    )
+    await tx.set('chatluna_currency_balance', { account, scope, currency }, (row) => ({
+      value: $.add(row.value, amount),
+      updatedAt: now
+    }))
   } else {
     await tx.create('chatluna_currency_balance', {
       account,
@@ -244,11 +243,7 @@ export class Ledger {
   }
 
   async markDetached(id: string, expiresAt: Date): Promise<void> {
-    await this.ctx.database.set(
-      'chatluna_currency_entry',
-      { id, status: 'held' },
-      { detached: true, expiresAt }
-    )
+    await this.ctx.database.set('chatluna_currency_entry', { id, status: 'held' }, { detached: true, expiresAt })
   }
 
   async commitLegs(

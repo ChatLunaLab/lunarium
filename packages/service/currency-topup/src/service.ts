@@ -1,15 +1,10 @@
 import { type Context, Service } from 'cordis'
 import type { Dict } from 'cosmokit'
-import { $ } from '@cordisjs/plugin-database'
-import type { Request, Response } from '@cordisjs/plugin-server'
-import type {} from '@cordisjs/plugin-timer'
-import {
-  ACCOUNT_RE,
-  assertAccount,
-  assertConcreteCurrency,
-  assertPositiveInt,
-  uuidv7
-} from 'chatluna-plugin-currency'
+import { $ } from '@cordisjs/database'
+import type { Request, Response } from '@cordisjs/server'
+import type {} from '@cordisjs/timer'
+import { loggerOf } from '@chatluna/utils'
+import { ACCOUNT_RE, assertAccount, assertConcreteCurrency, assertPositiveInt, uuidv7 } from 'chatluna-plugin-currency'
 import type { Config } from './config'
 import { extendDatabase } from './database'
 import {
@@ -59,10 +54,10 @@ export class CurrencyTopupService extends Service {
     this.mountRoutes()
     await this.reconcile()
     if (this.config.reconcileInterval > 0) {
-      this.ctx.inject(['timer'], (tCtx) => {
-        tCtx.setInterval(() => {
+      this.ctx.inject(['std:timer'], (tCtx) => {
+        tCtx.std.timer.interval(() => {
           void this.reconcile().catch((err) => {
-            this.ctx.logger.warn('currency topup reconcile failed: %o', err)
+            loggerOf(this.ctx).warn('currency topup reconcile failed: %o', err)
           })
         }, this.config.reconcileInterval)
       })
@@ -94,11 +89,7 @@ export class CurrencyTopupService extends Service {
     return { ...this.config.products }
   }
 
-  async create(
-    account: string,
-    sku: string,
-    providerName?: string
-  ): Promise<{ order: Order; checkout?: Checkout }> {
+  async create(account: string, sku: string, providerName?: string): Promise<{ order: Order; checkout?: Checkout }> {
     assertAccount(account)
     const product = this.config.products[sku]
     if (!product) {
@@ -133,10 +124,7 @@ export class CurrencyTopupService extends Service {
     return checkout ? { order, checkout } : { order }
   }
 
-  async handleWebhook(
-    providerName: string,
-    request: TopupRequest
-  ): Promise<{ status: number; body: string | object }> {
+  async handleWebhook(providerName: string, request: TopupRequest): Promise<{ status: number; body: string | object }> {
     const provider = this.providers.get(providerName)
     if (!provider) {
       return { status: 404, body: { ok: false, error: `Unknown provider: ${providerName}` } }
@@ -155,7 +143,7 @@ export class CurrencyTopupService extends Service {
         const status = (error as Error & { status: number }).status
         return { status, body: { ok: false, error: error.message } }
       }
-      this.ctx.logger.warn('topup provider %s receive error: %o', providerName, error)
+      loggerOf(this.ctx).warn('topup provider %s receive error: %o', providerName, error)
       return { status: 500, body: { ok: false, error: 'Internal provider error' } }
     }
 
@@ -258,7 +246,12 @@ export class CurrencyTopupService extends Service {
     const account = pendingOrder?.account ?? receipt.account
     if (!account || !ACCOUNT_RE.test(account)) {
       const rejected = pendingOrder
-        ? await this.markOrderRejected(pendingOrder, receipt, payloadStr, `Invalid or missing account: ${String(account)}`)
+        ? await this.markOrderRejected(
+            pendingOrder,
+            receipt,
+            payloadStr,
+            `Invalid or missing account: ${String(account)}`
+          )
         : await this.saveRejected(provider.name, receipt, payloadStr, `Invalid or missing account: ${String(account)}`)
       return { result: 'rejected', order: rejected }
     }
@@ -364,7 +357,7 @@ export class CurrencyTopupService extends Service {
     try {
       await this.ctx.serial('currency/before-topup', draft)
     } catch (error) {
-      this.ctx.logger.warn('currency/before-topup listener error: %o', error)
+      loggerOf(this.ctx).warn('currency/before-topup listener error: %o', error)
     }
     const finalAmount =
       Number.isSafeInteger(draft.grant.amount) && draft.grant.amount > 0 ? draft.grant.amount : grantAmount
@@ -405,12 +398,7 @@ export class CurrencyTopupService extends Service {
     return { result: 'credited', order: credited }
   }
 
-  private async saveRejected(
-    provider: string,
-    receipt: Receipt,
-    payload: string,
-    note: string
-  ): Promise<Order> {
+  private async saveRejected(provider: string, receipt: Receipt, payload: string, note: string): Promise<Order> {
     const now = new Date()
     const order: Order = {
       id: uuidv7(),
@@ -434,12 +422,7 @@ export class CurrencyTopupService extends Service {
     return order
   }
 
-  private async markOrderRejected(
-    order: Order,
-    receipt: Receipt,
-    payload: string,
-    note: string
-  ): Promise<Order> {
+  private async markOrderRejected(order: Order, receipt: Receipt, payload: string, note: string): Promise<Order> {
     const now = new Date()
     const updated: Order = {
       ...order,
@@ -470,7 +453,7 @@ export class CurrencyTopupService extends Service {
     try {
       this.ctx.emit('currency/topup-rejected', order)
     } catch (error) {
-      this.ctx.logger.warn('currency/topup-rejected listener error: %o', error)
+      loggerOf(this.ctx).warn('currency/topup-rejected listener error: %o', error)
     }
   }
 
@@ -507,7 +490,7 @@ export class CurrencyTopupService extends Service {
       try {
         this.ctx.emit('currency/topup', credited, entry)
       } catch (error) {
-        this.ctx.logger.warn('currency/topup listener error: %o', error)
+        loggerOf(this.ctx).warn('currency/topup listener error: %o', error)
       }
     }
     return credited
@@ -525,7 +508,7 @@ export class CurrencyTopupService extends Service {
         await this.creditOrder(order, false)
         credited += 1
       } catch (error) {
-        this.ctx.logger.warn('failed to reconcile paid order %s: %o', order.id, error)
+        loggerOf(this.ctx).warn('failed to reconcile paid order %s: %o', order.id, error)
       }
     }
 
@@ -548,10 +531,7 @@ export class CurrencyTopupService extends Service {
     return { credited, expired }
   }
 
-  async orders(
-    filter: TopupOrderFilter = {},
-    page: TopupOrdersPage = {}
-  ): Promise<{ rows: Order[]; total: number }> {
+  async orders(filter: TopupOrderFilter = {}, page: TopupOrdersPage = {}): Promise<{ rows: Order[]; total: number }> {
     const query: Record<string, unknown> = {}
     if (filter.provider !== undefined) query['provider'] = filter.provider
     if (filter.status !== undefined) query['status'] = filter.status
@@ -641,7 +621,7 @@ export class CurrencyTopupService extends Service {
 
   private mountRoutes(): void {
     const base = normalizePath(this.config.path)
-    this.ctx.server.post(`${base}/:provider`, async (req: Request & { params?: Dict<string> }, res: Response) => {
+    this.ctx.std.server.post(`${base}/:provider`, async (req: Request & { params?: Dict<string> }, res: Response) => {
       const providerName = req.params?.['provider'] ?? ''
       let body: Buffer
       try {

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from 'cordis'
+import { installNamespace } from 'chatluna/namespace'
 import {
   ANY_BOT,
   apply,
@@ -95,12 +96,12 @@ describe('chatluna-plugin-platform-requests', () => {
   })
 
   it('marks destination options with picker group, title, detail and avatar', async () => {
-    const ctx = new Context()
+    const ctx = installNamespace(new Context())
     ctx.provide('satori', { bots: [{ platform: 'onebot', selfId: 'botA', status: 1 }] } as unknown as Context['satori'])
     ctx.provide('permissions', {
       owners: vi.fn(async () => ['owner1', 'owner2'])
     } as unknown as Context['permissions'])
-    ctx.provide('routing', {
+    ctx.provide('chatluna:routing', {
       peers: {
         get: vi.fn(
           async () =>
@@ -110,7 +111,7 @@ describe('chatluna-plugin-platform-requests', () => {
             ])
         )
       }
-    } as unknown as Context['routing'])
+    } as unknown as Context['chatluna:routing'])
 
     const allBotsSchema = await buildDestinationSchema(ctx)
     expect(allBotsSchema.meta.role).toBe('platform-requests:destination')
@@ -215,7 +216,7 @@ describe('chatluna-plugin-platform-requests', () => {
         { bot: 'onebot:botB', kinds: ['friend'], action: 'agent', destination: OWNER_DESTINATION }
       ]
     })
-    ctx.plugin({ name: 'test-platform-requests', inject: ['satori'], apply }, config)
+    ctx.use({ name: 'test-platform-requests', inject: ['satori'], apply }, config)
     await new Promise((resolve) => setTimeout(resolve, 10))
 
     // 1. Bot A matches instant approve rule -> calls botA.handleFriendRequest + emits settled.

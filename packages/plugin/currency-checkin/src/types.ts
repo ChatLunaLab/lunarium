@@ -20,7 +20,7 @@ export interface CheckinResult {
   currency: string
 }
 
-declare module '@cordisjs/plugin-database' {
+declare module '@cordisjs/database' {
   interface Tables {
     chatluna_currency_checkin: CheckinRecord
   }

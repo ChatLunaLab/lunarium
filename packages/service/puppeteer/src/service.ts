@@ -36,13 +36,15 @@ export default class Puppeteer extends Service {
   }
 
   async [Service.init]() {
-    this.ctx.on('internal/plugin', (fiber) => {
-      if (fiber === this.ctx.fiber && fiber.uid === null) {
-        this.session.abortPending()
-      }
-    })
+    this.ctx.effect(() =>
+      this.ctx[Context.components].on('fiber', (fiber) => {
+        if (fiber === this.ctx.fiber && fiber.isDisposed) {
+          this.session.abortPending()
+        }
+      })
+    )
     this.ctx.effect(() => () => this.session.dispose())
-    if (this.ctx.fiber.uid === null) {
+    if (this.ctx.fiber.isDisposed) {
       this.session.abortPending()
       return
     }

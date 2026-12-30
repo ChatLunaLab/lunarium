@@ -8,10 +8,10 @@ export const name = 'chatluna-theme-christmas'
 export interface Config {}
 export const Config: Schema<Config> = Schema.object({})
 
-export const inject = ['chatluna_webui']
+export const inject = ['chatluna:webui']
 
 export function apply(ctx: Context): void {
-  ctx.chatluna_webui.addEntry(
+  ctx.chatluna.webui.addEntry(
     {
       baseUrl: import.meta.url,
       source: '../client/index.ts',

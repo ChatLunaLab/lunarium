@@ -1,5 +1,6 @@
 import type { Context } from 'cordis'
 import { type RouteIdentity, routeIdentityOf, routeKeyOf } from '@chatluna/satori'
+import { loggerOf } from '@chatluna/utils'
 import type {} from '@chatluna/chat'
 import type {} from '@chatluna/notify'
 import type {} from '@chatluna/permission'
@@ -73,7 +74,7 @@ export async function wakeRequest(
 ): Promise<boolean> {
   const chat = ctx.get('chat')
   if (!chat) {
-    ctx.logger.warn('request %s (%s): chat service is unavailable for agent review', request.id, request.kind)
+    loggerOf(ctx).warn('request %s (%s): chat service is unavailable for agent review', request.id, request.kind)
     return false
   }
   const trimmed = destination.trim()
@@ -84,7 +85,7 @@ export async function wakeRequest(
       trimmed === OWNER_DESTINATION
         ? `no authority:5 owner configured for ${request.platform}:${request.selfId}`
         : `${trimmed} is not a route key`
-    ctx.logger.warn('request %s (%s): %s', request.id, request.kind, reason)
+    loggerOf(ctx).warn('request %s (%s): %s', request.id, request.kind, reason)
     notifyFailure(ctx, config, request, trimmed, reason)
     return false
   }
@@ -98,7 +99,7 @@ export async function wakeRequest(
       return true
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
-      ctx.logger.warn('request %s (%s): wake to %s failed: %s', request.id, request.kind, key, reason)
+      loggerOf(ctx).warn('request %s (%s): wake to %s failed: %s', request.id, request.kind, key, reason)
       errors.push(`${key}: ${reason}`)
     }
   }
@@ -114,7 +115,7 @@ function notifyFailure(
   reason: string
 ): void {
   if (!config.notifyOnFailure) return
-  ctx.get('chatluna_notify')?.push({
+  ctx.get('chatluna:notify')?.push({
     level: 'warning',
     title: en.messages['wakeFailedTitle'] ?? 'Platform request wake failed',
     body: format(

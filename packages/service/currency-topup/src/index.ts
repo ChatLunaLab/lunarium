@@ -11,10 +11,10 @@ export { Config, ProductSchema } from './config'
 export { CurrencyTopupService } from './service'
 
 export const name = 'chatluna-currency-topup'
-export const inject = ['chatluna_currency', 'model', 'database', 'server']
+export const inject = ['chatluna_currency', 'model', 'database', 'std:server']
 
 export function apply(ctx: Context, config: Config): void {
-  ctx.plugin(CurrencyTopupService, config)
+  ctx.use(CurrencyTopupService, config)
   ctx.inject(['chatluna_currency_topup', 'koishi'], (kCtx) => {
     const i18n = (kCtx as unknown as { i18n?: { define(locale: string, dict: unknown): void } }).i18n
     i18n?.define('zh', zh)
