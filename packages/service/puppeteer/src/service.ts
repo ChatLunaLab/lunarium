@@ -2,6 +2,7 @@ import { pathToFileURL } from 'node:url'
 import { Context, Service } from 'cordis'
 import h from '@satorijs/element'
 import type { ElementHandle, GoToOptions, Page } from 'puppeteer-core'
+import { loggerOf } from '@chatluna/utils'
 import { BrowserSession } from './browser'
 import { Config } from './config'
 import { injectDefaultFont, waitForFonts } from './font'
@@ -48,7 +49,11 @@ export default class Puppeteer extends Service {
       this.session.abortPending()
       return
     }
-    if (!this.config.immediateClose) await this.session.start()
+    if (!this.config.immediateClose) {
+      void this.session.start().catch((error) => {
+        if (!this.ctx.fiber.isDisposed) loggerOf(this.ctx).warn('Browser startup failed: %s', error)
+      })
+    }
   }
 
   async start() {

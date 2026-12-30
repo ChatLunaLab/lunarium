@@ -1,15 +1,18 @@
-import { type ChildProcess, execFileSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
+import { type ChildProcess, execFile, execFileSync } from 'node:child_process'
+import { access, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
+import { promisify } from 'node:util'
 import puppeteer, { type Browser, type BrowserContext, type BrowserContextOptions, type Page } from 'puppeteer-core'
-import find from 'puppeteer-finder'
 import { type Context, Service } from 'cordis'
 import type { Http } from '@cordisjs/http'
 import { loggerOf } from '@chatluna/utils'
 import { type Config, connectionOptions } from './config'
+
+const execFileAsync = promisify(execFile)
+const FINDER_SCRIPT = 'const { default: find } = await import(process.argv[1]); process.stdout.write(find())'
+let cachedExecutable: string | undefined
 
 const CLOSE_TIMEOUT_MS = 5000
 const FORCE_EXIT_WAIT_MS = 2000
@@ -306,8 +309,9 @@ export class BrowserSession {
 
   private async launch() {
     const configured = this.config.executablePath
-    if (configured && !existsSync(configured)) loggerOf(this.ctx).warn('Browser executable not found; using discovery')
-    this.executable = configured && existsSync(configured) ? configured : findExecutable()
+    const hasConfigured = Boolean(configured && (await pathExists(configured)))
+    if (configured && !hasConfigured) loggerOf(this.ctx).warn('Browser executable not found; using discovery')
+    this.executable = hasConfigured ? configured : await findExecutable(this.abort.signal)
     const args = [...this.config.args]
     const proxy = proxyAgentOf(this.ctx.get('std:http'))
     if (proxy && !args.some((arg) => arg.startsWith('--proxy-server'))) args.push(`--proxy-server=${proxy}`)
@@ -446,8 +450,26 @@ function proxyAgentOf(http: Http | undefined): string | undefined {
   return undefined
 }
 
-function findExecutable() {
+async function pathExists(path: string): Promise<boolean> {
+  try {
+    await access(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function findExecutable(signal?: AbortSignal): Promise<string> {
   const termux = '/data/data/com.termux/files/usr/bin/chromium-browser'
-  if (existsSync(termux)) return termux
-  return find()
+  if (await pathExists(termux)) return termux
+  if (cachedExecutable && (await pathExists(cachedExecutable))) return cachedExecutable
+  const { stdout } = await execFileAsync(
+    process.execPath,
+    ['--input-type=module', '-e', FINDER_SCRIPT, import.meta.resolve('puppeteer-finder')],
+    { signal, windowsHide: true, killSignal: 'SIGKILL' }
+  )
+  const executable = stdout.trim()
+  if (!executable) throw new Error('no chrome installations found')
+  cachedExecutable = executable
+  return executable
 }

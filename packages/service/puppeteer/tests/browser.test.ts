@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events'
 import { describe, test, type TestContext } from 'vitest'
 import { Context } from 'cordis'
 import puppeteer, { type Browser, type LaunchOptions } from 'puppeteer-core'
-import { BrowserSession } from '../src/browser'
+import { BrowserSession, findExecutable } from '../src/browser'
 import { Config } from '../src/config'
 import * as plugin from '../src/index'
 
@@ -350,4 +350,65 @@ describe('BrowserSession lifecycle and leak prevention', () => {
 
     assert.equal(browser.closeCalls, 1)
   })
+
+  test('Service.init settles immediately while browser pre-warms in the background', async (t) => {
+    let releaseLaunch!: () => void
+    let markLaunchStarted!: () => void
+    const launchStarted = new Promise<void>((resolve) => {
+      markLaunchStarted = resolve
+    })
+    const browser = createFakeBrowser()
+    stubLaunch(t, () => {
+      markLaunchStarted()
+      return new Promise((resolve) => {
+        releaseLaunch = () => resolve(browser as unknown as Browser)
+      })
+    })
+
+    const ctx = new Context()
+    const fiber = ctx.use(plugin, {
+      enablePuppeteer: true,
+      immediateClose: false,
+      executablePath: process.execPath
+    })
+    t.onTestFinished(() => fiber.dispose())
+
+    const settled = await Promise.race([
+      fiber.then(() => true),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 100))
+    ])
+    assert.equal(settled, true)
+
+    await launchStarted
+    const pagePromise = ctx.puppeteer.page()
+    releaseLaunch()
+    const page = await pagePromise
+    await page.close()
+  })
+
+  test('findExecutable runs asynchronously without blocking the event loop and honors AbortSignal', async () => {
+    const controller = new AbortController()
+    controller.abort(new Error('cancelled'))
+    await assert.rejects(findExecutable(controller.signal))
+
+    let ticks = 0
+    const timer = setInterval(() => {
+      ticks++
+    }, 20)
+    try {
+      const start = performance.now()
+      const executable = await findExecutable()
+      const elapsed = performance.now() - start
+      assert.ok(executable.length > 0)
+      if (elapsed > 100) {
+        assert.ok(ticks > 0, `expected event loop ticks during ${Math.round(elapsed)}ms discovery`)
+      }
+      // Second call uses the cached path immediately.
+      const cachedStart = performance.now()
+      assert.equal(await findExecutable(), executable)
+      assert.ok(performance.now() - cachedStart < 100)
+    } finally {
+      clearInterval(timer)
+    }
+  }, 30_000)
 })
