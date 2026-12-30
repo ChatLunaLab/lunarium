@@ -1,6 +1,6 @@
 {
   "name": "chatluna-plugin-currency-webui",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "WebUI management console for ChatLuna currency balances, command pricing, ledger entries, and top-up orders.",
   "type": "module",
   "license": "MIT",
@@ -55,8 +55,8 @@
     "@chatluna/server": "^2.0.0-alpha.0",
     "@chatluna/ui-server": "^2.0.0-alpha.0",
     "chatluna": "^2.0.0-alpha.0",
-    "chatluna-plugin-currency": "^0.1.0",
-    "chatluna-plugin-currency-topup": "^0.1.0",
+    "chatluna-plugin-currency": "^0.1.2",
+    "chatluna-plugin-currency-topup": "^0.1.2",
     "cordis": "4.0.0-rc.16"
   },
   "peerDependenciesMeta": {

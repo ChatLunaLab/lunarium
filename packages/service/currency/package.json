@@ -1,6 +1,6 @@
 {
   "name": "chatluna-plugin-currency",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Core currency and points system: user balances, per-command pricing with automatic refund on failure, multi-currency and per-group scopes, and user transfers.",
   "type": "module",
   "license": "MIT",

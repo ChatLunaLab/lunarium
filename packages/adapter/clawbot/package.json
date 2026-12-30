@@ -1,6 +1,6 @@
 {
   "name": "chatluna-plugin-adapter-clawbot",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Satori adapter for ClawBot over the iLink HTTP API: direct-message bot driven by a getupdates long poll",
   "type": "module",
   "license": "AGPL-3.0-only",

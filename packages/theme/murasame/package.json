@@ -1,6 +1,6 @@
 {
   "name": "chatluna-plugin-theme-murasame",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Murasame-inspired ChatLuna WebUI theme with emerald-mint accents, clean monochrome surfaces, and a bottom-right corner illustration.",
   "type": "module",
   "license": "MIT",

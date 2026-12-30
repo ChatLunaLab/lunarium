@@ -1,6 +1,6 @@
 {
   "name": "chatluna-plugin-character-world",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Multi-character living world simulation for ChatLuna v2: rooms, furniture, personal items, plugin spatialization, deterministic zero-LLM Utility AI, hybrid daily schedules, and preset-coupled autonomous life.",
   "type": "module",
   "license": "MIT",
@@ -74,24 +74,60 @@
     "cordis": "4.0.0-rc.16"
   },
   "peerDependenciesMeta": {
-    "@chatluna/agent": { "optional": true },
-    "@chatluna/ai-runtime": { "optional": true },
-    "@chatluna/character": { "optional": true },
-    "@chatluna/chat": { "optional": true },
-    "@chatluna/chat-observer": { "optional": true },
-    "@chatluna/core": { "optional": true },
-    "@chatluna/draw": { "optional": true },
-    "@chatluna/engine": { "optional": true },
-    "@chatluna/memory": { "optional": true },
-    "@chatluna/message": { "optional": true },
-    "@chatluna/preset": { "optional": true },
-    "@chatluna/prompt": { "optional": true },
-    "@chatluna/routing": { "optional": true },
-    "@chatluna/schedule": { "optional": true },
-    "@chatluna/session": { "optional": true },
-    "@chatluna/tool": { "optional": true },
-    "@chatluna/tts": { "optional": true },
-    "@cordisjs/database": { "optional": true }
+    "@chatluna/agent": {
+      "optional": true
+    },
+    "@chatluna/ai-runtime": {
+      "optional": true
+    },
+    "@chatluna/character": {
+      "optional": true
+    },
+    "@chatluna/chat": {
+      "optional": true
+    },
+    "@chatluna/chat-observer": {
+      "optional": true
+    },
+    "@chatluna/core": {
+      "optional": true
+    },
+    "@chatluna/draw": {
+      "optional": true
+    },
+    "@chatluna/engine": {
+      "optional": true
+    },
+    "@chatluna/memory": {
+      "optional": true
+    },
+    "@chatluna/message": {
+      "optional": true
+    },
+    "@chatluna/preset": {
+      "optional": true
+    },
+    "@chatluna/prompt": {
+      "optional": true
+    },
+    "@chatluna/routing": {
+      "optional": true
+    },
+    "@chatluna/schedule": {
+      "optional": true
+    },
+    "@chatluna/session": {
+      "optional": true
+    },
+    "@chatluna/tool": {
+      "optional": true
+    },
+    "@chatluna/tts": {
+      "optional": true
+    },
+    "@cordisjs/database": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@chatluna/agent": "workspace:*",
@@ -122,7 +158,9 @@
       "en": "Character living world service: multi-character co-living/neighborhood, room objects with plugin spatialization, zero-LLM Utility AI, hybrid daily schedules, and preset-coupled autonomous life."
     },
     "service": {
-      "implements": ["chatluna:character_world"],
+      "implements": [
+        "chatluna:character_world"
+      ],
       "optional": [
         "database",
         "model",

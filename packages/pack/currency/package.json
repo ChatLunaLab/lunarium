@@ -1,6 +1,6 @@
 {
   "name": "chatluna-plugin-currency-pack",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Currency system pack: ledger, check-in, WebUI and optional real-money top-ups.",
   "type": "module",
   "license": "MIT",
@@ -39,11 +39,30 @@
   "chatluna": {
     "category": "manage",
     "bundle": [
-      { "name": "chatluna-plugin-currency", "version": "^0.1.0", "required": true },
-      { "name": "chatluna-plugin-currency-checkin", "version": "^0.1.0" },
-      { "name": "chatluna-plugin-currency-webui", "version": "^0.1.0" },
-      { "name": "chatluna-plugin-currency-topup", "version": "^0.1.0", "optional": true },
-      { "name": "chatluna-plugin-currency-topup-webhook", "version": "^0.1.0", "optional": true, "disabled": true }
+      {
+        "name": "chatluna-plugin-currency",
+        "version": "^0.1.0",
+        "required": true
+      },
+      {
+        "name": "chatluna-plugin-currency-checkin",
+        "version": "^0.1.0"
+      },
+      {
+        "name": "chatluna-plugin-currency-webui",
+        "version": "^0.1.0"
+      },
+      {
+        "name": "chatluna-plugin-currency-topup",
+        "version": "^0.1.0",
+        "optional": true
+      },
+      {
+        "name": "chatluna-plugin-currency-topup-webhook",
+        "version": "^0.1.0",
+        "optional": true,
+        "disabled": true
+      }
     ]
   }
 }

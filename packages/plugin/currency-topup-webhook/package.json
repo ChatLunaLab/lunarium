@@ -1,6 +1,6 @@
 {
   "name": "chatluna-plugin-currency-topup-webhook",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Generic HMAC-SHA256 signed webhook top-up provider for ChatLuna currency.",
   "type": "module",
   "license": "MIT",
@@ -48,7 +48,7 @@
   },
   "peerDependencies": {
     "chatluna": "^2.0.0-alpha.0",
-    "chatluna-plugin-currency-topup": "^0.1.0",
+    "chatluna-plugin-currency-topup": "^0.1.2",
     "cordis": "4.0.0-rc.16"
   },
   "devDependencies": {
