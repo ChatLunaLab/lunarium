@@ -2,9 +2,10 @@ import type { Context, Disposable } from 'cordis'
 import type {} from '@chatluna/ai-runtime'
 import type {} from '@chatluna/chat'
 import type {} from '@chatluna/core'
+import type {} from '@chatluna/memory'
 import type { JsonValue } from '@chatluna/protocol'
 import type {} from '@chatluna/session'
-import type {} from '@chatluna/tool'
+import type { ToolEffect } from '@chatluna/tool'
 import { loggerOf } from '@chatluna/utils'
 import { Schema } from '@chatluna/schema'
 import { isRecord } from '@chatluna/utils/object'
@@ -22,6 +23,8 @@ import type {
 export interface AvailableToolSummary {
   readonly name: string
   readonly description: string
+  /** What the tool declares it does; unset when it declares nothing. */
+  readonly effect?: ToolEffect
 }
 
 export interface RegisteredDriverSummary {
@@ -130,7 +133,8 @@ export class ObjectDriverRegistry {
       .filter((tool) => !tool.name.startsWith('world_'))
       .map((tool) => ({
         name: tool.name,
-        description: tool.description ?? ''
+        description: tool.description ?? '',
+        ...(tool.traits?.effect ? { effect: tool.traits.effect } : {})
       }))
       .sort((a, b) => a.name.localeCompare(b.name))
   }
@@ -332,6 +336,17 @@ export class ObjectDriverRegistry {
       }
     }
     return digests
+  }
+
+  async readMemorySnippets(presetId: string, limit: number): Promise<string[]> {
+    const memory = this.ctx.get('chatluna:memory')
+    if (!memory) return []
+    try {
+      const page = await memory.list({ presetId, limit })
+      return page.items.map((item) => `- ${item.content.slice(0, 100)}`)
+    } catch {
+      return []
+    }
   }
 
   private findExternalDriver(obj: WorldObject): WorldObjectDriver | undefined {

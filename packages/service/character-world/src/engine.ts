@@ -6,13 +6,17 @@ import type {} from '@chatluna/engine'
 import type {} from '@chatluna/prompt'
 import { CHARACTER_ENGINE_ID, RHYTHM_BUSY, RHYTHM_FLAT, RHYTHM_SLEEPING } from '@chatluna/character'
 import { Schema } from '@chatluna/schema'
-import { defineTool } from '@chatluna/tool'
+import { defineTool, type ToolCallContext } from '@chatluna/tool'
 import { agentOf } from '@chatluna/utils/agent-local'
 import { isRecord } from '@chatluna/utils/object'
 import { describeObjectState } from './drivers'
 import { formatClock, logicalDayKey, normalizeNeeds, normalizeSleepInfo, weatherLabelFor } from './needs'
+import { eventSummaryFor, rankShares } from './recall'
 import type CharacterWorldService from './service'
-import type { ActivityKind, WorldEngineExtensionConfig } from './types'
+import type { ActivityKind, WorldCharacter, WorldEngineExtensionConfig } from './types'
+
+/** Older logs are history, not news; without this a restart would replay them as if they just happened. */
+const LOG_WINDOW_MS = 24 * 3_600_000
 
 export const PLAN_ELEMENT = 'plan'
 export const WORLD_TOOLS = [
@@ -160,13 +164,15 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
         const kind: ActivityKind = rawKind === 'sleep' || rawKind === 'busy' || rawKind === 'outing' ? rawKind : 'free'
         const mood = typeof attrs['mood'] === 'string' ? attrs['mood'] : undefined
         const activity = typeof attrs['activity'] === 'string' ? attrs['activity'].trim() : '临时安排'
-        await service.applyPlan(presetId, {
+        const result = await service.applyPlan(presetId, {
           at,
           kind,
           mood,
           activity: activity || '临时安排',
           source: context.sessionId ?? 'chat'
         })
+        // Thrown errors reach the character, so it does not keep believing in a plan that was refused.
+        if (!result.ok) throw new Error(result.message)
       }
     })
   }
@@ -276,21 +282,30 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
     }
 
     if (config.injectLogs && config.logLimit > 0) {
-      const freshShares = resident.pendingShares.filter((s) => !s.sharedAt && !surfacedShareIds.has(s.id)).slice(0, 2)
+      const freshShares = rankShares(resident.pendingShares, turn.now)
+        .filter((s) => !surfacedShareIds.has(s.id))
+        .slice(0, 2)
+      const told = new Set(freshShares.map((s) => s.summary))
       for (const share of freshShares) {
         surfacedShareIds.add(share.id)
         worldLines.push(`  <note>${escapeText(share.summary)}</note>`)
       }
       const recentLogs = service
-        .eventsForPreset(presetId, config.logLimit + 4)
+        .eventsForPreset(presetId, 40)
         .filter((evt) => !seenEventIds.has(evt.id) && evt.kind !== 'schedule')
+        .filter((evt) => turn.now - evt.createdAt < LOG_WINDOW_MS && !told.has(eventSummaryFor(evt, presetId)))
         .slice(0, config.logLimit)
       for (const evt of recentLogs) {
         seenEventIds.add(evt.id)
         worldLines.push(
-          `  <log kind="${escapeAttr(evt.kind)}" at="${formatClock(evt.createdAt)}">${escapeText(evt.summary)}</log>`
+          `  <log kind="${escapeAttr(evt.kind)}" at="${formatClock(evt.createdAt)}">${escapeText(eventSummaryFor(evt, presetId))}</log>`
         )
       }
+    }
+
+    for (const id of seenEventIds) {
+      if (seenEventIds.size <= 200) break
+      seenEventIds.delete(id)
     }
 
     if (worldLines.length > 0) {
@@ -320,6 +335,17 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
 }
 
 function registerWorldTools(ctx: Context, service: CharacterWorldService): void {
+  /** The resident making the call. An agent acts as its own character whatever id it passes. */
+  const residentFor = (call: ToolCallContext, presetId: string | undefined): WorldCharacter | undefined => {
+    const agent = call.agent as Agent | undefined
+    const own = agent ? (ctx.get('engines')?.presetOf(agent) ?? agent.options?.presetId) : undefined
+    const caller = own ? service.residentOf(own) : undefined
+    if (caller) return caller
+    if (presetId) return service.residentOf(presetId)
+    const residents = service.residents()
+    return residents.length === 1 ? residents[0] : undefined
+  }
+
   ctx.tools.define(
     defineTool({
       name: 'world_look',
@@ -332,9 +358,9 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
         )
       }),
       traits: { effect: 'read' },
-      run: async ({ presetId, objectName }) => {
-        const resident = presetId ? service.residentOf(presetId) : service.residents()[0]
-        if (!resident) return { ok: false, message: 'No active character world initialized yet.' }
+      run: async ({ presetId, objectName }, call) => {
+        const resident = residentFor(call, presetId)
+        if (!resident) return NO_RESIDENT
         const snapshot = service.snapshot()
 
         // If inspecting a specific object, delegate to ObjectDriverRegistry for rich live observation
@@ -393,7 +419,7 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
           objects: roomObjects,
           items,
           roommates,
-          recentLogs: service.eventsForPreset(resident.presetId, 5).map((e) => e.summary)
+          recentLogs: service.eventsForPreset(resident.presetId, 5).map((e) => eventSummaryFor(e, resident.presetId))
         }
       }
     })
@@ -405,14 +431,14 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
       description:
         'Move to a room or interact with a furniture/device object in the living world and receive concrete stateful observation of what happens.',
       args: Schema.object({
-        presetId: Schema.string().description('Character preset ID'),
+        presetId: Schema.string().description('Only needed outside a character conversation; defaults to yourself'),
         roomName: Schema.string().description('Optional room name to move into'),
         objectName: Schema.string().description('Optional object name to use'),
         note: Schema.string().description('What you do or check on this object (e.g. "打开电脑看看上次停在哪个页面")')
       }),
-      run: async ({ presetId, roomName, objectName, note }) => {
-        const resident = service.residentOf(presetId) ?? service.residents()[0]
-        if (!resident) return { ok: false, message: 'Character world not initialized.' }
+      run: async ({ presetId, roomName, objectName, note }, call) => {
+        const resident = residentFor(call, presetId)
+        if (!resident) return NO_RESIDENT
         const snapshot = service.snapshot()
         const targetRoom = roomName
           ? snapshot.rooms.find((r) => r.name.includes(roomName) || r.id === roomName)
@@ -436,14 +462,14 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
       name: 'world_order_delivery',
       description: 'Order a takeout/food delivery to the home front door (arrives in ~20-30 minutes).',
       args: Schema.object({
-        presetId: Schema.string().description('Character preset ID'),
+        presetId: Schema.string().description('Only needed outside a character conversation; defaults to yourself'),
         dish: Schema.string().required().description('Dish name (e.g. "日式豚骨拉面", "焦糖布丁芭菲")'),
         shop: Schema.string().description('Optional restaurant/shop name'),
         note: Schema.string().description('Optional delivery note')
       }),
-      run: async ({ presetId, dish, shop, note }) => {
-        const resident = service.residentOf(presetId) ?? service.residents()[0]
-        if (!resident) return { ok: false, message: 'Character world not initialized.' }
+      run: async ({ presetId, dish, shop, note }, call) => {
+        const resident = residentFor(call, presetId)
+        if (!resident) return NO_RESIDENT
         return service.orderDelivery({
           presetId: resident.presetId,
           dish,
@@ -460,15 +486,15 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
       name: 'world_plan',
       description: 'Update today’s current/future schedule block or record a plan for tomorrow.',
       args: Schema.object({
-        presetId: Schema.string().description('Character preset ID'),
+        presetId: Schema.string().description('Only needed outside a character conversation; defaults to yourself'),
         at: Schema.string().required().description('Time window HH:mm-HH:mm or "tomorrow HH:mm-HH:mm"'),
         activity: Schema.string().required().description('Planned activity (<= 20 chars)'),
         kind: Schema.enum(['free', 'busy', 'sleep', 'outing']).default('free'),
         mood: Schema.string().description('Optional expected mood')
       }),
-      run: async ({ presetId, at, activity, kind, mood }) => {
-        const resident = service.residentOf(presetId) ?? service.residents()[0]
-        if (!resident) return { ok: false, message: 'Character world not initialized.' }
+      run: async ({ presetId, at, activity, kind, mood }, call) => {
+        const resident = residentFor(call, presetId)
+        if (!resident) return NO_RESIDENT
         return service.applyPlan(resident.presetId, { at, activity, kind, mood, source: 'tool' })
       }
     })
@@ -479,15 +505,15 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
       name: 'world_give_item',
       description: 'Store a gift or newly received keepsake from the user into the character’s room & item collection.',
       args: Schema.object({
-        presetId: Schema.string().description('Character preset ID'),
+        presetId: Schema.string().description('Only needed outside a character conversation; defaults to yourself'),
         name: Schema.string().required().description('Item name'),
         description: Schema.string().default('来自聊天里的心意礼物'),
         giftedBy: Schema.string().default('user'),
         tags: Schema.array(Schema.string()).default(['gift', 'cozy'])
       }),
-      run: async ({ presetId, name, description, giftedBy, tags }) => {
-        const resident = service.residentOf(presetId) ?? service.residents()[0]
-        if (!resident) return { ok: false, message: 'Character world not initialized.' }
+      run: async ({ presetId, name, description, giftedBy, tags }, call) => {
+        const resident = residentFor(call, presetId)
+        if (!resident) return NO_RESIDENT
         const item = await service.giftItem({
           presetId: resident.presetId,
           name,
@@ -499,6 +525,11 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
       }
     })
   )
+}
+
+const NO_RESIDENT = {
+  ok: false,
+  message: 'No matching resident in the character world. Pass the presetId of an existing resident.'
 }
 
 function escapeText(value: string): string {

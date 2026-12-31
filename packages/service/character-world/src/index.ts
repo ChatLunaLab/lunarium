@@ -35,7 +35,8 @@ export {
   type BoundChannelSummary,
   type GroupDigest
 } from './drivers'
-export { generateDeterministicBlocks } from './schedule'
+export { generateDeterministicBlocks, repairBlocks } from './schedule'
+export { appendPendingShare, eventSummaryFor, rankShares } from './recall'
 export { PLAN_ELEMENT, WORLD_TOOLS, WorldEngineConfigSchema } from './engine'
 export { fetchLocationWeather, type WeatherLookupResult } from './weather'
 

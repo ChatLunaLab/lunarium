@@ -192,6 +192,28 @@ export function defineWorldTables(ctx: Context): void {
 }
 
 const MAX_EVENTS_IN_MEMORY = 400
+const ROUTINE_EVENT_RETENTION_MS = 30 * 24 * 3_600_000
+/** Everyday noise; diaries, sketches, gifts, discoveries and encounters are kept for good. */
+const ROUTINE_EVENT_KINDS: WorldEvent['kind'][] = [
+  'activity',
+  'schedule',
+  'offline_summary',
+  'meal',
+  'delivery',
+  'wakeup',
+  'plan'
+]
+
+interface WorldRows {
+  chatluna_world: WorldRecord
+  chatluna_world_room: WorldRoom
+  chatluna_world_object: WorldObject
+  chatluna_world_character: WorldCharacter
+  chatluna_world_item: WorldItem
+  chatluna_world_schedule: WorldScheduleRecord
+  chatluna_world_event: WorldEvent
+  chatluna_world_relation: WorldRelation
+}
 const DELIVERY_STATUSES = new Set(['ordered', 'arrived', 'eating'])
 
 function isValidDelivery(order: WorldDeliveryOrder | undefined): order is WorldDeliveryOrder {
@@ -212,8 +234,67 @@ export class WorldStore {
   readonly relations = new Map<string, WorldRelation>()
   events: WorldEvent[] = []
   private loaded = false
+  private batchDepth = 0
+  private readonly dirty = new Map<keyof WorldRows, Map<string, WorldRows[keyof WorldRows]>>()
 
   constructor(private readonly ctx: Context) {}
+
+  /**
+   * Collapses the writes made inside `run` into one upsert per table, keeping only the last version of each row.
+   * Keep model calls out of `run`: rows saved by anyone meanwhile reach the database only when it ends.
+   */
+  async batch<T>(run: () => Promise<T>): Promise<T> {
+    this.batchDepth += 1
+    try {
+      return await run()
+    } finally {
+      this.batchDepth -= 1
+      if (this.batchDepth === 0) await this.flush()
+    }
+  }
+
+  private async persist<K extends keyof WorldRows>(table: K, record: WorldRows[K]): Promise<void> {
+    if (this.batchDepth > 0) {
+      const rows = this.dirty.get(table) ?? new Map<string, WorldRows[keyof WorldRows]>()
+      rows.set(record.id, record)
+      this.dirty.set(table, rows)
+      return
+    }
+    const db = this.ctx.get('database')
+    if (db) await this.write(db, table, [record])
+  }
+
+  /** `persist` pairs each table with its own row type; the driver's generics cannot follow a table held in a variable. */
+  private async write(db: Context['database'], table: keyof WorldRows, rows: WorldRows[keyof WorldRows][]) {
+    await db.upsert(table, rows as never[])
+  }
+
+  private async flush(): Promise<void> {
+    const pending = [...this.dirty]
+    this.dirty.clear()
+    const db = this.ctx.get('database')
+    if (!db) return
+    for (const [table, rows] of pending) await this.write(db, table, [...rows.values()])
+  }
+
+  /** Drops routine log rows past the retention window; `load` only ever reads the newest events anyway. */
+  async pruneOldEvents(now: number): Promise<void> {
+    const world = this.world
+    const db = this.ctx.get('database')
+    if (!world || !db) return
+    await db.remove('chatluna_world_event', {
+      worldId: world.id,
+      $or: ROUTINE_EVENT_KINDS.map((kind) => ({ kind })),
+      createdAt: { $lt: now - ROUTINE_EVENT_RETENTION_MS }
+    })
+  }
+
+  /** Who is at an object, read from the residents themselves so it can never go stale. */
+  occupantsOf(objectId: string): string[] {
+    return [...this.characters.values()]
+      .filter((char) => char.currentObjectId === objectId)
+      .map((char) => char.presetId)
+  }
 
   async load(): Promise<void> {
     if (this.loaded) return
@@ -240,7 +321,7 @@ export class WorldStore {
       db.get('chatluna_world_item', { worldId }),
       db.get('chatluna_world_schedule', { worldId }),
       db.get('chatluna_world_relation', { worldId }),
-      db.get('chatluna_world_event', { worldId })
+      db.get('chatluna_world_event', { worldId }, { sort: { createdAt: 'desc' }, limit: MAX_EVENTS_IN_MEMORY })
     ])
     this.rooms.clear()
     for (const room of rooms) this.rooms.set(room.id, room)
@@ -261,14 +342,13 @@ export class WorldStore {
     for (const schedule of schedules) this.schedules.set(schedule.id, schedule)
     this.relations.clear()
     for (const rel of relations) this.relations.set(rel.id, rel)
-    this.events = events.sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_EVENTS_IN_MEMORY)
+    this.events = events
     this.loaded = true
   }
 
   async saveWorld(record: WorldRecord): Promise<void> {
     this.world = record
-    const db = this.ctx.get('database')
-    if (db) await db.upsert('chatluna_world', [record])
+    await this.persist('chatluna_world', record)
   }
 
   async replaceAll(data: {
@@ -281,6 +361,7 @@ export class WorldStore {
   }): Promise<void> {
     const db = this.ctx.get('database')
     const prevId = this.world?.id
+    this.dirty.clear()
     if (db && prevId) {
       await Promise.all([
         db.remove('chatluna_world', { id: prevId }),
@@ -320,8 +401,7 @@ export class WorldStore {
 
   async saveRoom(room: WorldRoom): Promise<void> {
     this.rooms.set(room.id, room)
-    const db = this.ctx.get('database')
-    if (db) await db.upsert('chatluna_world_room', [room])
+    await this.persist('chatluna_world_room', room)
   }
 
   async deleteRoom(roomId: string): Promise<void> {
@@ -338,20 +418,19 @@ export class WorldStore {
 
   async saveObject(obj: WorldObject): Promise<void> {
     this.objects.set(obj.id, obj)
-    const db = this.ctx.get('database')
-    if (db) await db.upsert('chatluna_world_object', [obj])
+    await this.persist('chatluna_world_object', obj)
   }
 
   async deleteObject(objectId: string): Promise<void> {
     this.objects.delete(objectId)
+    this.dirty.get('chatluna_world_object')?.delete(objectId)
     const db = this.ctx.get('database')
     if (db) await db.remove('chatluna_world_object', { id: objectId })
   }
 
   async saveCharacter(char: WorldCharacter): Promise<void> {
     this.characters.set(char.presetId, char)
-    const db = this.ctx.get('database')
-    if (db) await db.upsert('chatluna_world_character', [char])
+    await this.persist('chatluna_world_character', char)
   }
 
   async deleteCharacter(presetId: string): Promise<void> {
@@ -364,20 +443,19 @@ export class WorldStore {
 
   async saveItem(item: WorldItem): Promise<void> {
     this.items.set(item.id, item)
-    const db = this.ctx.get('database')
-    if (db) await db.upsert('chatluna_world_item', [item])
+    await this.persist('chatluna_world_item', item)
   }
 
   async deleteItem(itemId: string): Promise<void> {
     this.items.delete(itemId)
+    this.dirty.get('chatluna_world_item')?.delete(itemId)
     const db = this.ctx.get('database')
     if (db) await db.remove('chatluna_world_item', { id: itemId })
   }
 
   async saveSchedule(record: WorldScheduleRecord): Promise<void> {
     this.schedules.set(record.id, record)
-    const db = this.ctx.get('database')
-    if (db) await db.upsert('chatluna_world_schedule', [record])
+    await this.persist('chatluna_world_schedule', record)
   }
 
   async pruneOldSchedules(keepDays: readonly string[]): Promise<void> {
@@ -400,14 +478,12 @@ export class WorldStore {
     if (this.events.length > MAX_EVENTS_IN_MEMORY) {
       this.events = this.events.slice(0, MAX_EVENTS_IN_MEMORY)
     }
-    const db = this.ctx.get('database')
-    if (db) await db.upsert('chatluna_world_event', [event])
+    await this.persist('chatluna_world_event', event)
   }
 
   async saveRelation(relation: WorldRelation): Promise<void> {
     this.relations.set(relation.id, relation)
-    const db = this.ctx.get('database')
-    if (db) await db.upsert('chatluna_world_relation', [relation])
+    await this.persist('chatluna_world_relation', relation)
   }
 
   scheduleKey(worldId: string, presetId: string, day: string): string {

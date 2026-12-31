@@ -23,10 +23,10 @@ import {
   upsertThought,
   weatherLabelFor
 } from './needs'
+import { appendPendingShare } from './recall'
 import type { ScheduleManager } from './schedule'
 import { fetchLocationWeather } from './weather'
 import type {
-  PendingShare,
   ResidentSleepInfo,
   WeatherKind,
   WorldAffordance,
@@ -113,14 +113,14 @@ export class WorldSimulator {
         })
         if (fetched) {
           await this.store.saveWorld({
-            ...world,
+            ...(this.store.world ?? world),
             weather: fetched.weather,
             weatherDetail: fetched.detail,
             weatherUpdatedAt: now,
             updatedAt: now
           })
         } else {
-          await this.store.saveWorld({ ...world, weatherUpdatedAt: now, updatedAt: now })
+          await this.store.saveWorld({ ...(this.store.world ?? world), weatherUpdatedAt: now, updatedAt: now })
         }
       } else {
         const rng = createRng(hashSeed(world.id, Math.floor(now / (3 * 3_600_000)), 'weather'))
@@ -140,26 +140,35 @@ export class WorldSimulator {
     const day = logicalDayKey(now, activeWorld.settings.dayStartHour)
     if (this.dailySocialDay !== day) {
       this.dailySocialDay = day
-      this.dailySocialScenes = 0
+      // Counted back from the log so a restart does not hand out a fresh allowance.
+      this.dailySocialScenes = this.store.events.filter(
+        (evt) => evt.day === day && evt.meta?.['scene'] === 'llm'
+      ).length
+      await this.store.pruneOldEvents(now)
     }
 
     let advancedCount = 0
-    const residents = [...this.store.characters.values()]
-    for (const resident of residents) {
-      await this.schedules.ensureToday(activeWorld, resident, now)
+    for (const presetId of [...this.store.characters.keys()]) {
+      const planned = this.store.characters.get(presetId)
+      if (!planned) continue
+      await this.schedules.ensureToday(activeWorld, planned, now)
+      // Planning may have waited on a model; carry on from the resident as they are now.
+      const resident = this.store.characters.get(presetId)
+      if (!resident) continue
       const deltaMs = Math.max(0, now - resident.lastTickAt)
       if (!options.forceStep && deltaMs > CATCHUP_STEP_MIN * 60_000 * 2) {
-        await this.catchUpResident(activeWorld, resident, now)
+        await this.store.batch(() => this.catchUpResident(activeWorld, resident, now))
         advancedCount += 1
       } else {
-        await this.stepResident(activeWorld, resident, now, Math.max(1, deltaMs / 60_000), false, options)
+        await this.store.batch(() =>
+          this.stepResident(activeWorld, resident, now, Math.max(1, deltaMs / 60_000), false, options)
+        )
         advancedCount += 1
       }
     }
 
     // Co-living social encounters (only among awake, non-outing residents)
-    const updatedResidents = [...this.store.characters.values()]
-    await this.simulateCoLivingInteractions(activeWorld, updatedResidents, now, options.allowSocialLlm ?? true)
+    await this.simulateCoLivingInteractions(activeWorld, now, options.allowSocialLlm ?? true)
 
     return advancedCount
   }
@@ -172,7 +181,7 @@ export class WorldSimulator {
     options: { forceStep?: boolean; excludeCurrentAffordance?: boolean; elapsedMin?: number } = {}
   ): Promise<WorldCharacter> {
     const elapsedMin = options.elapsedMin ?? Math.max(1, (now - resident.lastTickAt) / 60_000)
-    return this.stepResident(world, resident, now, elapsedMin, false, options)
+    return this.store.batch(() => this.stepResident(world, resident, now, elapsedMin, false, options))
   }
 
   private async catchUpResident(world: WorldRecord, initial: WorldCharacter, now: number): Promise<void> {
@@ -224,7 +233,7 @@ export class WorldSimulator {
       sleep
     }
 
-    const schedule = this.store.schedules.get(this.store.scheduleKey(world.id, char.presetId, day))
+    const schedule = this.schedules.recordAt(world, char, now)
     const blockInfo = this.schedules.activeBlockOf(schedule, world.settings.dayStartHour, now)
     const inSleepBlock = blockInfo?.current.kind === 'sleep'
 
@@ -317,9 +326,6 @@ export class WorldSimulator {
       return next
     }
 
-    // Release previous object reservation
-    await this.releaseObject(char.currentObjectId, char.presetId)
-
     // 6. Schedule-guided Utility AI (Awake only!)
     const choice = this.selectBestAffordance(
       world,
@@ -354,7 +360,7 @@ export class WorldSimulator {
 
     // Apply modest immediate effect (scaled gently so needs don't snap to 100 in 1 second)
     needs = applyNeedEffects(needs, affordance.needEffects, Math.min(25, durationMin * 0.6))
-    await this.reserveObject(obj, char.presetId, now)
+    await this.touchObject(obj, char.presetId, now)
 
     const roomItems = [...this.store.items.values()].filter(
       (item) => item.roomId === room.id || item.ownerPresetId === char.presetId
@@ -516,9 +522,8 @@ export class WorldSimulator {
     silentCatchUp: boolean,
     customDetail?: string
   ): Promise<WorldCharacter> {
-    await this.releaseObject(char.currentObjectId, char.presetId)
     const bed = this.findOwnBed(char)
-    if (bed) await this.reserveObject(bed, char.presetId, now)
+    if (bed) await this.touchObject(bed, char.presetId, now)
 
     const prevSleep = normalizeSleepInfo(char.sleep)
     const nextSleep: ResidentSleepInfo = {
@@ -638,7 +643,6 @@ export class WorldSimulator {
       const eatingSpot = [...this.store.objects.values()].find(
         (o) => o.roomId === eatingRoom?.id && o.pluginKind === 'furniture'
       )
-      await this.releaseObject(char.currentObjectId, char.presetId)
       const detail = `${char.displayName}去门口取了「${currentOrder.dish}」${currentOrder.orderedBy === 'user' ? '（你点的外卖！）' : ''}，正在津津有味地开吃。`
       const updated: WorldCharacter = {
         ...char,
@@ -765,7 +769,7 @@ export class WorldSimulator {
       if (!room) continue
       const isOthersPrivate = room.ownerPresetId !== undefined && room.ownerPresetId !== char.presetId
       if (isOthersPrivate && needs.social > 55) continue
-      const occupied = obj.reservedBy.filter((id) => id !== char.presetId).length
+      const occupied = this.store.occupantsOf(obj.id).filter((id) => id !== char.presetId).length
       if (occupied >= obj.maxUsers) continue
 
       for (const affordance of obj.affordances) {
@@ -875,22 +879,16 @@ export class WorldSimulator {
     }
   }
 
-  private async simulateCoLivingInteractions(
-    world: WorldRecord,
-    residents: readonly WorldCharacter[],
-    now: number,
-    allowSocialLlm: boolean
-  ): Promise<void> {
-    if (residents.length < 2) return
+  private async simulateCoLivingInteractions(world: WorldRecord, now: number, allowSocialLlm: boolean): Promise<void> {
+    const ids = [...this.store.characters.keys()]
+    if (ids.length < 2) return
     const day = logicalDayKey(now, world.settings.dayStartHour)
 
-    for (let i = 0; i < residents.length; i += 1) {
-      for (let j = i + 1; j < residents.length; j += 1) {
-        const a = residents[i]!
-        const b = residents[j]!
-        if (normalizeSleepInfo(a.sleep).state === 'asleep' || normalizeSleepInfo(b.sleep).state === 'asleep') continue
-        if (a.activityKind === 'sleep' || b.activityKind === 'sleep') continue
-        if (a.activityKind === 'outing' || b.activityKind === 'outing') continue
+    for (let i = 0; i < ids.length; i += 1) {
+      for (let j = i + 1; j < ids.length; j += 1) {
+        const a = this.store.characters.get(ids[i]!)
+        const b = this.store.characters.get(ids[j]!)
+        if (!a || !b || !canSocialize(a) || !canSocialize(b)) continue
 
         const relKey = this.store.relationKey(world.id, a.presetId, b.presetId)
         const existing = this.store.relations.get(relKey)
@@ -912,8 +910,13 @@ export class WorldSimulator {
           this.dailySocialScenes < world.settings.dailySocialSceneCap &&
           this.ctx.get('chatluna:extract') !== undefined
 
-        const scene = canRunLlm ? await this.runMicroScene(world, a, b, room, existing, now) : undefined
-        if (scene) this.dailySocialScenes += 1
+        let scene: MicroSceneResult | undefined
+        if (canRunLlm) {
+          this.dailySocialScenes += 1
+          scene = await this.runMicroScene(world, a, b, room, existing, now)
+          const [nowA, nowB] = [this.store.characters.get(a.presetId), this.store.characters.get(b.presetId)]
+          if (!nowA || !nowB || !canSocialize(nowA) || !canSocialize(nowB)) continue
+        }
 
         const title =
           scene?.title ??
@@ -941,8 +944,8 @@ export class WorldSimulator {
         }
         await this.store.saveRelation(nextRel)
 
-        await this.recordSocialOutcome(a, b, room, summaryA, delta, now)
-        await this.recordSocialOutcome(b, a, room, summaryB, delta, now)
+        await this.recordSocialOutcome(a.presetId, b.presetId, room, summaryA, delta, now)
+        await this.recordSocialOutcome(b.presetId, a.presetId, room, summaryB, delta, now)
 
         await this.store.appendEvent({
           id: `evt_${randomUUID().slice(0, 8)}`,
@@ -955,20 +958,23 @@ export class WorldSimulator {
           content,
           summary: summaryA,
           day,
-          createdAt: now
+          createdAt: now,
+          meta: { partnerSummary: summaryB, scene: canRunLlm ? 'llm' : 'template' }
         })
       }
     }
   }
 
   private async recordSocialOutcome(
-    self: WorldCharacter,
-    partner: WorldCharacter,
+    selfId: string,
+    partnerId: string,
     room: WorldRoom,
     summary: string,
     delta: number,
     now: number
   ): Promise<void> {
+    const self = this.store.characters.get(selfId)
+    if (!self) return
     const needs = applyNeedEffects(self.needs, { social: 18, mood: delta >= 0 ? 10 : -4 }, 30)
     const thoughts = upsertThought(
       self.thoughts,
@@ -979,7 +985,7 @@ export class WorldSimulator {
         valence: delta >= 0 ? 9 : -4,
         createdAt: now,
         expiresAt: now + 8 * 3_600_000,
-        source: partner.presetId
+        source: partnerId
       },
       now
     )
@@ -992,6 +998,7 @@ export class WorldSimulator {
     await this.store.saveCharacter({
       ...self,
       currentRoomId: room.id,
+      currentObjectId: self.currentRoomId === room.id ? self.currentObjectId : undefined,
       needs,
       thoughts,
       mood: deriveMoodLabel(needs, thoughts, now, self.sleep),
@@ -1030,24 +1037,15 @@ export class WorldSimulator {
     }
   }
 
-  private async reserveObject(obj: WorldObject, presetId: string, now: number): Promise<void> {
-    const reserved = obj.reservedBy.includes(presetId) ? obj.reservedBy : [...obj.reservedBy, presetId]
-    await this.store.saveObject({ ...obj, reservedBy: reserved, lastUsedAt: now, lastUsedBy: presetId })
-  }
-
-  private async releaseObject(objectId: string | undefined, presetId: string): Promise<void> {
-    if (!objectId) return
-    const obj = this.store.objects.get(objectId)
-    if (!obj || !obj.reservedBy.includes(presetId)) return
-    await this.store.saveObject({
-      ...obj,
-      reservedBy: obj.reservedBy.filter((id) => id !== presetId)
-    })
+  private async touchObject(obj: WorldObject, presetId: string, now: number): Promise<void> {
+    await this.store.saveObject({ ...obj, lastUsedAt: now, lastUsedBy: presetId })
   }
 }
 
-export function appendPendingShare(list: readonly PendingShare[], incoming: PendingShare): PendingShare[] {
-  return [incoming, ...list].slice(0, 8)
+function canSocialize(char: WorldCharacter): boolean {
+  return (
+    normalizeSleepInfo(char.sleep).state !== 'asleep' && char.activityKind !== 'sleep' && char.activityKind !== 'outing'
+  )
 }
 
 function inferBlockIntentTags(activity: string | undefined): Set<string> {

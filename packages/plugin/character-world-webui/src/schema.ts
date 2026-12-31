@@ -300,7 +300,7 @@ export function buildWorldSettingsSchema(
       allowAutonomousSearch: { $label: '自主搜索', $desc: '允许联网查好奇话题' },
       allowAutonomousDraw: { $label: '自主涂鸦', $desc: '允许记录画架草稿' },
       allowProactiveShare: { $label: '主动冒泡', $desc: '高重要度事件主动发消息' },
-      allowedAutonomousTools: { $label: '探索工具范围', $desc: '留空 = 全部已注册工具' },
+      allowedAutonomousTools: { $label: '探索工具范围', $desc: '留空 = 仅只读工具；会改动数据的工具需点名' },
       browseChannels: { $label: '潜水频道', $desc: '留空 = 全部绑定频道' },
       customHeartbeatActions: { $label: '自定义心跳', $desc: '自定义自主行动与提示词' }
     },
@@ -312,7 +312,7 @@ export function buildWorldSettingsSchema(
       allowAutonomousSearch: { $label: 'Auto Search', $desc: 'Search curiosity topics' },
       allowAutonomousDraw: { $label: 'Auto Sketch', $desc: 'Record easel sketches' },
       allowProactiveShare: { $label: 'Proactive Share', $desc: 'Wake chat on high-salience events' },
-      allowedAutonomousTools: { $label: 'Explorable Tools', $desc: 'Empty = all registered tools' },
+      allowedAutonomousTools: { $label: 'Explorable Tools', $desc: 'Empty = read-only tools; list others by name' },
       browseChannels: { $label: 'Lurk Channels', $desc: 'Empty = all bound channels' },
       customHeartbeatActions: { $label: 'Custom Heartbeats', $desc: 'Custom autonomous actions & prompts' }
     }

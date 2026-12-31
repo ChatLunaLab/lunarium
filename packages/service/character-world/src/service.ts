@@ -26,8 +26,9 @@ import {
   upsertThought
 } from './needs'
 import { arrangeObjects, instantiateObject } from './objects'
+import { appendPendingShare } from './recall'
 import { ScheduleManager } from './schedule'
-import { appendPendingShare, WorldSimulator } from './simulator'
+import { WorldSimulator } from './simulator'
 import { SpatialObserver } from './spatial'
 import { fetchLocationWeather } from './weather'
 import {
@@ -64,14 +65,16 @@ export default class CharacterWorldService extends Service {
   private readonly spatial: SpatialObserver
   private readonly drafts = new Map<string, WorldDraft>()
   private readonly serviceConfig: CharacterWorldServiceConfig
+  private advancing: Promise<unknown> = Promise.resolve()
+  private advancingCount = 0
 
   constructor(ctx: Context, config: CharacterWorldServiceConfig) {
     super(ctx, 'chatluna:character_world')
     this.serviceConfig = config
     this.store = new WorldStore(ctx)
-    this.schedules = new ScheduleManager(ctx, this.store)
-    this.simulator = new WorldSimulator(ctx, this.store, this.schedules)
     this.drivers = new ObjectDriverRegistry(ctx)
+    this.schedules = new ScheduleManager(ctx, this.store, this.drivers)
+    this.simulator = new WorldSimulator(ctx, this.store, this.schedules)
     this.autonomous = new AutonomousHeartbeat(ctx, this.store, this.drivers)
     this.spatial = new SpatialObserver(ctx, this.store, (reason, presetId) => this.emitChange(reason, presetId))
 
@@ -89,7 +92,8 @@ export default class CharacterWorldService extends Service {
 
       const intervalMs = Math.max(1, config.tickMinutes) * 60_000
       const timer = setInterval(() => {
-        if (stopped || !this.store.world) return
+        // A slow model can outlast the interval; the next tick catches up on its own.
+        if (stopped || !this.store.world || this.advancingCount > 0) return
         detached(ctx, 'character-world periodic tick', async () => {
           await this.tick()
         })
@@ -163,7 +167,10 @@ export default class CharacterWorldService extends Service {
     return {
       world: this.store.world,
       rooms: [...this.store.rooms.values()],
-      objects: [...this.store.objects.values()],
+      objects: [...this.store.objects.values()].map((obj) => ({
+        ...obj,
+        reservedBy: this.store.occupantsOf(obj.id)
+      })),
       residents: [...this.store.characters.values()],
       items: [...this.store.items.values()].sort((a, b) => b.createdAt - a.createdAt),
       relations: [...this.store.relations.values()],
@@ -209,6 +216,10 @@ export default class CharacterWorldService extends Service {
   }
 
   async commitDraft(draft: WorldDraft, now = Date.now()): Promise<WorldSnapshot> {
+    return this.advance(() => this.runCommit(draft, now))
+  }
+
+  private async runCommit(draft: WorldDraft, now: number): Promise<WorldSnapshot> {
     await this.store.load()
     const hour = new Date(now).getHours()
     const worldRecord: WorldRecord = {
@@ -293,7 +304,7 @@ export default class CharacterWorldService extends Service {
       })
       if (fetched) {
         const updated: WorldRecord = {
-          ...world,
+          ...(this.store.world ?? world),
           weather: fetched.weather,
           weatherDetail: fetched.detail,
           weatherUpdatedAt: now,
@@ -386,6 +397,25 @@ export default class CharacterWorldService extends Service {
     now = Date.now(),
     options: { allowAutonomous?: boolean; allowSocialLlm?: boolean; forceStep?: boolean } = {}
   ): Promise<WorldSnapshot> {
+    return this.advance(() => this.runTick(now, options))
+  }
+
+  /** Runs one world step at a time: overlapping steps would charge needs and encounters twice. */
+  private async advance<T>(run: () => Promise<T>): Promise<T> {
+    this.advancingCount += 1
+    const turn = this.advancing.then(run)
+    this.advancing = turn.catch(() => undefined)
+    try {
+      return await turn
+    } finally {
+      this.advancingCount -= 1
+    }
+  }
+
+  private async runTick(
+    now: number,
+    options: { allowAutonomous?: boolean; allowSocialLlm?: boolean; forceStep?: boolean }
+  ): Promise<WorldSnapshot> {
     await this.store.load()
     const world = this.store.world
     if (!world) return this.snapshot(now)
@@ -411,6 +441,10 @@ export default class CharacterWorldService extends Service {
 
   /** Fast-forward world simulation by `minutes` (e.g. +30 min) so delivery/needs/activities visibly progress. */
   async advanceTime(minutes = 30, baseNow = Date.now()): Promise<WorldSnapshot> {
+    return this.advance(() => this.runAdvanceTime(minutes, baseNow))
+  }
+
+  private async runAdvanceTime(minutes: number, baseNow: number): Promise<WorldSnapshot> {
     await this.store.load()
     const world = this.store.world
     if (!world) return this.snapshot(baseNow)
@@ -697,7 +731,9 @@ export default class CharacterWorldService extends Service {
     if (!world || !resident) throw new Error(`Unknown resident "${presetId}"`)
     const record = await this.schedules.ensureToday(world, resident, now, forceLlm)
     // Immediately reconcile resident live activity & sleep lock with the newly generated schedule
-    await this.simulator.stepSingleResident(world, resident, now, { forceStep: true })
+    await this.simulator.stepSingleResident(world, this.store.characters.get(presetId) ?? resident, now, {
+      forceStep: true
+    })
     this.emitChange('schedule:regenerated', presetId)
     return record
   }
@@ -709,7 +745,7 @@ export default class CharacterWorldService extends Service {
     if (!world || !resident) return { ok: false, message: '未找到角色' }
     const res = await this.schedules.regenerateBlock(world, resident, blockIndex, { forceLlm, now })
     if (res.ok) {
-      await this.simulator.stepSingleResident(world, resident, now)
+      await this.simulator.stepSingleResident(world, this.store.characters.get(presetId) ?? resident, now)
       this.emitChange('schedule:block-regenerated', presetId)
     }
     return res
@@ -744,7 +780,7 @@ export default class CharacterWorldService extends Service {
     if (!world || !resident) return { ok: false, message: `未找到居民 ${presetId}` }
     const result = await this.schedules.applyPlan(world, resident, input, now)
     if (result.ok) {
-      await this.simulator.stepSingleResident(world, resident, now)
+      await this.simulator.stepSingleResident(world, this.store.characters.get(presetId) ?? resident, now)
       this.emitChange('plan:updated', presetId)
     }
     return result
@@ -884,6 +920,9 @@ export default class CharacterWorldService extends Service {
   async deleteObject(objectId: string): Promise<void> {
     await this.store.load()
     await this.store.deleteObject(objectId)
+    for (const presetId of this.store.occupantsOf(objectId)) {
+      await this.store.saveCharacter({ ...this.store.characters.get(presetId)!, currentObjectId: undefined })
+    }
     this.emitChange('object:deleted')
   }
 
@@ -911,8 +950,9 @@ export default class CharacterWorldService extends Service {
       }
     }
     const obs = await this.drivers.inspectObject({ world, room, object: obj, resident, now })
-    if (obs.statePatch) {
-      await this.store.saveObject({ ...obj, state: { ...obj.state, ...obs.statePatch } })
+    const latest = this.store.objects.get(objectId)
+    if (obs.statePatch && latest) {
+      await this.store.saveObject({ ...latest, state: { ...latest.state, ...obs.statePatch } })
     }
     return obs
   }
@@ -976,9 +1016,12 @@ export default class CharacterWorldService extends Service {
         }
       }
 
-      const nextState = obs.statePatch ? { ...obj.state, ...obs.statePatch } : obj.state
+      // The driver may have waited on a model or device; apply the result to the latest rows.
+      resident = this.store.characters.get(input.presetId) ?? resident
+      const latestObj = this.store.objects.get(obj.id) ?? obj
+      const nextState = obs.statePatch ? { ...latestObj.state, ...obs.statePatch } : latestObj.state
       await this.store.saveObject({
-        ...obj,
+        ...latestObj,
         state: nextState,
         lastUsedAt: now,
         lastUsedBy: resident.presetId,

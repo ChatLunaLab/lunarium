@@ -233,6 +233,7 @@ export interface WorldObject {
   /** Center inside its room in percent; `w`/`d` are footprint cells on `ROOM_GRID`; `wall` marks wall mounts. */
   readonly pos: WorldObjectPos
   readonly maxUsers: number
+  /** Residents at the object right now; derived for snapshots, never read back from storage. */
   readonly reservedBy: readonly string[]
   readonly state: Record<string, string | number | boolean>
   readonly affordances: readonly WorldAffordance[]
@@ -337,6 +338,8 @@ export interface WorldScheduleChange {
   readonly source: string
   readonly summary: string
   readonly previous?: string
+  /** The block a `<plan>` agreed on, so regenerating the day can put it back. */
+  readonly plan?: WorldScheduleBlock
 }
 
 export interface WorldPendingPlan {
@@ -424,7 +427,7 @@ export interface WorldSettings {
   readonly allowAutonomousGroupBrowse: boolean
   readonly allowAutonomousDelivery: boolean
   readonly allowProactiveShare: boolean
-  /** Optional allowlist of tool names for autonomous exploration; empty means ALL registered tools are available. */
+  /** Tools autonomous exploration may call; empty means every tool declared read-only. */
   readonly allowedAutonomousTools?: readonly string[]
   /** Optional channel/conversationKey allowlist for multi-group lurking; empty means all channels bound to that preset. */
   readonly browseChannels?: readonly string[]
