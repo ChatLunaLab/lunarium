@@ -5,6 +5,7 @@ import { loggerOf } from '@chatluna/utils'
 import { Schema } from '@chatluna/schema'
 import type {} from '@chatluna/core'
 import type { WorldStore } from './database'
+import { addDaysToKey, listOccurrencesInRange } from './calendar'
 import {
   applyNeedEffects,
   createRng,
@@ -23,6 +24,7 @@ import {
   upsertThought,
   weatherLabelFor
 } from './needs'
+import { dayContextFor, pickVariedDish, pickVariedOutingArtifact, synthesizeDream } from './novelty'
 import { appendPendingShare } from './recall'
 import type { ScheduleManager } from './schedule'
 import { fetchLocationWeather } from './weather'
@@ -70,15 +72,6 @@ interface MicroSceneResult {
   affinityDelta: number
   sharedMemory?: string
 }
-
-const DEFAULT_DISHES = [
-  { dish: '日式豚骨拉面', shop: '街角拉面馆', hunger: 55 },
-  { dish: '焦糖布丁配厚吐司', shop: '云朵甜品屋', hunger: 42 },
-  { dish: '番茄滑蛋盖饭', shop: '巷口小食堂', hunger: 58 },
-  { dish: '热腾腾的鲜虾云吞面', shop: '老广面家', hunger: 52 },
-  { dish: '烤芝士三明治与热拿铁', shop: '早安烘焙坊', hunger: 46 },
-  { dish: '香辣小酥肉与冰奶茶', shop: '夜色零食铺', hunger: 45 }
-]
 
 export class WorldSimulator {
   private dailySocialScenes = 0
@@ -299,9 +292,115 @@ export class WorldSimulator {
     // 4. Left sleep block -> natural wake-up!
     if (sleep.state === 'asleep' || (sleep.state === 'groggy' && now >= (sleep.inertiaUntil ?? 0))) {
       const wasAsleep = sleep.state === 'asleep'
+      const sleptMs = sleep.asleepSince ? Math.max(0, now - sleep.asleepSince) : 0
       sleep = defaultSleepInfo()
       char = { ...char, sleep, activityKind: 'free' }
       if (wasAsleep && !silentCatchUp) {
+        let thoughts = char.thoughts
+        let pendingShares = char.pendingShares
+        let lastDream = char.lastDream
+
+        // Nightly dream synthesis after >= 3 hours of uninterrupted sleep
+        if (world.settings.allowDreams !== false && sleptMs >= 3 * 3_600_000 && char.lastDream?.day !== day) {
+          const recentEvents = this.store.events
+            .filter(
+              (evt) =>
+                (evt.presetId === char.presetId || evt.partnerPresetId === char.presetId) &&
+                evt.kind !== 'schedule' &&
+                now - evt.createdAt <= 36 * 3_600_000
+            )
+            .slice(0, 12)
+          const dream = synthesizeDream(char, recentEvents, day, now)
+          lastDream = dream
+          thoughts = upsertThought(
+            thoughts,
+            {
+              id: `th_${randomUUID().slice(0, 6)}`,
+              category: 'dream',
+              label: `清晨还记得那个梦：${dream.title}`.slice(0, 32),
+              valence: 6,
+              createdAt: now,
+              expiresAt: now + 6 * 3_600_000,
+              source: 'dream'
+            },
+            now
+          )
+          pendingShares = appendPendingShare(pendingShares, {
+            id: `share_${randomUUID().slice(0, 6)}`,
+            summary: `昨晚做了个奇怪又温暖的梦「${dream.title}」：${dream.content.slice(0, 60)}`,
+            salience: 0.58,
+            createdAt: now
+          })
+          await this.store.appendEvent({
+            id: `evt_${randomUUID().slice(0, 8)}`,
+            worldId: world.id,
+            presetId: char.presetId,
+            roomId: char.homeRoomId,
+            kind: 'dream',
+            title: `晨间梦境：${dream.title}`,
+            content: dream.content,
+            summary: `醒来时还记得昨晚的梦「${dream.title}」`,
+            day,
+            createdAt: now
+          })
+        }
+
+        // Morning calendar check for today's holidays / birthdays / anniversaries
+        const todayOccasions = listOccurrencesInRange({
+          worldId: world.id,
+          entries: [...this.store.calendarEntries.values()].filter((e) => e.worldId === world.id),
+          schedules: [...this.store.schedules.values()].filter((s) => s.worldId === world.id),
+          todayKey: day,
+          fromDay: day,
+          toDay: day,
+          presetId: char.presetId
+        })
+        if (todayOccasions.length > 0) {
+          const top = todayOccasions[0]!
+          thoughts = upsertThought(
+            thoughts,
+            {
+              id: `th_${randomUUID().slice(0, 6)}`,
+              category: 'calendar',
+              label: `今天是${top.title}`.slice(0, 30),
+              valence: 11,
+              createdAt: now,
+              expiresAt: now + 14 * 3_600_000,
+              source: 'calendar'
+            },
+            now
+          )
+          pendingShares = appendPendingShare(pendingShares, {
+            id: `share_${randomUUID().slice(0, 6)}`,
+            summary: `翻日历发现今天是「${top.title}」${top.description ? `（${top.description}）` : ''}`,
+            salience: 0.68,
+            createdAt: now
+          })
+          const alreadyLogged = this.store.events.some(
+            (evt) =>
+              evt.day === day &&
+              evt.presetId === char.presetId &&
+              evt.kind === 'calendar' &&
+              evt.title.includes(top.title)
+          )
+          if (!alreadyLogged) {
+            await this.store.appendEvent({
+              id: `evt_${randomUUID().slice(0, 8)}`,
+              worldId: world.id,
+              presetId: char.presetId,
+              roomId: char.homeRoomId,
+              kind: 'calendar',
+              title: `日历提醒：今天是${top.title}`,
+              content: `${char.displayName}醒来翻了一眼日历，发现今天是「${top.title}」${top.description ? `——${top.description}` : ''}。`,
+              summary: `今天是「${top.title}」`,
+              day,
+              createdAt: now
+            })
+          }
+        }
+
+        char = { ...char, thoughts, pendingShares, lastDream }
+
         await this.store.appendEvent({
           id: `evt_${randomUUID().slice(0, 8)}`,
           worldId: world.id,
@@ -360,7 +459,8 @@ export class WorldSimulator {
 
     // Apply modest immediate effect (scaled gently so needs don't snap to 100 in 1 second)
     needs = applyNeedEffects(needs, affordance.needEffects, Math.min(25, durationMin * 0.6))
-    await this.touchObject(obj, char.presetId, now)
+    const dayCtx = dayContextFor(world, now)
+    await this.touchObject(world, obj, char, affordance, now)
 
     const roomItems = [...this.store.items.values()].filter(
       (item) => item.roomId === room.id || item.ownerPresetId === char.presetId
@@ -370,17 +470,27 @@ export class WorldSimulator {
     // Autonomous takeout ordering when utility AI picks `order_takeout`
     let activeDelivery = char.activeDelivery
     if (affordance.id === 'order_takeout' && !activeDelivery && world.settings.allowAutonomousDelivery !== false) {
-      const pickedDish = pickPersonaDish(char, rng)
+      const recentDishes = this.store.events
+        .filter((evt) => evt.presetId === char.presetId && (evt.kind === 'delivery' || evt.kind === 'meal'))
+        .slice(0, 8)
+        .map((evt) => evt.title)
+      const varied = pickVariedDish({
+        mealWindow: mealWindowOf(hour) ?? 'late_snack',
+        season: dayCtx.season,
+        weather: world.weather,
+        recentDishNames: recentDishes,
+        seed: hashSeed(world.id, char.presetId, now, 'dish')
+      })
       const etaMin = 20 + Math.floor(rng() * 15)
       activeDelivery = {
         id: `ord_${randomUUID().slice(0, 6)}`,
-        dish: pickedDish.dish,
-        shop: pickedDish.shop,
+        dish: varied.dish,
+        shop: varied.shop,
         orderedBy: 'resident',
         status: 'ordered',
         orderedAt: now,
         arrivesAt: now + etaMin * 60_000,
-        hungerRestore: pickedDish.hunger
+        hungerRestore: varied.hungerRestore
       }
       if (!silentCatchUp) {
         await this.store.appendEvent({
@@ -390,9 +500,9 @@ export class WorldSimulator {
           roomId: room.id,
           objectId: obj.id,
           kind: 'delivery',
-          title: `点了外卖：${pickedDish.dish}`,
-          content: `${char.displayName}在手机上从「${pickedDish.shop}」点了份「${pickedDish.dish}」，预计 ${etaMin} 分钟送到门口。`,
-          summary: `点了份「${pickedDish.dish}」外卖（约 ${etaMin} 分钟达）`,
+          title: `点了外卖：${varied.dish}`,
+          content: `${char.displayName}在手机上从「${varied.shop}」点了份「${varied.dish}」，预计 ${etaMin} 分钟送到门口。`,
+          summary: `点了份「${varied.dish}」外卖（约 ${etaMin} 分钟达）`,
           day,
           createdAt: now
         })
@@ -523,7 +633,7 @@ export class WorldSimulator {
     customDetail?: string
   ): Promise<WorldCharacter> {
     const bed = this.findOwnBed(char)
-    if (bed) await this.touchObject(bed, char.presetId, now)
+    if (bed) await this.touchObject(world, bed, char, undefined, now)
 
     const prevSleep = normalizeSleepInfo(char.sleep)
     const nextSleep: ResidentSleepInfo = {
@@ -740,9 +850,21 @@ export class WorldSimulator {
     excludeAffordanceId?: string
   ): { room: WorldRoom; obj: WorldObject; affordance: WorldAffordance } | undefined {
     const hour = new Date(now).getHours()
+    const dayCtx = dayContextFor(world, now)
+    const themeTags = new Set(dayCtx.theme.tags.map((t) => t.toLowerCase()))
     const mealWin = mealWindowOf(hour)
     const blockTags = inferBlockIntentTags(block?.activity)
     const rng = createRng(hashSeed(world.id, char.presetId, Math.floor(now / 60_000), excludeAffordanceId ?? 'score'))
+
+    const recentWindowMs = Math.max(1, world.settings.antiRepetitionWindowDays ?? 4) * 86_400_000
+    const recentTitles = new Set(
+      this.store.events
+        .filter(
+          (evt) => evt.presetId === char.presetId && evt.kind === 'activity' && now - evt.createdAt <= recentWindowMs
+        )
+        .slice(0, 16)
+        .map((evt) => evt.title)
+    )
 
     const lureMap = new Map<string, number>()
     for (const item of this.store.items.values()) {
@@ -799,12 +921,17 @@ export class WorldSimulator {
           else if (needs.hunger < 38) score += 0.9
           else score -= 0.45 // Don't obsessively eat when full!
         }
-        // 3. Schedule kind & block-title alignment
+        // 3. Schedule kind, daily theme & block-title alignment
         if (block && affordance.activityKind === block.kind) score += 0.4
+        let themeBoosted = false
         for (const tag of affordance.tags) {
           const lower = tag.toLowerCase()
           if (blockTags.has(lower)) score += 0.5
           if (interestTokens.has(lower)) score += 0.2
+          if (!themeBoosted && themeTags.has(lower)) {
+            score += 0.32
+            themeBoosted = true
+          }
           const lure = lureMap.get(lower)
           if (lure && lure > 1) score *= Math.min(1.5, lure)
         }
@@ -821,12 +948,15 @@ export class WorldSimulator {
         // 5. Stronger IAUS hysteresis & room-switch cost (prevents furniture ping-pong)
         if (char.currentObjectId === obj.id) score += HYSTERESIS_BONUS
         if (char.currentRoomId !== room.id) score -= ROOM_SWITCH_PENALTY
-        // 6. Gentle recency decay
+        // 6. Multi-day recency decay to keep every day non-repetitive
         const recentIndex = char.recentAffordanceIds.indexOf(affordance.id)
         if (recentIndex !== -1) {
-          score -= Math.max(0.08, 0.32 - recentIndex * 0.06)
+          score -= Math.max(0.12, 0.42 - recentIndex * 0.06)
         }
-        score += rng() * 0.16
+        if (recentTitles.has(`${char.displayName} · ${affordance.label}`)) {
+          score -= 0.14
+        }
+        score += rng() * 0.18
 
         if (!best || score > best.score) {
           best = { score, room, obj, affordance }
@@ -850,13 +980,16 @@ export class WorldSimulator {
       char.personaProfile.outingDestinations[
         Math.floor(rng() * Math.max(1, char.personaProfile.outingDestinations.length))
       ] ?? '街角小店'
-    const keepsakes = [
-      { name: `${dest}的风景明信片`, kind: 'postcard' as const, tags: ['outing', 'photo', 'cozy'] },
-      { name: '压干的银杏书签', kind: 'artifact' as const, tags: ['reading', 'quiet', 'books'] },
-      { name: '限定风味手冲茶包', kind: 'artifact' as const, tags: ['tea', 'food', 'cozy'] },
-      { name: '街角市集小徽章', kind: 'artifact' as const, tags: ['art', 'curiosity', 'outing'] }
-    ]
-    const picked = keepsakes[Math.floor(rng() * keepsakes.length)]!
+    const dayCtx = dayContextFor(world, now)
+    const existingNames = [...this.store.items.values()]
+      .filter((it) => it.ownerPresetId === char.presetId)
+      .map((it) => it.name)
+    const picked = pickVariedOutingArtifact({
+      season: dayCtx.season,
+      weather: world.weather,
+      existingItemNames: existingNames,
+      seed: hashSeed(world.id, char.presetId, now, 'artifact')
+    })
     const item: WorldItem = {
       id: `item_${randomUUID().slice(0, 8)}`,
       worldId: world.id,
@@ -866,9 +999,9 @@ export class WorldSimulator {
       name: picked.name,
       kind: picked.kind,
       description: favoredItem
-        ? `带着「${favoredItem.name}」去${dest}散步时意外收获的小物。`
-        : `在${dest}逛街时随手带回来的小纪念。`,
-      tags: picked.tags,
+        ? `带着「${favoredItem.name}」去${dest}散步时意外收获的小物：${picked.description}`
+        : `在${dest}逛街时带回来的小纪念：${picked.description}`,
+      tags: [...picked.tags],
       lureWeights: { [picked.tags[0]!]: 1.25 },
       createdAt: now
     }
@@ -883,6 +1016,15 @@ export class WorldSimulator {
     const ids = [...this.store.characters.keys()]
     if (ids.length < 2) return
     const day = logicalDayKey(now, world.settings.dayStartHour)
+    const dayCtx = dayContextFor(world, now)
+    const todayOccasions = listOccurrencesInRange({
+      worldId: world.id,
+      entries: [...this.store.calendarEntries.values()].filter((e) => e.worldId === world.id),
+      schedules: [...this.store.schedules.values()].filter((s) => s.worldId === world.id),
+      todayKey: day,
+      fromDay: day,
+      toDay: day
+    })
 
     for (let i = 0; i < ids.length; i += 1) {
       for (let j = i + 1; j < ids.length; j += 1) {
@@ -913,23 +1055,32 @@ export class WorldSimulator {
         let scene: MicroSceneResult | undefined
         if (canRunLlm) {
           this.dailySocialScenes += 1
-          scene = await this.runMicroScene(world, a, b, room, existing, now)
+          scene = await this.runMicroScene(
+            world,
+            a,
+            b,
+            room,
+            existing,
+            now,
+            dayCtx.theme.label,
+            todayOccasions[0]?.title
+          )
           const [nowA, nowB] = [this.store.characters.get(a.presetId), this.store.characters.get(b.presetId)]
           if (!nowA || !nowB || !canSocialize(nowA) || !canSocialize(nowB)) continue
         }
 
-        const title =
-          scene?.title ??
-          (sameRoom ? `${a.displayName}与${b.displayName}在${room.name}偶遇` : `${a.displayName}去${room.name}串门`)
-        const content = scene
-          ? scene.dialogue.map((d) => `${d.speaker}：${d.line}`).join('\n')
-          : `${a.displayName}和${b.displayName}在${room.name}聊起各自的兴趣（${[...a.personaProfile.interests, ...b.personaProfile.interests].slice(0, 2).join('、') || '日常琐事'}），顺便一起喝了杯热饮。`
-        const summaryA = scene?.summaryForA ?? `在${room.name}碰到${b.displayName}一起聊了会儿天`
-        const summaryB = scene?.summaryForB ?? `在${room.name}和${a.displayName}愉快地闲聊了一阵`
+        const fallbackRitual = buildCoLivingRitual(a, b, room, rng, dayCtx.theme.label, todayOccasions[0]?.title, [
+          ...this.store.items.values()
+        ])
+        const title = scene?.title ?? fallbackRitual.title
+        const content = scene ? scene.dialogue.map((d) => `${d.speaker}：${d.line}`).join('\n') : fallbackRitual.content
+        const summaryA = scene?.summaryForA ?? fallbackRitual.summaryA
+        const summaryB = scene?.summaryForB ?? fallbackRitual.summaryB
         const delta = Math.max(-3, Math.min(6, Math.round(scene?.affinityDelta ?? 2)))
 
         const [first, second] = [a.presetId, b.presetId].sort()
-        const nextAffinity = Math.max(0, Math.min(100, (existing?.affinity ?? 55) + delta))
+        const prevAffinity = existing?.affinity ?? 55
+        const nextAffinity = Math.max(0, Math.min(100, prevAffinity + delta))
         const nextRel: WorldRelation = {
           id: relKey,
           worldId: world.id,
@@ -961,6 +1112,23 @@ export class WorldSimulator {
           createdAt: now,
           meta: { partnerSummary: summaryB, scene: canRunLlm ? 'llm' : 'template' }
         })
+
+        // Emit relationship milestone event when crossing key affinity tiers
+        if ((prevAffinity < 70 && nextAffinity >= 70) || (prevAffinity < 85 && nextAffinity >= 85)) {
+          await this.store.appendEvent({
+            id: `evt_${randomUUID().slice(0, 8)}`,
+            worldId: world.id,
+            presetId: a.presetId,
+            partnerPresetId: b.presetId,
+            roomId: room.id,
+            kind: 'milestone',
+            title: `${a.displayName}与${b.displayName}关系升温：${nextRel.label}`,
+            content: `经过多次同居日常与相处，${a.displayName}和${b.displayName}的关系达到了「${nextRel.label}」（亲密度 ${nextAffinity}）。`,
+            summary: `与${b.displayName}的关系迈入「${nextRel.label}」`,
+            day,
+            createdAt: now
+          })
+        }
       }
     }
   }
@@ -1012,14 +1180,16 @@ export class WorldSimulator {
     b: WorldCharacter,
     room: WorldRoom,
     relation: WorldRelation | undefined,
-    now: number
+    now: number,
+    themeLabel?: string,
+    occasionTitle?: string
   ): Promise<MicroSceneResult | undefined> {
     const extract = this.ctx.get('chatluna:extract')
     if (!extract) return undefined
     const hour = new Date(now).getHours()
     const prompt = [
       `Write a brief cozy co-living micro-scene (2-4 short lines) between two roommates/neighbors meeting in "${room.name}" of "${world.name}".`,
-      `Weather & time: ${weatherLabelFor(world.weather, hour)} (${hour}:00)`,
+      `Weather & time: ${weatherLabelFor(world.weather, hour)} (${hour}:00)${themeLabel ? ` | Today's vibe: ${themeLabel}` : ''}${occasionTitle ? ` | Today's occasion: ${occasionTitle}` : ''}`,
       `Character A: ${a.displayName} (traits: ${a.personaProfile.traits.join(', ')}; voice: ${a.personaProfile.voiceHint}; doing: ${a.activity}; mood: ${a.mood})`,
       `Character B: ${b.displayName} (traits: ${b.personaProfile.traits.join(', ')}; voice: ${b.personaProfile.voiceHint}; doing: ${b.activity}; mood: ${b.mood})`,
       `Relationship: ${relation?.label ?? '室友'} (affinity ${relation?.affinity ?? 55}/100)`,
@@ -1037,9 +1207,107 @@ export class WorldSimulator {
     }
   }
 
-  private async touchObject(obj: WorldObject, presetId: string, now: number): Promise<void> {
-    await this.store.saveObject({ ...obj, lastUsedAt: now, lastUsedBy: presetId })
+  private async touchObject(
+    world: WorldRecord,
+    obj: WorldObject,
+    char: WorldCharacter,
+    affordance: WorldAffordance | undefined,
+    now: number
+  ): Promise<void> {
+    const patch: WorldObject['state'] = {}
+    const hour = new Date(now).getHours()
+    if (obj.pluginKind === 'bookshelf') {
+      const prev = typeof obj.state['readingPage'] === 'number' ? obj.state['readingPage'] : 14
+      patch['readingPage'] = prev >= 240 ? 10 : prev + 14
+      if (!obj.state['currentBook']) {
+        patch['currentBook'] = `${char.personaProfile.interests[0] ?? '生活'}笔记`
+      }
+    } else if (obj.pluginKind === 'easel') {
+      const prev = typeof obj.state['canvasProgress'] === 'number' ? obj.state['canvasProgress'] : 15
+      patch['canvasProgress'] = prev >= 100 ? 15 : Math.min(100, prev + 20)
+      patch['currentCanvas'] = obj.state['currentCanvas'] || `${weatherLabelFor(world.weather, hour)}速写`
+    } else if (affordance?.tags.includes('food')) {
+      patch['brewing'] = affordance.label
+    } else if (obj.pluginKind === 'window') {
+      patch['blindsOpen'] = hour >= 6 && hour < 22
+    } else if (obj.pluginKind === 'calendar') {
+      const day = logicalDayKey(now, world.settings.dayStartHour)
+      const upcoming = listOccurrencesInRange({
+        worldId: world.id,
+        entries: [...this.store.calendarEntries.values()].filter((e) => e.worldId === world.id),
+        schedules: [...this.store.schedules.values()].filter((s) => s.worldId === world.id),
+        todayKey: day,
+        fromDay: day,
+        toDay: addDaysToKey(day, world.settings.calendarLeadDays ?? 5),
+        presetId: char.presetId
+      })
+      if (upcoming.length > 0) {
+        patch['upcomingCalendar'] = upcoming
+          .slice(0, 3)
+          .map((o) => `${o.daysAway === 0 ? '今天' : `${o.daysAway}天后`}·${o.title}`)
+          .join(' / ')
+      }
+    }
+    await this.store.saveObject({
+      ...obj,
+      lastUsedAt: now,
+      lastUsedBy: char.presetId,
+      state: Object.keys(patch).length > 0 ? { ...obj.state, ...patch } : obj.state
+    })
   }
+}
+
+function buildCoLivingRitual(
+  a: WorldCharacter,
+  b: WorldCharacter,
+  room: WorldRoom,
+  rng: () => number,
+  themeLabel: string,
+  occasionTitle: string | undefined,
+  items: readonly WorldItem[]
+): { title: string; content: string; summaryA: string; summaryB: string } {
+  if (occasionTitle) {
+    return {
+      title: `${a.displayName}和${b.displayName}一起过${occasionTitle}`.slice(0, 24),
+      content: `${a.displayName}和${b.displayName}在${room.name}凑到一块儿聊起今天的「${occasionTitle}」，顺手分了点小零食互相道贺。`,
+      summaryA: `在${room.name}和${b.displayName}一起小小庆祝了${occasionTitle}`,
+      summaryB: `和${a.displayName}在${room.name}分享了${occasionTitle}的小点心`
+    }
+  }
+  const keepsake = items.find((it) => it.ownerPresetId === a.presetId || it.ownerPresetId === b.presetId)
+  const sharedInterest =
+    [...a.personaProfile.interests, ...b.personaProfile.interests].slice(0, 2).join('和') || '日常趣事'
+  const variants = [
+    {
+      title: `${a.displayName}与${b.displayName}的${room.name}茶话会`.slice(0, 24),
+      content: `${a.displayName}和${b.displayName}在${room.name}各泡了杯热饮，沿着今天「${themeLabel}」的气氛聊起了${sharedInterest}。`,
+      summaryA: `在${room.name}和${b.displayName}边喝茶边聊${sharedInterest}`,
+      summaryB: `和${a.displayName}在${room.name}慢悠悠地闲聊了一会儿`
+    },
+    ...(keepsake
+      ? [
+          {
+            title: `分享小物「${keepsake.name}」`.slice(0, 24),
+            content: `${a.displayName}和${b.displayName}在${room.name}凑近端详着「${keepsake.name}」，讨论起它背后的小故事。`,
+            summaryA: `在${room.name}和${b.displayName}一起聊起了「${keepsake.name}」`,
+            summaryB: `在${room.name}听${a.displayName}讲起「${keepsake.name}」的由来`
+          }
+        ]
+      : []),
+    {
+      title: `${room.name}里的并肩专注时刻`.slice(0, 24),
+      content: `${a.displayName}和${b.displayName}待在${room.name}各自忙活手头的事，偶尔抬头搭两句话，气氛很舒服。`,
+      summaryA: `在${room.name}和${b.displayName}安安静静地各忙各的`,
+      summaryB: `和${a.displayName}待在${room.name}互相作伴`
+    },
+    {
+      title: `${a.displayName}拉${b.displayName}拼小点心`.slice(0, 24),
+      content: `${a.displayName}和${b.displayName}在${room.name}翻了翻零食库存，顺便讨论晚上吃什么好。`,
+      summaryA: `在${room.name}和${b.displayName}一起分了零食并商量晚饭`,
+      summaryB: `和${a.displayName}在${room.name}边吃点心边挑菜单`
+    }
+  ]
+  return variants[Math.floor(rng() * variants.length)]!
 }
 
 function canSocialize(char: WorldCharacter): boolean {
@@ -1060,14 +1328,6 @@ function inferBlockIntentTags(activity: string | undefined): Set<string> {
   if (/手机|群|聊/.test(activity)) tags.add('phone').add('social')
   if (/午休|小憩|打盹/.test(activity)) tags.add('nap').add('rest')
   return tags
-}
-
-function pickPersonaDish(char: WorldCharacter, rng: () => number): { dish: string; shop: string; hunger: number } {
-  const text = [...char.personaProfile.interests, ...char.personaProfile.traits].join(' ')
-  if (/甜|布丁|芭菲|蛋糕/.test(text) && rng() < 0.55) {
-    return { dish: '焦糖布丁芭菲与热牛奶', shop: '街角甜品屋', hunger: 45 }
-  }
-  return DEFAULT_DISHES[Math.floor(rng() * DEFAULT_DISHES.length)]!
 }
 
 function relationLabelOf(affinity: number): string {

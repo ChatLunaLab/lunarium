@@ -1,3 +1,26 @@
+import {
+  addDaysToKey,
+  dailyThemeFor,
+  dayContextFor,
+  exploreChannelsForResident,
+  listChannelSummaries,
+  listLiveScheduleJobs,
+  listOccurrencesInRange,
+  normalizeCalendarDate,
+  parsePlanDateSpec,
+  pickVariedDish,
+  pickVariedOutingArtifact,
+  synthesizeDream
+} from '../src/index'
+import { AutonomousHeartbeat } from '../src/autonomous'
+import { ObjectDriverRegistry } from '../src/drivers'
+import type { WorldStore } from '../src/database'
+import type { WorldCalendarEntry } from '../src/types'
+import {
+  buildWorldSettingsSchema,
+  formValueToSettingsPatch,
+  settingsToFormValue
+} from '../../../plugin/character-world-webui/src/schema'
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { Context } from 'cordis'
@@ -345,5 +368,754 @@ test('world tools act as the calling character, never as somebody else', async (
   assert.equal(service.residentOf('luna')!.activeDelivery, undefined)
   assert.equal((await order({ dish: '拉面' }, {})).ok, false)
   assert.equal((await order({ presetId: 'nobody', dish: '拉面' }, {})).ok, false)
+  await ctx.fiber.dispose()
+})
+
+function storeOf(service: CharacterWorldService): WorldStore {
+  return (service as unknown as { store: WorldStore }).store
+}
+
+const flushEvents = () => new Promise<void>((resolve) => setImmediate(resolve))
+
+function chatFixture(
+  bindings = [
+    { key: 'opaque-group', presetId: 'luna', direct: false },
+    { key: 'opaque-private', presetId: 'luna', direct: true },
+    { key: 'other-group', presetId: 'sora', direct: false }
+  ]
+) {
+  const identities = bindings.map((b) => ({
+    platform: 'test',
+    selfId: 'bot',
+    isDirect: b.direct,
+    userId: b.key,
+    channelId: b.key
+  }))
+  const wakes: unknown[] = []
+  return {
+    wakes,
+    rhythm: () => () => {},
+    async *places(filter: { where?: (value: { preset: string }) => boolean }) {
+      for (let i = 0; i < bindings.length; i++)
+        if (!filter.where || filter.where({ preset: bindings[i]!.presetId })) yield { identity: identities[i]! }
+    },
+    binding(identity: { userId: string }) {
+      const binding = bindings.find((b) => b.key === identity.userId)!
+      return { conversationKey: binding.key, preset: { preset: binding.presetId }, engine: { id: 'character' } }
+    },
+    async wake(identity: unknown, options: unknown) {
+      wakes.push({ identity, options })
+    }
+  }
+}
+
+function observerFixture(count = 40) {
+  const reads: string[] = []
+  return {
+    reads,
+    recent(key: string, options: { since?: number; limit?: number }) {
+      assert.equal(typeof options, 'object')
+      reads.push(key)
+      const data = Array.from({ length: count }, (_, idx) => ({
+        time: TEN_AM + idx + 1,
+        name: '群友',
+        self: false,
+        content: [{ type: 'text', text: `${key} 天文望远镜消息 ${idx}` }]
+      })).filter((message) => message.time >= (options.since ?? 0))
+      return options.limit === undefined ? data : data.slice(-options.limit)
+    }
+  }
+}
+
+test('calendar date parser accepts Chinese and multi-day prefixes without inventing invalid dates', () => {
+  assert.equal(parsePlanDateSpec('明天10:00-12:00', '2026-12-18').day, '2026-12-19')
+  assert.equal(parsePlanDateSpec('后天 10:00-12:00', '2026-12-18').day, '2026-12-20')
+  assert.equal(parsePlanDateSpec('+20d 10:00-12:00', '2026-12-18').day, '2027-01-07')
+  assert.equal(normalizeCalendarDate('2-29', '2026-12-18'), '02-29')
+  for (const value of ['2026-02-30', '13-02', 'not a date', ''])
+    assert.throws(() => normalizeCalendarDate(value, '2026-12-18'))
+})
+
+test('calendar recurrence respects anchors, leap days, world boundaries and pending-plan deduplication', () => {
+  const entry: WorldCalendarEntry = {
+    id: 'birthday',
+    worldId: 'w',
+    title: '生日',
+    kind: 'birthday',
+    date: '02-29',
+    recurrence: 'yearly',
+    source: 'user',
+    tags: [],
+    createdAt: 0,
+    updatedAt: 0
+  }
+  const range = (entries: WorldCalendarEntry[], fromDay: string, toDay: string) =>
+    listOccurrencesInRange({ worldId: 'w', entries, todayKey: fromDay, fromDay, toDay, includeBuiltins: false })
+  assert.equal(range([entry], '2028-02-28', '2028-03-01').length, 1)
+  assert.equal(range([entry], '2027-02-28', '2027-03-01').length, 0)
+  assert.equal(range([{ ...entry, worldId: 'other' }], '2028-02-29', '2028-02-29').length, 0)
+  assert.equal(range([{ ...entry, date: '2026-12-20', recurrence: 'monthly' }], '2026-11-20', '2026-11-20').length, 0)
+  assert.throws(() => range([entry], '2026-12-20', '2026-12-18'))
+  const plan = {
+    ...entry,
+    id: 'plan',
+    kind: 'plan' as const,
+    presetId: 'luna',
+    title: '看展',
+    date: '2026-12-20',
+    time: '10:00',
+    endTime: '12:00',
+    recurrence: 'none' as const
+  }
+  const occurrences = listOccurrencesInRange({
+    worldId: 'w',
+    entries: [plan],
+    todayKey: plan.date,
+    fromDay: plan.date,
+    toDay: plan.date,
+    schedules: [
+      {
+        id: 's',
+        worldId: 'w',
+        presetId: 'luna',
+        day: '2026-12-18',
+        source: 'deterministic',
+        generatedAt: 0,
+        changes: [],
+        blocks: [],
+        pending: [{ day: plan.date, start: '10:00', end: '12:00', activity: '看展', kind: 'outing', source: 'chat' }]
+      }
+    ],
+    includeBuiltins: false
+  })
+  assert.equal(occurrences.length, 1)
+})
+
+test('calendar CRUD and month views expose recurring occasions and reject malformed inputs', async () => {
+  const { ctx, service } = await createWorld()
+  const entry = await service.upsertCalendar(
+    { presetId: 'luna', title: '生日', date: '12-20', kind: 'birthday', recurrence: 'yearly' },
+    TEN_AM
+  )
+  assert.equal(service.upcomingCalendar('luna', TEN_AM).find((occ) => occ.entryId === entry.id)?.daysAway, 2)
+  const month = await service.calendarMonth('2026-12', 'luna', TEN_AM)
+  assert.equal(month.days.length, 31)
+  assert.ok(month.days[19]!.occasions.some((occ) => occ.title === '生日'))
+  await assert.rejects(service.calendarMonth('2026-13', undefined, TEN_AM))
+  await assert.rejects(service.upsertCalendar({ title: 'oops', date: '2026-02-30' }, TEN_AM))
+  await assert.rejects(service.upsertCalendar({ title: 'oops', date: '12-20' }, TEN_AM))
+  await service.upsertCalendar({ id: entry.id, title: '特别的生日' }, TEN_AM)
+  assert.equal(service.calendarEntries().find((e) => e.id === entry.id)?.date, '12-20')
+  await service.deleteCalendar(entry.id)
+  assert.ok(!service.calendarEntries().some((e) => e.id === entry.id))
+  await ctx.fiber.dispose()
+})
+
+test('a future plan survives more than a week of schedule pruning and appears only once', async () => {
+  const { ctx, service } = await createWorld()
+  assert.ok(
+    (
+      await service.applyPlan(
+        'luna',
+        { at: '+20d 10:00-12:00', activity: '天文展览', kind: 'outing', source: 'chat' },
+        TEN_AM
+      )
+    ).ok
+  )
+  assert.equal(service.upcomingCalendar('luna', TEN_AM, 30).filter((occ) => occ.title === '天文展览').length, 1)
+  await service.tick(TEN_AM + 10 * 24 * HOUR, { allowAutonomous: false, allowSocialLlm: false })
+  assert.ok(service.snapshot().schedules.some((rec) => rec.pending.some((plan) => plan.activity === '天文展览')))
+  await service.tick(TEN_AM + 20 * 24 * HOUR, { allowAutonomous: false, allowSocialLlm: false })
+  assert.ok(
+    service
+      .snapshot()
+      .schedules.find((rec) => rec.day === '2027-01-07')!
+      .blocks.some((b) => b.activity === '天文展览')
+  )
+  await ctx.fiber.dispose()
+})
+
+test('deleting a future calendar plan also removes its pending schedule commitment', async () => {
+  const { ctx, service } = await createWorld()
+  await service.applyPlan('luna', { at: '+3d 10:00-12:00', activity: '取消的看展', source: 'chat' }, TEN_AM)
+  const entry = service.calendarEntries().find((e) => e.title === '取消的看展')!
+  await service.deleteCalendar(entry.id)
+  assert.ok(!service.snapshot().schedules.some((rec) => rec.pending.some((plan) => plan.activity === '取消的看展')))
+  await assert.rejects(service.deleteCalendar('builtin_christmas'))
+  await ctx.fiber.dispose()
+})
+
+test('daily themes remain unique across every rolling fortnight including cycle boundaries', () => {
+  for (let start = 0; start < 30; start++) {
+    const themes = Array.from({ length: 14 }, (_, i) => dailyThemeFor('w', addDaysToKey('2026-12-01', start + i)).id)
+    assert.equal(new Set(themes).size, 14)
+  }
+})
+
+test('logical day context keeps the prior weekday before dawn and carries calendar occasions', async () => {
+  const { ctx, service } = await createWorld()
+  const context = dayContextFor(service.currentWorld()!, new Date(2026, 11, 19, 2).getTime())
+  assert.equal(context.day, '2026-12-18')
+  assert.equal(context.weekday, 5)
+  assert.equal(context.season, 'winter')
+  await ctx.fiber.dispose()
+})
+
+test('seasonal menu and outing selection prefer unused dishes and keepsakes', () => {
+  const input = {
+    mealWindow: 'lunch' as const,
+    season: 'winter' as const,
+    weather: 'rainy' as const,
+    recentDishNames: [],
+    seed: 123
+  }
+  const first = pickVariedDish(input)
+  const second = pickVariedDish({ ...input, recentDishNames: [first.dish] })
+  assert.notEqual(first.dish, second.dish)
+  const artifactInput = { season: 'winter' as const, weather: 'rainy' as const, existingItemNames: [], seed: 123 }
+  const artifact = pickVariedOutingArtifact(artifactInput)
+  assert.notEqual(
+    artifact.name,
+    pickVariedOutingArtifact({ ...artifactInput, existingItemNames: [artifact.name] }).name
+  )
+})
+
+test('dream fragments are grounded in actual recent events and generated once after natural waking', async () => {
+  const { ctx, service } = await createWorld()
+  const store = storeOf(service)
+  const resident = service.residentOf('luna')!
+  const event = {
+    id: 'motif',
+    worldId: resident.worldId,
+    presetId: 'luna',
+    title: '蓝色天文馆',
+    content: '',
+    summary: '',
+    kind: 'discovery' as const,
+    createdAt: TEN_AM - HOUR,
+    day: '2026-12-17'
+  }
+  const fragment = synthesizeDream(resident, [event], '2026-12-18', TEN_AM)
+  assert.ok(fragment.content.includes('蓝色天文馆'))
+  await store.appendEvent(event)
+  await store.saveCharacter({
+    ...resident,
+    activityKind: 'sleep',
+    lastTickAt: TEN_AM - 60_000,
+    sleep: { ...resident.sleep!, state: 'asleep', asleepSince: TEN_AM - 9 * HOUR, naturalWakeAt: TEN_AM }
+  })
+  await service.tick(TEN_AM, { allowAutonomous: false, allowSocialLlm: false })
+  assert.equal(service.residentOf('luna')!.lastDream?.day, '2026-12-18')
+  await service.tick(TEN_AM + 15 * 60_000, { allowAutonomous: false, allowSocialLlm: false })
+  assert.equal(service.timeline({ kind: 'dream' }).length, 1)
+  await ctx.fiber.dispose()
+})
+
+test('ongoing story threads retain progress, finish and emit a milestone', async () => {
+  const { ctx, service } = await createWorld()
+  const thread = await service.upsertThread('luna', { title: '画星图', kind: 'creative', progress: 80 }, TEN_AM)
+  const result = await service.progressThread('luna', TEN_AM)
+  assert.equal(result.id, thread.id)
+  assert.equal(result.progress, 100)
+  assert.equal(result.status, 'completed')
+  assert.ok(service.timeline({ kind: 'milestone' }).some((ev) => ev.title === '画星图'))
+  await assert.rejects(service.upsertThread('luna', { title: '无效', progress: 101 }, TEN_AM))
+  await ctx.fiber.dispose()
+})
+
+test('item usage and resident gifts enforce ownership and record both sides of an exchange', async () => {
+  const { ctx, service } = await createWorld({ presetIds: ['luna', 'sora'] })
+  const item = await service.giftItem({ presetId: 'luna', name: '点心', tags: ['food'] })
+  await assert.rejects(service.useItem('sora', item.id, TEN_AM))
+  await service.useItem('luna', item.id, TEN_AM)
+  assert.equal(service.snapshot().items.find((i) => i.id === item.id)!.meta?.useCount, 1)
+  const gift = await service.transferItem('luna', 'sora', item.id, TEN_AM)
+  assert.equal(gift.ownerPresetId, 'sora')
+  assert.equal(gift.roomId, service.residentOf('sora')!.homeRoomId)
+  assert.equal(gift.objectId, undefined)
+  await assert.rejects(service.transferItem('luna', 'sora', item.id, TEN_AM))
+  assert.ok(service.timeline({ presetId: 'sora', kind: 'gift_exchange' }).length)
+  await ctx.fiber.dispose()
+})
+
+test('movement records visits, rejects mismatched objects and obeys hard sleep lock', async () => {
+  const { ctx, service } = await createWorld()
+  const store = storeOf(service)
+  const snapshot = service.snapshot()
+  const obj = snapshot.objects[0]!
+  const room = snapshot.rooms.find((r) => r.id !== obj.roomId)!
+  assert.equal((await service.interactWithObject({ presetId: 'luna', roomId: room.id, objectId: obj.id })).ok, false)
+  assert.equal((await service.moveResident('luna', room.id)).ok, true)
+  assert.ok(service.timeline({ kind: 'visit' }).length)
+  const resident = service.residentOf('luna')!
+  await store.saveCharacter({ ...resident, activityKind: 'sleep', sleep: { ...resident.sleep!, state: 'asleep' } })
+  assert.equal((await service.moveResident('luna', obj.roomId)).ok, false)
+  await assert.rejects(service.useItem('luna', snapshot.items.find((i) => i.ownerPresetId === 'luna')!.id, TEN_AM))
+  await ctx.fiber.dispose()
+})
+
+test('opaque private channels are never read or exposed by group exploration and shared summaries', async () => {
+  const { ctx, service } = await createWorld({ presetIds: ['luna', 'sora'] })
+  const chat = chatFixture()
+  const observer = observerFixture()
+  provide(ctx, 'chat', chat)
+  provide(ctx, 'chatluna:chat_observer', observer)
+  await flushEvents()
+  const results = await exploreChannelsForResident(ctx, service.currentWorld()!, service.residentOf('luna')!)
+  assert.deepEqual(
+    results.channels.map((ch) => ch.conversationKey),
+    ['opaque-group']
+  )
+  assert.ok(!observer.reads.includes('opaque-private') && !observer.reads.includes('other-group'))
+  const summaries = await listChannelSummaries(ctx, service.currentWorld()!, service.residents())
+  const privateSummary = summaries.find((ch) => ch.kind === 'private')!
+  assert.deepEqual(privateSummary.activeSpeakers, [])
+  assert.deepEqual(privateSummary.hotTopics, [])
+  assert.ok(!observer.reads.includes('opaque-private'))
+  await ctx.fiber.dispose()
+})
+
+test('group cursor pagination consumes the oldest unread page without advancing to wall-clock now', async () => {
+  const { ctx, service } = await createWorld()
+  provide(ctx, 'chat', chatFixture())
+  provide(ctx, 'chatluna:chat_observer', observerFixture())
+  await flushEvents()
+  const first = await service.exploreGroups('luna', undefined, TEN_AM + HOUR)
+  const second = await service.exploreGroups('luna', undefined, TEN_AM + HOUR)
+  const third = await service.exploreGroups('luna', undefined, TEN_AM + HOUR)
+  const fourth = await service.exploreGroups('luna', undefined, TEN_AM + HOUR)
+  assert.deepEqual([first.totalUnread, second.totalUnread, third.totalUnread, fourth.totalUnread], [16, 16, 8, 0])
+  assert.equal(first.updatedCursors['opaque-group'], TEN_AM + 16)
+  await ctx.fiber.dispose()
+})
+
+test('a configured channel allowlist cannot grant access to an unbound conversation', async () => {
+  const { ctx, service } = await createWorld()
+  const observer = observerFixture()
+  provide(ctx, 'chatluna:chat_observer', observer)
+  await service.updateSettings({ browseChannels: ['unbound-private'] })
+  const result = await service.exploreGroups('luna', undefined, TEN_AM)
+  assert.equal(result.totalUnread, 0)
+  assert.deepEqual(observer.reads, [])
+  await ctx.fiber.dispose()
+})
+
+test('live scheduler projection uses actual Job trigger, action, target and next fields', async () => {
+  const { ctx } = await createWorld()
+  const chat = chatFixture()
+  provide(ctx, 'chat', chat)
+  provide(ctx, 'chatluna:schedule', {
+    list: () => [
+      {
+        id: 'job',
+        status: 'active',
+        trigger: { kind: 'cron', cron: '0 10 * * *' },
+        action: { kind: 'wake', reason: '看展提醒' },
+        target: { identity: { userId: 'opaque-group' } },
+        next: TEN_AM + HOUR,
+        conversationKey: 'opaque-group'
+      }
+    ]
+  })
+  await flushEvents()
+  assert.deepEqual((await listLiveScheduleJobs(ctx, 'luna'))[0], {
+    id: 'job',
+    label: '看展提醒',
+    kind: 'cron',
+    nextFireAt: TEN_AM + HOUR,
+    target: 'opaque-group',
+    presetId: 'luna'
+  })
+  assert.equal((await listLiveScheduleJobs(ctx, 'sora')).length, 0)
+  await ctx.fiber.dispose()
+})
+
+test('heartbeat telemetry distinguishes idle, failures and sleeping skips', async () => {
+  const { ctx, service } = await createWorld({ extract: async () => ({ action: 'idle' }) })
+  await service.triggerAutonomous('luna', { now: TEN_AM })
+  assert.equal(service.heartbeatLog()[0]!.outcome, 'idle')
+  ctx.set(
+    'chatluna:extract' as never,
+    (async () => {
+      throw new Error('offline')
+    }) as never
+  )
+  await service.triggerAutonomous('luna', { now: TEN_AM + HOUR })
+  assert.equal(service.heartbeatLog()[0]!.outcome, 'failed')
+  const resident = service.residentOf('luna')!
+  await storeOf(service).saveCharacter({
+    ...resident,
+    activityKind: 'sleep',
+    sleep: { ...resident.sleep!, state: 'asleep' }
+  })
+  await service.triggerAutonomous('luna', { now: TEN_AM + 2 * HOUR })
+  assert.equal(service.heartbeatLog()[0]!.reason, 'sleeping')
+  assert.equal(service.heartbeatLog()[0]!.outcome, 'skipped')
+  await ctx.fiber.dispose()
+})
+
+test('heartbeat action cooldowns persist and concurrent calls charge only one model slot', async () => {
+  let calls = 0
+  const { ctx, service } = await createWorld({
+    mode: 'autonomous',
+    extract: async () => {
+      calls++
+      await flushEvents()
+      return { action: 'check_calendar' }
+    }
+  })
+  const store = storeOf(service)
+  const heartbeat = new AutonomousHeartbeat(ctx, store, new ObjectDriverRegistry(ctx))
+  const resident = { ...service.residentOf('luna')!, lastChatAt: TEN_AM - 2 * HOUR, lastAutonomousAt: 0 }
+  await store.saveCharacter(resident)
+  const world = service.currentWorld()!
+  await Promise.all([
+    heartbeat.runForResident(world, resident, { now: TEN_AM }),
+    heartbeat.runForResident(world, resident, { now: TEN_AM })
+  ])
+  assert.equal(calls, 1)
+  assert.equal(service.residentOf('luna')!.dailyLlmCalls, 1)
+  const result = await heartbeat.runForResident(world, service.residentOf('luna')!, { now: TEN_AM + 50 * 60_000 })
+  assert.equal(result.reason, 'action-cooldown')
+  assert.ok(service.residentOf('luna')!.actionCooldowns?.check_calendar)
+  await ctx.fiber.dispose()
+})
+
+test('heartbeat rumination gate blocks topics repeated on two recent pages', async () => {
+  const { ctx, service } = await createWorld({
+    extract: async () => ({ action: 'reflect_memory', title: '天文望远镜', queryOrTopic: '天文望远镜' })
+  })
+  const store = storeOf(service)
+  for (let idx = 0; idx < 2; idx++)
+    await store.appendEvent({
+      id: `repeat${idx}`,
+      worldId: service.currentWorld()!.id,
+      presetId: 'luna',
+      kind: 'memory',
+      title: '天文望远镜',
+      content: '天文望远镜的探索记录',
+      summary: '',
+      day: '2026-12-18',
+      createdAt: TEN_AM - idx * HOUR
+    })
+  const result = await service.triggerAutonomous('luna', { now: TEN_AM })
+  assert.equal(result.reason, 'rumination')
+  assert.equal(service.heartbeatLog()[0]!.outcome, 'blocked_rumination')
+  await ctx.fiber.dispose()
+})
+
+test('group heartbeat records real unread messages rather than invented model observations', async () => {
+  const { ctx, service } = await createWorld({
+    extract: async () => ({ action: 'browse_groups', content: '虚构私聊内容', title: '今日见闻' })
+  })
+  provide(ctx, 'chat', chatFixture())
+  provide(ctx, 'chatluna:chat_observer', observerFixture(3))
+  await flushEvents()
+  const result = await service.triggerAutonomous('luna', { now: TEN_AM })
+  assert.ok(result.event?.content.includes('天文望远镜消息'))
+  assert.ok(!result.event?.content.includes('虚构私聊'))
+  assert.equal(service.residentOf('luna')!.channelCursors?.['opaque-group'], TEN_AM + 3)
+  await ctx.fiber.dispose()
+})
+
+test('proactive outreach suppresses active chats and honors its independent cooldown', async () => {
+  const { ctx, service } = await createWorld({ extract: async () => ({ action: 'check_calendar', salience: 1 }) })
+  const chat = chatFixture()
+  provide(ctx, 'chat', chat)
+  await flushEvents()
+  await service.updateSettings({ allowProactiveShare: true, proactiveCooldownMin: 120 })
+  await service.triggerAutonomous('luna', { now: TEN_AM })
+  assert.equal(chat.wakes.length, 0)
+  const resident = service.residentOf('luna')!
+  await storeOf(service).saveCharacter({ ...resident, lastChatAt: TEN_AM - HOUR })
+  await service.triggerAutonomous('luna', { now: TEN_AM + 10 * 60_000 })
+  assert.equal(chat.wakes.length, 1)
+  await service.triggerAutonomous('luna', { now: TEN_AM + 20 * 60_000 })
+  assert.equal(chat.wakes.length, 1)
+  assert.ok(service.residentOf('luna')!.lastProactiveShareAt)
+  await ctx.fiber.dispose()
+})
+
+test('spatial tool hooks attribute each event to the actual agent and never guess the first resident', async () => {
+  const { ctx, service } = await createWorld({ presetIds: ['luna', 'sora'] })
+  ctx.emit('chatluna/tool-after', {
+    tool: { name: 'web_search' },
+    input: { query: 'sora星图' },
+    agent: { options: { presetId: 'sora' } }
+  } as never)
+  ctx.emit('chatluna/tool-after', {
+    tool: { name: 'web_search' },
+    input: { query: '未知角色' },
+    agent: { options: { presetId: 'unknown' } }
+  } as never)
+  await flushEvents()
+  assert.ok(service.timeline({ presetId: 'sora', kind: 'search' }).some((e) => e.content.includes('sora星图')))
+  assert.ok(!service.timeline({ presetId: 'luna', kind: 'search' }).length)
+  assert.ok(!service.timeline({ search: '未知角色' }).length)
+  await ctx.fiber.dispose()
+})
+
+test('new world tools refuse impersonation when the calling agent has no world resident', async () => {
+  const tools = new Map<string, (args: unknown, call: unknown) => Promise<{ ok: boolean }>>()
+  const { ctx, service } = await createWorld({
+    tools: {
+      list: () => [],
+      define: (tool: { name: string; run: (args: unknown, call: unknown) => Promise<{ ok: boolean }> }) => {
+        tools.set(tool.name, tool.run)
+        return () => {}
+      }
+    }
+  })
+  await flushEvents()
+  assert.equal(
+    (
+      await tools.get('world_order_delivery')!(
+        { presetId: 'luna', dish: '拉面' },
+        { agent: { options: { presetId: 'unknown' } } }
+      )
+    ).ok,
+    false
+  )
+  assert.ok(!service.residentOf('luna')!.activeDelivery)
+  for (const name of [
+    'world_calendar',
+    'world_use_item',
+    'world_gift_resident',
+    'world_explore_groups',
+    'world_diary',
+    'world_move'
+  ])
+    assert.ok(tools.has(name))
+  await ctx.fiber.dispose()
+})
+
+test('world look exposes the identifiers needed by item, gift and movement tools', async () => {
+  const tools = new Map<string, (args: unknown, call: unknown) => Promise<unknown>>()
+  const { ctx, service } = await createWorld({
+    presetIds: ['luna', 'sora'],
+    tools: {
+      list: () => [],
+      define: (tool: { name: string; run: (args: unknown, call: unknown) => Promise<unknown> }) => {
+        tools.set(tool.name, tool.run)
+        return () => {}
+      }
+    }
+  })
+  await flushEvents()
+  const looked = (await tools.get('world_look')!({}, { agent: { options: { presetId: 'luna' } } })) as {
+    roomId: string
+    rooms: { id: string }[]
+    roommates: { presetId: string }[]
+    items: { id: string; ownerPresetId: string }[]
+  }
+  assert.equal(looked.roomId, service.residentOf('luna')!.currentRoomId)
+  assert.equal(looked.rooms.length, service.snapshot().rooms.length)
+  assert.equal(looked.roommates[0]!.presetId, 'sora')
+  assert.ok(looked.items.length && looked.items.every((item) => !!item.id))
+  await ctx.fiber.dispose()
+})
+
+test('filtered timelines, analytics and enriched snapshots supply future WebUI data', async () => {
+  const { ctx, service } = await createWorld()
+  await service.writeDiary('luna', '观星随笔', '今天看到了星座', TEN_AM)
+  await service.writeDiary('luna', '读书随笔', '今天读了短篇', TEN_AM + 1000)
+  const events = service.timeline({ kind: 'diary', search: '星座', offset: 0, limit: 1 })
+  assert.equal(events.length, 1)
+  assert.equal(events[0]!.title, '观星随笔')
+  assert.equal(service.timeline({ kinds: ['diary'], offset: 1, limit: 1 }).length, 1)
+  const snapshot = service.snapshot(TEN_AM + 1000)
+  assert.ok(snapshot.calendar.length)
+  assert.ok(
+    Array.isArray(snapshot.upcomingCalendar) && Array.isArray(snapshot.channels) && Array.isArray(snapshot.heartbeatLog)
+  )
+  assert.ok(
+    snapshot.dayContext?.theme && snapshot.analytics!.diversityScore >= 0 && snapshot.analytics!.diversityScore <= 100
+  )
+  await ctx.fiber.dispose()
+})
+
+test('calendar plans immediately reconcile today and cancellation restores future blocks', async () => {
+  const { ctx, service } = await createWorld()
+  const entry = await service.upsertCalendar(
+    { presetId: 'luna', title: '独家星图练习', kind: 'plan', date: 'today', time: '15:00', endTime: '16:00' },
+    TEN_AM
+  )
+  const today = () => service.snapshot(TEN_AM).schedules.find((record) => record.day === '2026-12-18')!
+  assert.ok(today().blocks.some((block) => block.activity === '独家星图练习'))
+  await service.upsertCalendar({ id: entry.id, title: '独家手账练习', time: '16:00', endTime: '17:00' }, TEN_AM)
+  assert.ok(!today().blocks.some((block) => block.activity === '独家星图练习'))
+  assert.ok(today().blocks.some((block) => block.activity === '独家手账练习'))
+  await service.deleteCalendar(entry.id, TEN_AM)
+  assert.ok(!today().blocks.some((block) => block.activity === '独家手账练习'))
+  clockSpan(today().blocks)
+  await ctx.fiber.dispose()
+})
+
+test('weekly calendar plans are honored beyond their anchor date', async () => {
+  const { ctx, service } = await createWorld()
+  await service.upsertCalendar(
+    {
+      presetId: 'luna',
+      title: '每周望远镜练习',
+      kind: 'plan',
+      date: '2026-12-18',
+      time: '15:00',
+      endTime: '16:00',
+      recurrence: 'weekly'
+    },
+    TEN_AM
+  )
+  await service.tick(TEN_AM + 7 * 24 * HOUR, { allowAutonomous: false, allowSocialLlm: false })
+  const record = service.snapshot().schedules.find((record) => record.day === '2026-12-25')!
+  assert.ok(record.blocks.some((block) => block.activity === '每周望远镜练习'))
+  await ctx.fiber.dispose()
+})
+
+test('progressing a thread preserves all twelve stored threads', async () => {
+  const { ctx, service } = await createWorld()
+  for (let idx = 0; idx < 12; idx++) await service.upsertThread('luna', { title: `计划${idx}`, progress: 20 }, TEN_AM)
+  await service.progressThread('luna', TEN_AM)
+  assert.equal(service.threads('luna').length, 12)
+  await ctx.fiber.dispose()
+})
+
+test('observed group pulses coalesce without exposing private or message content', async () => {
+  const { ctx, service } = await createWorld()
+  provide(ctx, 'chat', chatFixture())
+  await flushEvents()
+  const send = (conversationKey: string, time: number, self = false) =>
+    ctx.emit('chatluna/observed-settled', {
+      conversationKey,
+      message: { time, self, content: '不可复制的私密正文' }
+    } as never)
+  send('opaque-private', TEN_AM)
+  send('opaque-group', TEN_AM)
+  send('opaque-group', TEN_AM + 1000)
+  send('opaque-group', TEN_AM + HOUR, true)
+  await flushEvents()
+  assert.equal(service.timeline({ kind: 'channel_pulse' }).length, 1)
+  assert.equal(service.timeline({ search: '不可复制的私密正文' }).length, 0)
+  await service.updateSettings({ allowGroupObserver: false })
+  send('opaque-group', TEN_AM + 2 * HOUR)
+  await flushEvents()
+  assert.equal(service.timeline({ kind: 'channel_pulse' }).length, 1)
+  await ctx.fiber.dispose()
+})
+
+test('schedule firing, status changes, mute and channel deletion update the bound resident', async () => {
+  const { ctx, service } = await createWorld({ presetIds: ['luna', 'sora'] })
+  provide(ctx, 'chat', chatFixture())
+  await flushEvents()
+  ctx.emit('chatluna/schedule-fire', {
+    job: { id: 'job', conversationKey: 'other-group', action: { kind: 'wake', reason: '天文展提醒' } },
+    cause: 'trigger'
+  } as never)
+  ctx.emit('chatluna-character/status-change', {
+    conversationKey: 'other-group',
+    scope: 'channel',
+    subject: 'other-group',
+    key: 'mood',
+    value: '期待'
+  } as never)
+  ctx.emit('chatluna-character/mute', { conversationKey: 'other-group', until: Date.now() + HOUR } as never)
+  await flushEvents()
+  assert.equal(service.timeline({ presetId: 'sora', kind: 'schedule_fire' }).length, 1)
+  assert.equal(service.timeline({ presetId: 'luna', kind: 'schedule_fire' }).length, 0)
+  assert.equal(service.residentOf('sora')!.mood, '期待')
+  assert.equal(service.residentOf('sora')!.muted, true)
+  await storeOf(service).saveCharacter({ ...service.residentOf('sora')!, channelCursors: { 'other-group': TEN_AM } })
+  ctx.emit('chat/conversation-deleted', { conversationKey: 'other-group' } as never)
+  await flushEvents()
+  assert.equal(service.residentOf('sora')!.channelCursors?.['other-group'], undefined)
+  await ctx.fiber.dispose()
+})
+
+test('live mute suppresses a non-forced heartbeat before the model is called', async () => {
+  let calls = 0
+  const { ctx, service } = await createWorld({
+    mode: 'autonomous',
+    extract: async () => {
+      calls++
+      return { action: 'check_calendar' }
+    }
+  })
+  provide(ctx, 'chat', chatFixture())
+  provide(ctx, 'chatluna:character', { muteUntil: () => TEN_AM + HOUR })
+  const resident = { ...service.residentOf('luna')!, lastChatAt: TEN_AM - HOUR }
+  await storeOf(service).saveCharacter(resident)
+  const heartbeat = new AutonomousHeartbeat(ctx, storeOf(service), new ObjectDriverRegistry(ctx))
+  const result = await heartbeat.runForResident(service.currentWorld()!, resident, { now: TEN_AM })
+  assert.equal(result.reason, 'muted')
+  assert.equal(calls, 0)
+  await ctx.fiber.dispose()
+})
+
+test('group paging consumes tied timestamps and ignores empty rich messages', async () => {
+  const { ctx, service } = await createWorld()
+  provide(ctx, 'chat', chatFixture())
+  provide(ctx, 'chatluna:chat_observer', {
+    recent: () => [
+      ...Array.from({ length: 20 }, () => ({ time: TEN_AM, content: [] })),
+      ...Array.from({ length: 21 }, (_, idx) => ({ time: TEN_AM + 1, content: `同一时间的消息${idx}`, name: '群友' }))
+    ]
+  })
+  const first = await service.exploreGroups('luna', undefined, TEN_AM)
+  const second = await service.exploreGroups('luna', undefined, TEN_AM)
+  assert.equal(first.totalUnread, 21)
+  assert.equal(second.totalUnread, 0)
+  await ctx.fiber.dispose()
+})
+
+test('session fallback uses entry timestamps and consumes the oldest unread page', async () => {
+  const { ctx, service } = await createWorld()
+  provide(ctx, 'chat', chatFixture())
+  const reads: string[] = []
+  provide(ctx, 'sessions', {
+    async view(key: string) {
+      reads.push(key)
+      return {
+        length: 40,
+        async read(options: { from: number; before: number }) {
+          return Array.from({ length: 40 }, (_, idx) => ({
+            kind: 'message',
+            n: idx,
+            time: TEN_AM + idx + 1,
+            message: { content: `历史消息${idx}` }
+          })).slice(options.from, options.before)
+        }
+      }
+    }
+  })
+  const first = await service.exploreGroups('luna', undefined, TEN_AM)
+  const second = await service.exploreGroups('luna', undefined, TEN_AM)
+  const third = await service.exploreGroups('luna', undefined, TEN_AM)
+  assert.deepEqual([first.totalUnread, second.totalUnread, third.totalUnread], [16, 16, 8])
+  assert.ok(!reads.includes('opaque-private'))
+  await ctx.fiber.dispose()
+})
+
+test('WebUI novelty and heartbeat settings round-trip with bounded schema fields', async () => {
+  const { ctx, service } = await createWorld()
+  const form = settingsToFormValue(service.currentWorld()!.settings)
+  assert.equal(form.allowDreams, true)
+  assert.equal(form.calendarLeadDays, 5)
+  const patch = formValueToSettingsPatch({
+    ...form,
+    antiRepetitionWindowDays: 99,
+    proactiveCooldownMin: -5,
+    allowGroupObserver: false
+  })
+  assert.equal(patch.antiRepetitionWindowDays, 14)
+  assert.equal(patch.proactiveCooldownMin, 10)
+  assert.equal(patch.allowGroupObserver, false)
+  const document = JSON.stringify(buildWorldSettingsSchema([], []))
+  for (const field of [
+    'allowDreams',
+    'allowGroupObserver',
+    'antiRepetitionWindowDays',
+    'calendarLeadDays',
+    'proactiveCooldownMin'
+  ])
+    assert.ok(document.includes(field))
   await ctx.fiber.dispose()
 })

@@ -36,6 +36,9 @@ export type ThoughtCategory =
   | 'creative'
   | 'sleep'
   | 'food'
+  | 'calendar'
+  | 'dream'
+  | 'hobby'
 
 export interface WorldThought {
   readonly id: string
@@ -281,6 +284,186 @@ export interface PendingShare {
   readonly sharedAt?: number
 }
 
+export type SeasonKind = 'spring' | 'summer' | 'autumn' | 'winter'
+
+export interface DailyThemeSpec {
+  readonly id: string
+  readonly label: string
+  readonly summary: string
+  readonly moodBias: string
+  readonly tags: readonly string[]
+  readonly activityHints: readonly string[]
+}
+
+export interface WorldDayContext {
+  readonly day: string
+  readonly weekday: number
+  readonly weekdayLabel: string
+  readonly isWeekend: boolean
+  readonly season: SeasonKind
+  readonly seasonLabel: string
+  readonly theme: DailyThemeSpec
+  readonly weather: WeatherKind
+  readonly weatherDetail?: string
+  readonly todayOccasions: readonly CalendarOccurrence[]
+  readonly upcomingOccasions: readonly CalendarOccurrence[]
+}
+
+export type CalendarEntryKind = 'holiday' | 'birthday' | 'anniversary' | 'plan' | 'reminder' | 'milestone'
+
+export type CalendarRecurrence = 'none' | 'yearly' | 'monthly' | 'weekly'
+
+export interface WorldCalendarEntry {
+  readonly id: string
+  readonly worldId: string
+  /** Optional resident owner; omitted means shared across the entire world. */
+  readonly presetId?: string
+  readonly title: string
+  readonly description?: string
+  readonly kind: CalendarEntryKind
+  /** `YYYY-MM-DD` for one-off or anchor date; `MM-DD` also supported for yearly recurring dates. */
+  readonly date: string
+  readonly time?: string
+  readonly endTime?: string
+  readonly recurrence: CalendarRecurrence
+  readonly tags?: readonly string[]
+  readonly source: 'builtin' | 'user' | 'chat' | 'resident' | 'schedule'
+  readonly completed?: boolean
+  readonly createdAt: number
+  readonly updatedAt: number
+}
+
+export interface CalendarOccurrence {
+  readonly entryId: string
+  readonly title: string
+  readonly description?: string
+  readonly kind: CalendarEntryKind
+  readonly date: string
+  readonly time?: string
+  readonly endTime?: string
+  readonly presetId?: string
+  readonly source: WorldCalendarEntry['source']
+  /** 0 = today, 1 = tomorrow, negative = past. */
+  readonly daysAway: number
+  readonly recurring: boolean
+}
+
+export interface CalendarScheduleJobSummary {
+  readonly id: string
+  readonly label: string
+  readonly kind: 'once' | 'cron'
+  readonly nextFireAt?: number
+  readonly target?: string
+  readonly presetId?: string
+}
+
+export interface CalendarDayOverview {
+  readonly day: string
+  readonly weekday: number
+  readonly isWeekend: boolean
+  readonly isToday: boolean
+  readonly occasions: readonly CalendarOccurrence[]
+  readonly scheduleCount: number
+  readonly diaryCount: number
+  readonly eventCount: number
+  readonly scheduledJobs: readonly CalendarScheduleJobSummary[]
+}
+
+export interface CalendarMonthView {
+  readonly month: string
+  readonly days: readonly CalendarDayOverview[]
+  readonly upcoming: readonly CalendarOccurrence[]
+  readonly scheduledJobs: readonly CalendarScheduleJobSummary[]
+}
+
+export interface WorldDreamFragment {
+  readonly id: string
+  readonly day: string
+  readonly title: string
+  readonly content: string
+  readonly mood: string
+  readonly motifs: readonly string[]
+  readonly createdAt: number
+}
+
+export interface WorldStoryThread {
+  readonly id: string
+  readonly title: string
+  readonly kind: 'reading' | 'creative' | 'curiosity' | 'cooking' | 'social' | 'craft'
+  readonly status: 'active' | 'completed' | 'paused'
+  /** 0..100 progress across multiple days. */
+  readonly progress: number
+  readonly lastStepNote?: string
+  readonly startedAt: number
+  readonly updatedAt: number
+}
+
+export type ChannelKind = 'group' | 'private' | 'unknown'
+
+export interface ChannelExplorationSummary {
+  readonly conversationKey: string
+  readonly label: string
+  readonly presetId: string
+  readonly kind: ChannelKind
+  readonly unreadCount: number
+  readonly recentMessageCount: number
+  readonly activeSpeakers: readonly string[]
+  readonly hotTopics: readonly string[]
+  readonly lastMessageAt?: number
+  readonly lastBrowsedAt?: number
+  readonly snippet?: string
+}
+
+export type HeartbeatOutcome = 'executed' | 'idle' | 'skipped' | 'blocked_rumination' | 'failed'
+
+export interface HeartbeatRunRecord {
+  readonly id: string
+  readonly worldId: string
+  readonly presetId: string
+  readonly timestamp: number
+  readonly outcome: HeartbeatOutcome
+  readonly action: string
+  readonly reason?: string
+  readonly detail?: string
+  readonly proactiveShared?: boolean
+  readonly ruminationBlocked?: boolean
+  readonly durationMs?: number
+}
+
+export interface WorldTimelineFilter {
+  readonly presetId?: string
+  readonly kind?: WorldEventKind
+  readonly kinds?: readonly WorldEventKind[]
+  readonly day?: string
+  readonly fromDay?: string
+  readonly toDay?: string
+  readonly roomId?: string
+  readonly search?: string
+  readonly offset?: number
+  readonly limit?: number
+}
+
+export interface WorldAnalyticsSummary {
+  readonly windowDays: number
+  readonly totalEvents: number
+  readonly eventsByKind: Record<string, number>
+  readonly activeDays: number
+  /** 0..100 score measuring how varied recent activities are across the window. */
+  readonly diversityScore: number
+  readonly heartbeatRuns: number
+  readonly heartbeatSuccessRate: number
+  readonly groupLurkCount: number
+  readonly calendarOccasionsUpcoming: number
+  readonly residentSummaries: readonly {
+    readonly presetId: string
+    readonly displayName: string
+    readonly mood: string
+    readonly activeThreads: number
+    readonly recentUniqueActivities: number
+    readonly muted: boolean
+  }[]
+}
+
 export interface WorldCharacter {
   readonly id: string
   readonly worldId: string
@@ -308,6 +491,20 @@ export interface WorldCharacter {
   readonly lastAutonomousAt: number
   readonly dailyLlmCalls: number
   readonly dailyLlmDay: string
+  /** Multi-day ongoing personal threads (hobbies, books, projects). */
+  readonly storyThreads?: readonly WorldStoryThread[]
+  /** Per-channel last-read timestamp for incremental group chat exploration. */
+  readonly channelCursors?: Record<string, number>
+  /** Per-action last-executed timestamp for autonomous heartbeat cooldowns. */
+  readonly actionCooldowns?: Record<string, number>
+  /** Recent autonomous action names for short-term anti-repetition. */
+  readonly recentActions?: readonly string[]
+  /** Most recent morning dream spliced from yesterday's memories. */
+  readonly lastDream?: WorldDreamFragment
+  /** Whether the resident is muted in ChatLuna character engine. */
+  readonly muted?: boolean
+  /** Last proactive share timestamp for spam protection. */
+  readonly lastProactiveShareAt?: number
 }
 
 export interface WorldRelation {
@@ -358,6 +555,7 @@ export interface WorldScheduleRecord {
   readonly presetId: string
   readonly day: string
   readonly blocks: readonly WorldScheduleBlock[]
+  readonly calendarBaseBlocks?: readonly WorldScheduleBlock[]
   readonly changes: readonly WorldScheduleChange[]
   readonly pending: readonly WorldPendingPlan[]
   readonly source: 'generated' | 'deterministic' | 'fallback'
@@ -383,6 +581,13 @@ export type WorldEventKind =
   | 'wakeup'
   | 'group_lurk'
   | 'custom_heartbeat'
+  | 'calendar'
+  | 'dream'
+  | 'gift_exchange'
+  | 'schedule_fire'
+  | 'channel_pulse'
+  | 'milestone'
+  | 'thread_progress'
 
 export interface WorldEvent {
   readonly id: string
@@ -427,6 +632,16 @@ export interface WorldSettings {
   readonly allowAutonomousGroupBrowse: boolean
   readonly allowAutonomousDelivery: boolean
   readonly allowProactiveShare: boolean
+  /** Generate morning dreams spliced from yesterday's memories after real sleep. */
+  readonly allowDreams?: boolean
+  /** Use chat_observer metadata & per-channel read cursors when browsing group chats. */
+  readonly allowGroupObserver?: boolean
+  /** How many recent days of activities/topics are tracked by the anti-repetition rumination gate (1..14). */
+  readonly antiRepetitionWindowDays?: number
+  /** How many days ahead upcoming calendar occasions appear in prompts & morning thoughts (1..14). */
+  readonly calendarLeadDays?: number
+  /** Minimum cooldown (minutes) between proactive outreach messages per resident. */
+  readonly proactiveCooldownMin?: number
   /** Tools autonomous exploration may call; empty means every tool declared read-only. */
   readonly allowedAutonomousTools?: readonly string[]
   /** Optional channel/conversationKey allowlist for multi-group lurking; empty means all channels bound to that preset. */
@@ -485,6 +700,12 @@ export interface WorldSnapshot {
   readonly relations: readonly WorldRelation[]
   readonly schedules: readonly WorldScheduleRecord[]
   readonly events: readonly WorldEvent[]
+  readonly calendar: readonly WorldCalendarEntry[]
+  readonly upcomingCalendar: readonly CalendarOccurrence[]
+  readonly dayContext?: WorldDayContext
+  readonly channels: readonly ChannelExplorationSummary[]
+  readonly heartbeatLog: readonly HeartbeatRunRecord[]
+  readonly analytics?: WorldAnalyticsSummary
   readonly now: number
   readonly timeOfDay: 'morning' | 'afternoon' | 'evening' | 'night'
 }
@@ -547,6 +768,11 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   allowAutonomousGroupBrowse: true,
   allowAutonomousDelivery: true,
   allowProactiveShare: false,
+  allowDreams: true,
+  allowGroupObserver: true,
+  antiRepetitionWindowDays: 4,
+  calendarLeadDays: 5,
+  proactiveCooldownMin: 120,
   allowedAutonomousTools: [],
   browseChannels: [],
   customHeartbeatActions: [],

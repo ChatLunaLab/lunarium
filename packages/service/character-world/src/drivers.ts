@@ -1,3 +1,4 @@
+import { extractPlainText } from './groups'
 import type { Context, Disposable } from 'cordis'
 import type {} from '@chatluna/ai-runtime'
 import type {} from '@chatluna/chat'
@@ -36,6 +37,7 @@ export interface RegisteredDriverSummary {
 }
 
 export interface BoundChannelSummary {
+  readonly isDirect?: boolean
   readonly conversationKey: string
   readonly presetId: string
   readonly label: string
@@ -284,7 +286,8 @@ export class ObjectDriverRegistry {
         results.push({
           conversationKey: key,
           presetId: boundPreset,
-          label: `${place.identity.platform}:${formatChannelLabel(channelName)}`
+          label: `${place.identity.platform}:${formatChannelLabel(channelName)}`,
+          isDirect: place.identity.isDirect
         })
         if (results.length >= 40) break
       }
@@ -304,24 +307,40 @@ export class ObjectDriverRegistry {
     maxGroups = 3
   ): Promise<readonly GroupDigest[]> {
     const sessions = this.ctx.get('sessions')
-    if (!sessions) return []
+
     const channels = await this.listBoundChannels(presetId)
     const allowSet = allowedChannels && allowedChannels.length > 0 ? new Set(allowedChannels) : undefined
     const candidates = channels.filter((ch) => !allowSet || allowSet.has(ch.conversationKey)).slice(0, maxGroups + 2)
 
     const digests: GroupDigest[] = []
+    const observer = this.ctx.get('chatluna:chat_observer')
     for (const ch of candidates) {
       if (digests.length >= maxGroups) break
+      if (ch.isDirect !== false) continue
       try {
-        const view = await sessions.view(ch.conversationKey)
-        if (!view) continue
-        const entries = await view.read({ kind: 'message', last: 10 })
         const snippets: string[] = []
-        for (const entry of entries) {
-          if (entry.kind !== 'message') continue
-          const extracted = extractReadableSnippets(entry.message)
-          for (const line of extracted) {
-            if (snippets.length < 8) snippets.push(line)
+        if (observer?.recent) {
+          const observed = await observer.recent(ch.conversationKey, { limit: 8 })
+          if (Array.isArray(observed)) {
+            for (const msg of observed) {
+              const raw = extractPlainText(msg.content)
+              if (!raw) continue
+              const speaker = String(msg.name ?? msg.userId ?? '群友').slice(0, 18)
+              if (snippets.length < 8) snippets.push(`${speaker}: ${raw.slice(0, 80)}`)
+            }
+          }
+        }
+        if (snippets.length === 0) {
+          const view = await sessions?.view(ch.conversationKey)
+          if (view) {
+            const entries = await view.read({ kind: 'message', last: 10 })
+            for (const entry of entries) {
+              if (entry.kind !== 'message') continue
+              const extracted = extractReadableSnippets(entry.message)
+              for (const line of extracted) {
+                if (snippets.length < 8) snippets.push(line)
+              }
+            }
           }
         }
         if (snippets.length > 0) {
@@ -514,9 +533,11 @@ export class ObjectDriverRegistry {
       }
     }
 
+    const patch = buildStatefulRulePatch(req, actionText, hour)
+    const nextStateDesc = describeObjectState({ ...req.object, state: { ...req.object.state, ...patch } })
     const summary = actionText ? `在${req.room.name}${actionText}` : `在${req.room.name}使用了${req.object.name}`
-    const observation = stateDesc
-      ? `${req.resident.displayName}${summary}。当前对象状态：${stateDesc}。`
+    const observation = nextStateDesc
+      ? `${req.resident.displayName}${summary}。当前对象状态：${nextStateDesc}。`
       : `${req.resident.displayName}${summary}，周围正值${weatherText}。`
 
     return {
@@ -527,9 +548,81 @@ export class ObjectDriverRegistry {
       observation,
       statePatch: {
         power: 'on',
+        ...patch,
         lastUpdatedAt: req.now
       }
     }
+  }
+}
+
+function buildStatefulRulePatch(
+  req: ObjectDriverContext,
+  actionText: string | undefined,
+  hour: number
+): WorldObject['state'] {
+  const prev = req.object.state
+  switch (req.object.pluginKind) {
+    case 'window': {
+      const currentlyOpen = prev['blindsOpen'] !== false
+      const shouldClose = actionText ? /关|拉上/.test(actionText) : hour >= 22 || hour < 6 ? true : !currentlyOpen
+      return {
+        blindsOpen: !shouldClose,
+        windowNote: shouldClose
+          ? '窗帘已拉上，屋里很安静'
+          : `拉开窗帘通风，窗外${weatherLabelFor(req.world.weather, hour)}`
+      }
+    }
+    case 'bookshelf': {
+      const prevPage = typeof prev['readingPage'] === 'number' ? prev['readingPage'] : 18
+      const nextPage = prevPage >= 240 ? 12 : prevPage + 16
+      const book =
+        actionText && actionText.length <= 24
+          ? actionText
+          : typeof prev['currentBook'] === 'string' && prev['currentBook'].trim()
+            ? prev['currentBook']
+            : `${req.resident.personaProfile.interests[0] ?? '日常'}随笔集`
+      return { currentBook: book, readingPage: nextPage }
+    }
+    case 'easel': {
+      const prevPct = typeof prev['canvasProgress'] === 'number' ? prev['canvasProgress'] : 20
+      const nextPct = prevPct >= 100 ? 15 : Math.min(100, prevPct + 25)
+      const canvas =
+        actionText && actionText.length <= 24
+          ? actionText
+          : typeof prev['currentCanvas'] === 'string' && prev['currentCanvas'].trim()
+            ? prev['currentCanvas']
+            : `窗外的${weatherLabelFor(req.world.weather, hour)}`
+      return { currentCanvas: canvas, canvasProgress: nextPct }
+    }
+    case 'custom': {
+      if (!req.object.affordances.some((a) => a.tags.includes('food')))
+        return actionText ? { activeApp: actionText.slice(0, 32) } : {}
+      return {
+        brewing: actionText || (hour < 11 ? '手冲热咖啡' : hour < 17 ? '桂花乌龙茶' : '热牛奶与简餐'),
+        lastCookedAt: req.now
+      }
+    }
+    case 'calendar': {
+      return {
+        ...(actionText ? { pinnedNote: actionText.slice(0, 48) } : {}),
+        lastCheckedBy: req.resident.displayName
+      }
+    }
+    case 'diary': {
+      return {
+        ...(actionText ? { lastEntry: actionText.slice(0, 60) } : {}),
+        lastWrittenAt: req.now
+      }
+    }
+    case 'furniture': {
+      const tidy = typeof prev['tidyLevel'] === 'number' ? Math.min(100, prev['tidyLevel'] + 10) : 85
+      return {
+        tidyLevel: tidy,
+        ...(actionText ? { lastNote: actionText.slice(0, 48) } : {})
+      }
+    }
+    default:
+      return actionText ? { activeApp: actionText.slice(0, 32) } : {}
   }
 }
 
@@ -543,12 +636,29 @@ export function describeObjectState(obj: WorldObject): string {
   }
   const fridge = obj.state['fridgeSummary']
   if (typeof fridge === 'string' && fridge.trim()) parts.push(`冰箱里：${fridge.trim()}`)
+  const brewing = obj.state['brewing']
+  if (typeof brewing === 'string' && brewing.trim()) parts.push(`正在准备：${brewing.trim()}`)
   const canvas = obj.state['currentCanvas']
-  if (typeof canvas === 'string' && canvas.trim()) parts.push(`画布：${canvas.trim()}`)
+  const canvasPct = obj.state['canvasProgress']
+  if (typeof canvas === 'string' && canvas.trim()) {
+    parts.push(`画布：${canvas.trim()}${typeof canvasPct === 'number' ? `（${canvasPct}%）` : ''}`)
+  }
   const book = obj.state['currentBook']
-  if (typeof book === 'string' && book.trim()) parts.push(`书签夹在：${book.trim()}`)
+  const page = obj.state['readingPage']
+  if (typeof book === 'string' && book.trim()) {
+    parts.push(`书签夹在：${book.trim()}${typeof page === 'number' ? ` 第${page}页` : ''}`)
+  }
   const lastEntry = obj.state['lastEntry']
   if (typeof lastEntry === 'string' && lastEntry.trim()) parts.push(`最近一页：${lastEntry.trim()}`)
+  const windowNote = obj.state['windowNote']
+  if (typeof windowNote === 'string' && windowNote.trim()) parts.push(windowNote.trim())
+  const pinnedNote = obj.state['pinnedNote']
+  if (typeof pinnedNote === 'string' && pinnedNote.trim()) parts.push(`日历便签：${pinnedNote.trim()}`)
+  const upcoming = obj.state['upcomingCalendar']
+  if (typeof upcoming === 'string' && upcoming.trim()) parts.push(`近期日程：${upcoming.trim()}`)
+  if (obj.state['deliveryWaiting'] === true && typeof obj.state['deliveryDish'] === 'string') {
+    parts.push(`门口有待取外卖「${obj.state['deliveryDish']}」`)
+  }
   return parts.join('；')
 }
 

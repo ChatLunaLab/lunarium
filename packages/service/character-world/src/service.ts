@@ -1,3 +1,22 @@
+import {
+  addDaysToKey,
+  buildCalendarMonthView,
+  builtinHolidayEntriesForWorld,
+  isValidCalendarKind,
+  isValidRecurrence,
+  listOccurrencesInRange,
+  normalizeCalendarDate,
+  parseDayKey
+} from './calendar'
+import { exploreChannelsForResident, isResidentMuted, listChannelSummaries } from './groups'
+import { advanceStoryThread, dayContextFor, synthesizeDream } from './novelty'
+import type {
+  CalendarOccurrence,
+  ChannelExplorationSummary,
+  WorldCalendarEntry,
+  WorldStoryThread,
+  WorldTimelineFilter
+} from './types'
 import { randomUUID } from 'node:crypto'
 import { type Context, type Disposable, Service } from 'cordis'
 import { detached } from '@chatluna/utils'
@@ -63,6 +82,7 @@ export default class CharacterWorldService extends Service {
   private readonly drivers: ObjectDriverRegistry
   private readonly autonomous: AutonomousHeartbeat
   private readonly spatial: SpatialObserver
+  private channelCache: ChannelExplorationSummary[] = []
   private readonly drafts = new Map<string, WorldDraft>()
   private readonly serviceConfig: CharacterWorldServiceConfig
   private advancing: Promise<unknown> = Promise.resolve()
@@ -177,21 +197,430 @@ export default class CharacterWorldService extends Service {
       schedules: [...this.store.schedules.values()],
       events: [...this.store.events],
       now,
-      timeOfDay: timeOfDayOf(now)
+      timeOfDay: timeOfDayOf(now),
+      calendar: this.calendarEntries(),
+      upcomingCalendar: this.upcomingCalendar(undefined, now),
+      dayContext: this.store.world
+        ? dayContextFor(this.store.world, now, this.upcomingCalendar(undefined, now))
+        : undefined,
+      channels: [...this.channelCache],
+      heartbeatLog: [...this.store.heartbeatLog],
+      analytics: this.store.world ? this.analytics(now) : undefined
     }
   }
 
-  timeline(options: { day?: string; presetId?: string; kind?: string; limit?: number } = {}): readonly WorldEvent[] {
-    const limit = Math.max(1, Math.min(200, options.limit ?? 80))
-    return this.store.events
-      .filter((evt) => {
-        if (options.day && evt.day !== options.day) return false
-        if (options.presetId && evt.presetId !== options.presetId && evt.partnerPresetId !== options.presetId)
-          return false
-        if (options.kind && evt.kind !== options.kind) return false
-        return true
+  timeline(options: WorldTimelineFilter = {}): readonly WorldEvent[] {
+    return this.store.queryEvents(options)
+  }
+
+  calendarEntries(presetId?: string): WorldCalendarEntry[] {
+    const world = this.store.world
+    if (!world) return []
+    return [...builtinHolidayEntriesForWorld(world.id), ...this.store.calendarEntries.values()].filter(
+      (entry) => !presetId || !entry.presetId || entry.presetId === presetId
+    )
+  }
+
+  upcomingCalendar(presetId?: string, now = Date.now(), days?: number): CalendarOccurrence[] {
+    const world = this.store.world
+    if (!world) return []
+    const day = logicalDayKey(now, world.settings.dayStartHour)
+    return listOccurrencesInRange({
+      worldId: world.id,
+      entries: [...this.store.calendarEntries.values()],
+      schedules: [...this.store.schedules.values()],
+      todayKey: day,
+      fromDay: day,
+      toDay: addDaysToKey(day, Math.max(0, Math.min(90, days ?? world.settings.calendarLeadDays ?? 5))),
+      presetId
+    })
+  }
+
+  async calendarMonth(month?: string, presetId?: string, now = Date.now()) {
+    await this.ready()
+    const world = this.store.world
+    if (!world) throw new Error('World not initialized')
+    return buildCalendarMonthView({
+      ctx: this.ctx,
+      worldId: world.id,
+      month,
+      presetId,
+      now,
+      dayStartHour: world.settings.dayStartHour,
+      entries: [...this.store.calendarEntries.values()],
+      schedules: [...this.store.schedules.values()],
+      events: this.store.events,
+      leadDays: world.settings.calendarLeadDays
+    })
+  }
+
+  async upsertCalendar(
+    input: Partial<
+      Pick<
+        WorldCalendarEntry,
+        | 'id'
+        | 'presetId'
+        | 'title'
+        | 'description'
+        | 'kind'
+        | 'date'
+        | 'time'
+        | 'endTime'
+        | 'recurrence'
+        | 'tags'
+        | 'completed'
+      >
+    >,
+    now = Date.now()
+  ): Promise<WorldCalendarEntry> {
+    return this.advance(async () => {
+      await this.ready()
+      const world = this.store.world
+      if (!world) throw new Error('World not initialized')
+      const existing = input.id ? this.store.calendarEntries.get(input.id) : undefined
+      if (input.id && !existing) throw new Error('Calendar entry does not exist or is built in')
+      const title = (input.title ?? existing?.title ?? '').trim().slice(0, 160)
+      const kind = input.kind ?? existing?.kind ?? 'reminder'
+      const recurrence = input.recurrence ?? existing?.recurrence ?? 'none'
+      const date = normalizeCalendarDate(
+        input.date ?? existing?.date ?? '',
+        logicalDayKey(now, world.settings.dayStartHour)
+      )
+      const presetId = input.presetId ?? existing?.presetId
+      const time = input.time ?? existing?.time
+      const endTime = input.endTime ?? existing?.endTime
+      if (!title || !isValidCalendarKind(kind) || !isValidRecurrence(recurrence))
+        throw new Error('Invalid calendar entry')
+      if (presetId && !this.residentOf(presetId)) throw new Error('Unknown resident')
+      if (date.length === 5 && recurrence !== 'yearly') throw new Error('MM-DD dates require yearly recurrence')
+      if ([time, endTime].some((value) => value !== undefined && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)))
+        throw new Error('Invalid calendar time')
+      if (kind === 'plan' && (!presetId || !time || !endTime || time === endTime || !parseDayKey(date)))
+        throw new Error('Plans require a resident, date and nonzero time range')
+      const entry: WorldCalendarEntry = {
+        id: existing?.id ?? `cal_${randomUUID().slice(0, 8)}`,
+        worldId: world.id,
+        presetId,
+        title,
+        kind,
+        date,
+        time,
+        endTime,
+        recurrence,
+        description: input.description ?? existing?.description,
+        tags: input.tags ?? existing?.tags ?? [],
+        source: existing?.source ?? 'user',
+        completed: input.completed ?? existing?.completed,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now
+      }
+      if (existing?.kind === 'plan') await this.removePendingCalendarPlan(existing)
+      await this.store.saveCalendarEntry(entry)
+      for (const id of new Set([
+        existing?.kind === 'plan' ? existing.presetId : undefined,
+        kind === 'plan' ? presetId : undefined
+      ])) {
+        const resident = id ? this.residentOf(id) : undefined
+        if (!resident) continue
+        await this.schedules.syncCalendarPlans(world, resident, now)
+        await this.simulator.stepSingleResident(world, this.residentOf(resident.presetId)!, now)
+      }
+      this.emitChange('calendar:upserted', presetId)
+      return entry
+    })
+  }
+
+  private async removePendingCalendarPlan(entry: WorldCalendarEntry): Promise<void> {
+    for (const schedule of this.store.schedules.values()) {
+      const pending = schedule.pending.filter(
+        (plan) =>
+          !(
+            schedule.presetId === entry.presetId &&
+            plan.day === entry.date &&
+            plan.start === entry.time &&
+            plan.end === entry.endTime &&
+            plan.activity === entry.title
+          )
+      )
+      if (pending.length !== schedule.pending.length) await this.store.saveSchedule({ ...schedule, pending })
+    }
+  }
+
+  async deleteCalendar(entryId: string, now = Date.now()): Promise<void> {
+    return this.advance(async () => {
+      await this.ready()
+      const entry = this.store.calendarEntries.get(entryId)
+      if (!entry) throw new Error('Calendar entry does not exist or is built in')
+      if (entry.kind === 'plan') await this.removePendingCalendarPlan(entry)
+      await this.store.deleteCalendarEntry(entryId)
+      const resident = entry.presetId ? this.residentOf(entry.presetId) : undefined
+      if (entry.kind === 'plan' && resident && this.store.world) {
+        await this.schedules.syncCalendarPlans(this.store.world, resident, now)
+        await this.simulator.stepSingleResident(this.store.world, this.residentOf(resident.presetId)!, now)
+      }
+      this.emitChange('calendar:deleted', entry.presetId)
+    })
+  }
+
+  async listChannels(presetId?: string): Promise<ChannelExplorationSummary[]> {
+    await this.ready()
+    const world = this.store.world
+    if (!world) return []
+    const results = await listChannelSummaries(this.ctx, world, this.residents(), { presetId, redactPrivate: true })
+    if (!presetId) this.channelCache = results
+    return results
+  }
+
+  async exploreGroups(presetId: string, conversationKey?: string, now = Date.now()) {
+    return this.advance(async () => {
+      await this.ready()
+      const world = this.store.world
+      const resident = this.residentOf(presetId)
+      if (!world || !resident) throw new Error('Unknown resident')
+      if (normalizeSleepInfo(resident.sleep).state === 'asleep' || resident.activityKind === 'sleep')
+        throw new Error('Resident is sleeping')
+      if (!world.settings.allowAutonomousGroupBrowse) throw new Error('Group browsing is disabled')
+      const result = await exploreChannelsForResident(this.ctx, world, resident, { conversationKey, now })
+      const latest = this.residentOf(presetId) ?? resident
+      await this.store.saveCharacter({
+        ...latest,
+        channelCursors: { ...latest.channelCursors, ...result.updatedCursors }
       })
-      .slice(0, limit)
+      if (result.totalUnread)
+        await this.appendResidentEvent(presetId, 'group_lurk', '群聊见闻', result.summaryText, now)
+      this.emitChange('channels:explored', presetId)
+      return result
+    })
+  }
+
+  analytics(now = Date.now(), windowDays = 7) {
+    return this.store.computeAnalytics(
+      now,
+      this.upcomingCalendar(undefined, now).length,
+      Math.max(1, Math.min(30, windowDays))
+    )
+  }
+
+  heartbeatLog(presetId?: string) {
+    return this.store.heartbeatLog.filter((run) => !presetId || run.presetId === presetId)
+  }
+
+  async useItem(presetId: string, itemId: string, now = Date.now()) {
+    return this.advance(async () => {
+      await this.ready()
+      const resident = this.residentOf(presetId)
+      const item = this.store.items.get(itemId)
+      if (!resident || !item || item.ownerPresetId !== presetId) throw new Error('Item is not owned by this resident')
+      if (normalizeSleepInfo(resident.sleep).state === 'asleep' || resident.activityKind === 'sleep')
+        throw new Error('Resident is sleeping')
+      const food = item.tags.some((tag) => ['food', 'snack', 'tea'].includes(tag))
+      const needs = applyNeedEffects(
+        resident.needs,
+        { mood: 10, comfort: 8, ...(food ? { hunger: 25 } : { curiosity: 8 }) },
+        30
+      )
+      await this.store.saveItem({
+        ...item,
+        meta: { ...item.meta, useCount: Number(item.meta?.['useCount'] ?? 0) + 1, lastUsedAt: now }
+      })
+      await this.store.saveCharacter({
+        ...resident,
+        needs,
+        mood: deriveMoodLabel(needs, resident.thoughts, now, resident.sleep),
+        activity: `${food ? '品尝' : '欣赏'}${item.name}`.slice(0, 24),
+        activityKind: 'free',
+        activityStartedAt: now,
+        activityUntil: now + 15 * 60_000
+      })
+      await this.appendResidentEvent(
+        presetId,
+        food ? 'meal' : 'activity',
+        `使用了「${item.name}」`,
+        item.description,
+        now
+      )
+      this.emitChange('item:used', presetId)
+      return { ok: true, message: `使用了「${item.name}」` }
+    })
+  }
+
+  async transferItem(
+    presetId: string,
+    recipientPresetId: string,
+    itemId: string,
+    now = Date.now()
+  ): Promise<WorldItem> {
+    return this.advance(async () => {
+      await this.ready()
+      const sender = this.residentOf(presetId)
+      const recipient = this.residentOf(recipientPresetId)
+      const item = this.store.items.get(itemId)
+      if (!sender || !recipient || sender === recipient || !item || item.ownerPresetId !== presetId)
+        throw new Error('Invalid gift ownership or recipient')
+      if (normalizeSleepInfo(sender.sleep).state === 'asleep' || sender.activityKind === 'sleep')
+        throw new Error('Resident is sleeping')
+      const gift = {
+        ...item,
+        ownerPresetId: recipientPresetId,
+        roomId: recipient.homeRoomId,
+        objectId: undefined,
+        giftedBy: sender.displayName
+      }
+      await this.store.saveItem(gift)
+      const needs = applyNeedEffects(recipient.needs, { mood: 12, social: 10 }, 25)
+      await this.store.saveCharacter({
+        ...recipient,
+        needs,
+        mood: deriveMoodLabel(needs, recipient.thoughts, now, recipient.sleep)
+      })
+      await this.appendResidentEvent(
+        presetId,
+        'gift_exchange',
+        `送给${recipient.displayName}「${item.name}」`,
+        item.description,
+        now,
+        recipientPresetId
+      )
+      this.emitChange('item:transferred', presetId)
+      return gift
+    })
+  }
+
+  async moveResident(presetId: string, roomId: string, note?: string) {
+    return this.interactWithObject({ presetId, roomId, note })
+  }
+
+  threads(presetId: string): readonly WorldStoryThread[] {
+    return this.residentOf(presetId)?.storyThreads ?? []
+  }
+
+  async upsertThread(
+    presetId: string,
+    input: Partial<Pick<WorldStoryThread, 'id' | 'title' | 'kind' | 'status' | 'progress' | 'lastStepNote'>>,
+    now = Date.now()
+  ): Promise<WorldStoryThread> {
+    return this.advance(async () => {
+      await this.ready()
+      const resident = this.residentOf(presetId)
+      if (!resident) throw new Error('Unknown resident')
+      const threads = resident.storyThreads ?? []
+      const existing = input.id ? threads.find((thread) => thread.id === input.id) : undefined
+      if (input.id && !existing) throw new Error('Unknown story thread')
+      const title = (input.title ?? existing?.title ?? '').trim().slice(0, 80)
+      if (!title || (threads.length >= 12 && !existing)) throw new Error('A title and at most 12 threads are required')
+      const progress = input.progress ?? existing?.progress ?? 0
+      const kind = input.kind ?? existing?.kind ?? 'curiosity'
+      const status = input.status ?? existing?.status ?? 'active'
+      if (
+        !Number.isFinite(progress) ||
+        progress < 0 ||
+        progress > 100 ||
+        !['reading', 'creative', 'curiosity', 'cooking', 'social', 'craft'].includes(kind) ||
+        !['active', 'completed', 'paused'].includes(status)
+      )
+        throw new Error('Invalid story thread')
+      const thread: WorldStoryThread = {
+        id: existing?.id ?? `thread_${randomUUID().slice(0, 8)}`,
+        title,
+        kind,
+        status: progress === 100 ? 'completed' : status,
+        progress,
+        lastStepNote: input.lastStepNote ?? existing?.lastStepNote,
+        startedAt: existing?.startedAt ?? now,
+        updatedAt: now
+      }
+      await this.store.saveCharacter({
+        ...resident,
+        storyThreads: [...threads.filter((t) => t.id !== thread.id), thread]
+      })
+      this.emitChange('thread:upserted', presetId)
+      return thread
+    })
+  }
+
+  async progressThread(presetId: string, now = Date.now()) {
+    return this.advance(async () => {
+      await this.ready()
+      const resident = this.residentOf(presetId)
+      if (!resident || normalizeSleepInfo(resident.sleep).state === 'asleep' || resident.activityKind === 'sleep')
+        throw new Error('Resident unavailable or sleeping')
+      const result = advanceStoryThread(resident.storyThreads ?? [], resident, now)
+      await this.store.saveCharacter({ ...resident, storyThreads: result.threads })
+      await this.appendResidentEvent(
+        presetId,
+        result.completedNow ? 'milestone' : 'thread_progress',
+        result.updated.title,
+        result.updated.lastStepNote ?? '',
+        now
+      )
+      this.emitChange('thread:progress', presetId)
+      return result.updated
+    })
+  }
+
+  async dream(presetId: string, now = Date.now()) {
+    return this.advance(async () => {
+      await this.ready()
+      const resident = this.residentOf(presetId)
+      const world = this.store.world
+      if (!resident || !world || !world.settings.allowDreams) throw new Error('Dreams unavailable')
+      const fragment = synthesizeDream(
+        resident,
+        this.eventsForPreset(presetId, 12),
+        logicalDayKey(now, world.settings.dayStartHour),
+        now
+      )
+      await this.store.saveCharacter({ ...resident, lastDream: fragment })
+      await this.appendResidentEvent(presetId, 'dream', fragment.title, fragment.content, now)
+      this.emitChange('resident:dream', presetId)
+      return fragment
+    })
+  }
+
+  async writeDiary(presetId: string, title: string, content: string, now = Date.now()) {
+    return this.advance(async () => {
+      await this.ready()
+      const resident = this.residentOf(presetId)
+      if (!resident || !title.trim() || !content.trim()) throw new Error('Resident, title and content are required')
+      if (normalizeSleepInfo(resident.sleep).state === 'asleep' || resident.activityKind === 'sleep')
+        throw new Error('Resident is sleeping')
+      const event = await this.appendResidentEvent(
+        presetId,
+        'diary',
+        title.trim().slice(0, 160),
+        content.trim().slice(0, 4000),
+        now
+      )
+      this.emitChange('diary:written', presetId)
+      return event
+    })
+  }
+
+  private async appendResidentEvent(
+    presetId: string,
+    kind: WorldEvent['kind'],
+    title: string,
+    content: string,
+    now: number,
+    partnerPresetId?: string
+  ): Promise<WorldEvent> {
+    const world = this.store.world!
+    const resident = this.residentOf(presetId)!
+    const event: WorldEvent = {
+      id: `evt_${randomUUID().slice(0, 8)}`,
+      worldId: world.id,
+      presetId,
+      partnerPresetId,
+      roomId: resident.currentRoomId,
+      kind,
+      title,
+      content,
+      summary: title,
+      createdAt: now,
+      day: logicalDayKey(now, world.settings.dayStartHour)
+    }
+    await this.store.appendEvent(event)
+    return event
   }
 
   // ── Onboarding Draft Wizard & World Lifecycle ─────────────────────────────
@@ -249,6 +678,7 @@ export default class CharacterWorldService extends Service {
       relations: draft.relations
     })
     this.drafts.delete(draft.id)
+    this.channelCache = []
 
     for (const resident of residents) {
       await this.schedules.ensureToday(worldRecord, resident, now)
@@ -424,6 +854,11 @@ export default class CharacterWorldService extends Service {
       allowSocialLlm: options.allowSocialLlm ?? true,
       forceStep: options.forceStep
     })
+
+    for (const resident of this.store.characters.values()) {
+      const muted = await isResidentMuted(this.ctx, world, resident, now)
+      if (muted !== (resident.muted === true)) await this.store.saveCharacter({ ...resident, muted })
+    }
 
     if ((options.allowAutonomous ?? true) && world.settings.mode === 'autonomous') {
       const presetsById = new Map(this.listPresets().map((p) => [p.id, p]))
@@ -937,7 +1372,7 @@ export default class CharacterWorldService extends Service {
   async inspectObject(presetId: string, objectId: string, now = Date.now()): Promise<ObjectObservation> {
     await this.store.load()
     const world = this.store.world
-    const resident = this.store.characters.get(presetId) ?? this.residents()[0]
+    const resident = this.store.characters.get(presetId)
     const obj = this.store.objects.get(objectId)
     const room = obj ? this.store.rooms.get(obj.roomId) : undefined
     if (!world || !resident || !obj || !room) {
@@ -949,7 +1384,20 @@ export default class CharacterWorldService extends Service {
         observation: '找不到对应的房间或物件。'
       }
     }
-    const obs = await this.drivers.inspectObject({ world, room, object: obj, resident, now })
+    if (obj.pluginKind === 'calendar') {
+      const upcoming = this.upcomingCalendar(presetId, now)
+        .slice(0, 6)
+        .map((occ) => `${occ.date} ${occ.title}`)
+        .join('；')
+      await this.store.saveObject({ ...obj, state: { ...obj.state, upcomingCalendar: upcoming || '暂无临近安排' } })
+    }
+    const obs = await this.drivers.inspectObject({
+      world,
+      room,
+      object: this.store.objects.get(obj.id) ?? obj,
+      resident,
+      now
+    })
     const latest = this.store.objects.get(objectId)
     if (obs.statePatch && latest) {
       await this.store.saveObject({ ...latest, state: { ...latest.state, ...obs.statePatch } })
@@ -981,6 +1429,7 @@ export default class CharacterWorldService extends Service {
 
     const now = Date.now()
     const obj = input.objectId ? this.store.objects.get(input.objectId) : undefined
+    if (input.objectId && (!obj || obj.roomId !== room.id)) return { ok: false, message: '物件不属于这个房间' }
     const sleep = normalizeSleepInfo(resident.sleep)
     const isOwnBed = obj && obj.roomId === resident.homeRoomId && obj.icon === 'bed'
 
@@ -1018,6 +1467,8 @@ export default class CharacterWorldService extends Service {
 
       // The driver may have waited on a model or device; apply the result to the latest rows.
       resident = this.store.characters.get(input.presetId) ?? resident
+      if (normalizeSleepInfo(resident.sleep).state === 'asleep' && !isOwnBed)
+        return { ok: false, blockedBySleep: true, message: '角色已入睡，未执行交互' }
       const latestObj = this.store.objects.get(obj.id) ?? obj
       const nextState = obs.statePatch ? { ...latestObj.state, ...obs.statePatch } : latestObj.state
       await this.store.saveObject({
@@ -1125,7 +1576,14 @@ export default class CharacterWorldService extends Service {
       lastTickAt: now
     }
     await this.store.saveCharacter(updated)
-    this.emitChange('object:interact', resident.presetId)
+    await this.appendResidentEvent(
+      resident.presetId,
+      'visit',
+      `来到${room.name}`,
+      updated.activityDetail ?? activity,
+      now
+    )
+    this.emitChange('resident:moved', resident.presetId)
     return { ok: true, message: `${resident.displayName}来到${room.name}` }
   }
 
@@ -1254,6 +1712,7 @@ export default class CharacterWorldService extends Service {
   }
 
   private emitChange(reason: string, presetId?: string): void {
+    if (reason === 'spatial:channel-deleted') this.channelCache = []
     const worldId = this.store.world?.id ?? ''
     const payload: WorldChangeEvent = presetId ? { worldId, reason, presetId } : { worldId, reason }
     this.ctx.emit('chatluna-world/change', payload)

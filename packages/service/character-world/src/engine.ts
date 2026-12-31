@@ -1,3 +1,5 @@
+import { formatCalendarPromptContext } from './calendar'
+import { dayContextFor } from './novelty'
 import type { Context } from 'cordis'
 import type { Agent } from '@chatluna/agent'
 import { DIRECT_TRIGGERS, isDirectTrigger } from '@chatluna/chat'
@@ -24,7 +26,13 @@ export const WORLD_TOOLS = [
   'world_interact',
   'world_plan',
   'world_give_item',
-  'world_order_delivery'
+  'world_order_delivery',
+  'world_calendar',
+  'world_use_item',
+  'world_gift_resident',
+  'world_explore_groups',
+  'world_diary',
+  'world_move'
 ] as const
 
 const directTriggersSchema = () =>
@@ -148,16 +156,16 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
   const chat = ctx.get('chat')
   if (chat) {
     chat.action(PLAN_ELEMENT, {
-      description: '调整今天当前/之后的日程安排，或记录明天的约定（仅在聊天里确实约定了事或决定改日程时使用）',
+      description: '调整今天当前/之后的日程安排，或记录未来日期的约定（仅在聊天里确实约定了事或决定改日程时使用）',
       attrs: Schema.object({
-        at: Schema.string().required().description('HH:mm-HH:mm 或 tomorrow HH:mm-HH:mm'),
+        at: Schema.string().required().description('HH:mm-HH:mm 或 tomorrow / +3d / YYYY-MM-DD HH:mm-HH:mm'),
         activity: Schema.string().required().description('安排内容（20字以内）'),
         kind: Schema.enum(['free', 'busy', 'sleep', 'outing']).default('free'),
         mood: Schema.string().description('可选预期心情')
       }),
       example: '<plan at="20:00-22:00" kind="free" mood="期待" activity="陪大家打游戏"/>',
       prompt:
-        '仅当对话中真正约定或改变了今天/明天的计划时，使用 `<plan at="20:00-22:00" kind="free" mood="期待" activity="陪大家打游戏"/>`（也支持 `tomorrow 10:00-12:00`）。不要每次回复都写。',
+        '仅当对话中真正约定或改变了今天或未来日期的计划时，使用 `<plan at="20:00-22:00" kind="free" mood="期待" activity="陪大家打游戏"/>`（也支持 `tomorrow 10:00-12:00`）。不要每次回复都写。',
       run: async (attrs, context) => {
         const at = typeof attrs['at'] === 'string' ? attrs['at'] : ''
         const rawKind = typeof attrs['kind'] === 'string' ? attrs['kind'] : 'free'
@@ -242,7 +250,11 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
       .filter((other) => other.presetId !== presetId && other.currentRoomId === resident.currentRoomId)
       .map((other) => other.displayName)
 
+    const occasions = service.upcomingCalendar(presetId, turn.now)
+    const dayContext = dayContextFor(world, turn.now, occasions)
     const worldAttrs = [
+      `theme="${escapeAttr(dayContext.theme.label)}"`,
+      `season="${escapeAttr(dayContext.seasonLabel)}"`,
       `home="${escapeAttr(world.name)}"`,
       `weather="${escapeAttr(world.weatherDetail || weatherLabelFor(world.weather, hour))}"`,
       room ? `room="${escapeAttr(room.name)}"` : '',
@@ -258,6 +270,15 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
 
     const sections = turn.data.sections ?? []
     const worldLines: string[] = []
+    const calendarContext = formatCalendarPromptContext(occasions)
+    if (calendarContext) worldLines.push(`  <calendar>${escapeText(calendarContext)}</calendar>`)
+    if (resident.lastDream && turn.now - resident.lastDream.createdAt < 12 * 3_600_000)
+      worldLines.push(`  <dream>${escapeText(resident.lastDream.content.slice(0, 180))}</dream>`)
+    const threads = (resident.storyThreads ?? []).filter((thread) => thread.status === 'active').slice(0, 3)
+    for (const thread of threads)
+      worldLines.push(
+        `  <thread progress="${thread.progress}">${escapeText(`${thread.title}: ${thread.lastStepNote ?? ''}`)}</thread>`
+      )
 
     if (sleep.state === 'groggy') {
       const remainMin = sleep.naturalWakeAt ? Math.max(0, Math.round((sleep.naturalWakeAt - turn.now) / 60_000)) : 0
@@ -339,8 +360,7 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
   const residentFor = (call: ToolCallContext, presetId: string | undefined): WorldCharacter | undefined => {
     const agent = call.agent as Agent | undefined
     const own = agent ? (ctx.get('engines')?.presetOf(agent) ?? agent.options?.presetId) : undefined
-    const caller = own ? service.residentOf(own) : undefined
-    if (caller) return caller
+    if (own) return service.residentOf(own)
     if (presetId) return service.residentOf(presetId)
     const residents = service.residents()
     return residents.length === 1 ? residents[0] : undefined
@@ -393,11 +413,20 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
         const items = snapshot.items
           .filter((i) => i.ownerPresetId === resident.presetId || i.roomId === resident.currentRoomId)
           .slice(0, 12)
-          .map((i) => ({ name: i.name, kind: i.kind, description: i.description, giftedBy: i.giftedBy }))
+          .map((i) => ({
+            id: i.id,
+            ownerPresetId: i.ownerPresetId,
+            name: i.name,
+            kind: i.kind,
+            description: i.description,
+            giftedBy: i.giftedBy
+          }))
         const roommates = snapshot.residents
           .filter((r) => r.presetId !== resident.presetId)
           .map((r) => ({
+            presetId: r.presetId,
             name: r.displayName,
+            roomId: r.currentRoomId,
             room: snapshot.rooms.find((rm) => rm.id === r.currentRoomId)?.name,
             activity: r.activity,
             mood: r.mood
@@ -411,6 +440,8 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
             : undefined,
           time: formatClock(snapshot.now),
           room: room?.name,
+          roomId: room?.id,
+          rooms: snapshot.rooms.map((r) => ({ id: r.id, name: r.name, kind: r.kind, ownerPresetId: r.ownerPresetId })),
           activity: resident.activity,
           mood: resident.mood,
           sleep: normalizeSleepInfo(resident.sleep),
@@ -484,10 +515,12 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
   ctx.tools.define(
     defineTool({
       name: 'world_plan',
-      description: 'Update today’s current/future schedule block or record a plan for tomorrow.',
+      description: 'Update today’s current/future schedule block or record a plan for any future date.',
       args: Schema.object({
         presetId: Schema.string().description('Only needed outside a character conversation; defaults to yourself'),
-        at: Schema.string().required().description('Time window HH:mm-HH:mm or "tomorrow HH:mm-HH:mm"'),
+        at: Schema.string()
+          .required()
+          .description('Time window HH:mm-HH:mm with optional tomorrow, +3d or YYYY-MM-DD prefix'),
         activity: Schema.string().required().description('Planned activity (<= 20 chars)'),
         kind: Schema.enum(['free', 'busy', 'sleep', 'outing']).default('free'),
         mood: Schema.string().description('Optional expected mood')
@@ -522,6 +555,112 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
           tags
         })
         return { ok: true, item }
+      }
+    })
+  )
+  ctx.tools.define(
+    defineTool({
+      name: 'world_calendar',
+      description: 'Read your calendar or record a birthday, anniversary, reminder or multi-day commitment.',
+      args: Schema.object({
+        action: Schema.enum(['list', 'create', 'update', 'delete']).default('list'),
+        id: Schema.string(),
+        title: Schema.string(),
+        date: Schema.string(),
+        kind: Schema.enum(['birthday', 'anniversary', 'reminder', 'plan', 'milestone']),
+        recurrence: Schema.enum(['none', 'yearly', 'monthly', 'weekly']),
+        time: Schema.string(),
+        endTime: Schema.string()
+      }),
+      run: async (
+        args: {
+          action: 'list' | 'create' | 'update' | 'delete'
+          id?: string
+          title?: string
+          date?: string
+          kind?: 'birthday' | 'anniversary' | 'reminder' | 'plan' | 'milestone'
+          recurrence?: 'none' | 'yearly' | 'monthly' | 'weekly'
+          time?: string
+          endTime?: string
+        },
+        call
+      ) => {
+        const resident = residentFor(call, undefined)
+        if (!resident) return NO_RESIDENT
+        if (args.action === 'list')
+          return {
+            upcoming: service.upcomingCalendar(resident.presetId),
+            entries: service.calendarEntries(resident.presetId)
+          }
+        if (args.action === 'update' || args.action === 'delete') {
+          const entry = service.calendarEntries().find((item) => item.id === args.id)
+          if (!entry || entry.presetId !== resident.presetId || entry.source === 'builtin')
+            return { ok: false, message: 'Only your own calendar entries can be changed' }
+          if (args.action === 'delete') {
+            await service.deleteCalendar(entry.id)
+            return { ok: true }
+          }
+        }
+        return service.upsertCalendar({
+          ...args,
+          id: args.action === 'create' ? undefined : args.id,
+          presetId: resident.presetId
+        })
+      }
+    })
+  )
+  ctx.tools.define(
+    defineTool({
+      name: 'world_use_item',
+      description: 'Use an item you own, tasting food or enjoying a keepsake.',
+      args: Schema.object({ itemId: Schema.string().required() }),
+      run: async ({ itemId }, call) => {
+        const resident = residentFor(call, undefined)
+        return resident ? service.useItem(resident.presetId, itemId) : NO_RESIDENT
+      }
+    })
+  )
+  ctx.tools.define(
+    defineTool({
+      name: 'world_gift_resident',
+      description: 'Give an owned item to another resident.',
+      args: Schema.object({ itemId: Schema.string().required(), recipientPresetId: Schema.string().required() }),
+      run: async ({ itemId, recipientPresetId }, call) => {
+        const resident = residentFor(call, undefined)
+        return resident ? service.transferItem(resident.presetId, recipientPresetId, itemId) : NO_RESIDENT
+      }
+    })
+  )
+  ctx.tools.define(
+    defineTool({
+      name: 'world_explore_groups',
+      description: 'Read unread messages in your bound group chats. Private chats remain isolated.',
+      args: Schema.object({ conversationKey: Schema.string() }),
+      run: async ({ conversationKey }, call) => {
+        const resident = residentFor(call, undefined)
+        return resident ? service.exploreGroups(resident.presetId, conversationKey) : NO_RESIDENT
+      }
+    })
+  )
+  ctx.tools.define(
+    defineTool({
+      name: 'world_diary',
+      description: 'Write a personal diary entry in the world timeline.',
+      args: Schema.object({ title: Schema.string().required(), content: Schema.string().required() }),
+      run: async ({ title, content }, call) => {
+        const resident = residentFor(call, undefined)
+        return resident ? service.writeDiary(resident.presetId, title, content) : NO_RESIDENT
+      }
+    })
+  )
+  ctx.tools.define(
+    defineTool({
+      name: 'world_move',
+      description: 'Move to a known room while awake.',
+      args: Schema.object({ roomId: Schema.string().required(), note: Schema.string() }),
+      run: async ({ roomId, note }, call) => {
+        const resident = residentFor(call, undefined)
+        return resident ? service.moveResident(resident.presetId, roomId, note) : NO_RESIDENT
       }
     })
   )

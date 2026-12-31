@@ -108,6 +108,69 @@ const GiftItemSchema = Schema.object({
   tags: Schema.array(Schema.string()).optional()
 })
 
+export const CalendarEntrySchema = Schema.object({
+  presetId: Schema.string().min(1).optional(),
+  title: Schema.string().min(1).max(160).optional(),
+  description: Schema.string().max(2000).optional(),
+  date: Schema.string().min(1).optional(),
+  kind: Schema.union(['holiday', 'birthday', 'anniversary', 'plan', 'reminder', 'milestone'] as const).optional(),
+  recurrence: Schema.union(['none', 'yearly', 'monthly', 'weekly'] as const).optional(),
+  time: Schema.string().optional(),
+  endTime: Schema.string().optional(),
+  completed: Schema.boolean().optional(),
+  tags: Schema.array(Schema.string().max(40)).max(16).optional()
+})
+
+const EventKindSchema = Schema.union([
+  'activity',
+  'visit',
+  'social',
+  'discovery',
+  'diary',
+  'draw',
+  'search',
+  'voice',
+  'memory',
+  'gift',
+  'plan',
+  'schedule',
+  'offline_summary',
+  'meal',
+  'delivery',
+  'wakeup',
+  'group_lurk',
+  'custom_heartbeat',
+  'calendar',
+  'dream',
+  'gift_exchange',
+  'schedule_fire',
+  'channel_pulse',
+  'milestone',
+  'thread_progress'
+] as const)
+
+export const TimelineQuerySchema = Schema.object({
+  presetId: Schema.string().optional(),
+  roomId: Schema.string().optional(),
+  day: Schema.string().optional(),
+  fromDay: Schema.string().optional(),
+  toDay: Schema.string().optional(),
+  search: Schema.string().max(200).optional(),
+  kind: EventKindSchema.optional(),
+  kinds: Schema.array(EventKindSchema).max(25).optional(),
+  offset: Schema.natural().default(0),
+  limit: Schema.natural().min(1).max(200).default(80)
+})
+
+export const ThreadSchema = Schema.object({
+  id: Schema.string().optional(),
+  title: Schema.string().min(1).max(80).optional(),
+  kind: Schema.union(['reading', 'creative', 'curiosity', 'cooking', 'social', 'craft'] as const).optional(),
+  status: Schema.union(['active', 'completed', 'paused'] as const).optional(),
+  progress: Schema.number().min(0).max(100).optional(),
+  lastStepNote: Schema.string().max(2000).optional()
+})
+
 export function apply(ctx: Context): void {
   const worldSvc = ctx.chatluna.character_world
   const webui = ctx.chatluna.webui
@@ -122,6 +185,7 @@ export function apply(ctx: Context): void {
     refreshOn: ['chatluna-world/change'],
     async get(): Promise<CharacterWorldWebuiState> {
       await worldSvc.ready()
+      await worldSvc.listChannels()
       const snapshot = worldSvc.snapshot()
       const availableTools = worldSvc.listAvailableTools()
       const boundChannels = await worldSvc.listBoundChannels()
@@ -386,6 +450,120 @@ export function apply(ctx: Context): void {
     const payload: Record<string, unknown> = input && typeof input === 'object' ? input : {}
     return worldSvc.updateSettings(formValueToSettingsPatch(payload))
   })
+
+  webui.action(
+    'character-world.calendar.list',
+    { input: Schema.object({ presetId: Schema.string().optional() }) },
+    async (input) => {
+      await worldSvc.ready()
+      return worldSvc.calendarEntries(input.presetId)
+    }
+  )
+  webui.action(
+    'character-world.calendar.month',
+    { input: Schema.object({ presetId: Schema.string().optional(), month: Schema.string().optional() }) },
+    async (input) => worldSvc.calendarMonth(input.month, input.presetId)
+  )
+  webui.action('character-world.calendar.create', { input: CalendarEntrySchema }, async (input) =>
+    worldSvc.upsertCalendar(input)
+  )
+  webui.action(
+    'character-world.calendar.update',
+    { input: Schema.object({ id: Schema.string().min(1).required(), patch: CalendarEntrySchema.required() }) },
+    async (input) => worldSvc.upsertCalendar({ ...input.patch, id: input.id })
+  )
+  webui.action(
+    'character-world.calendar.delete',
+    { input: Schema.object({ id: Schema.string().min(1).required() }) },
+    async (input) => {
+      await worldSvc.deleteCalendar(input.id)
+      return { ok: true }
+    }
+  )
+  webui.action(
+    'character-world.channels.list',
+    { input: Schema.object({ presetId: Schema.string().optional() }) },
+    async (input) => worldSvc.listChannels(input.presetId)
+  )
+  webui.action(
+    'character-world.channels.explore',
+    {
+      input: Schema.object({ presetId: Schema.string().min(1).required(), conversationKey: Schema.string().optional() })
+    },
+    async (input) => worldSvc.exploreGroups(input.presetId, input.conversationKey)
+  )
+  webui.action(
+    'character-world.item.use',
+    {
+      input: Schema.object({ presetId: Schema.string().min(1).required(), itemId: Schema.string().min(1).required() })
+    },
+    async (input) => worldSvc.useItem(input.presetId, input.itemId)
+  )
+  webui.action(
+    'character-world.item.transfer',
+    {
+      input: Schema.object({
+        presetId: Schema.string().min(1).required(),
+        recipientPresetId: Schema.string().min(1).required(),
+        itemId: Schema.string().min(1).required()
+      })
+    },
+    async (input) => worldSvc.transferItem(input.presetId, input.recipientPresetId, input.itemId)
+  )
+  webui.action('character-world.timeline.query', { input: TimelineQuerySchema }, async (input) => {
+    await worldSvc.ready()
+    return worldSvc.timeline(input)
+  })
+  webui.action(
+    'character-world.analytics.get',
+    { input: Schema.object({ windowDays: Schema.natural().min(1).max(30).default(7) }) },
+    async (input) => {
+      await worldSvc.ready()
+      return worldSvc.analytics(Date.now(), input.windowDays)
+    }
+  )
+  webui.action(
+    'character-world.heartbeat.log',
+    { input: Schema.object({ presetId: Schema.string().optional() }) },
+    async (input) => {
+      await worldSvc.ready()
+      return worldSvc.heartbeatLog(input.presetId)
+    }
+  )
+  webui.action(
+    'character-world.resident.move',
+    {
+      input: Schema.object({
+        presetId: Schema.string().min(1).required(),
+        roomId: Schema.string().min(1).required(),
+        note: Schema.string().max(200).optional()
+      })
+    },
+    async (input) => worldSvc.moveResident(input.presetId, input.roomId, input.note)
+  )
+  webui.action(
+    'character-world.resident.dream',
+    { input: Schema.object({ presetId: Schema.string().min(1).required() }) },
+    async (input) => worldSvc.dream(input.presetId)
+  )
+  webui.action(
+    'character-world.thread.list',
+    { input: Schema.object({ presetId: Schema.string().min(1).required() }) },
+    async (input) => {
+      await worldSvc.ready()
+      return worldSvc.threads(input.presetId)
+    }
+  )
+  webui.action(
+    'character-world.thread.upsert',
+    { input: Schema.object({ presetId: Schema.string().min(1).required(), thread: ThreadSchema.required() }) },
+    async (input) => worldSvc.upsertThread(input.presetId, input.thread)
+  )
+  webui.action(
+    'character-world.thread.progress',
+    { input: Schema.object({ presetId: Schema.string().min(1).required() }) },
+    async (input) => worldSvc.progressThread(input.presetId)
+  )
 
   webui.action('character-world.weather.refresh', { input: Schema.object({}) }, async () => {
     const res = await worldSvc.refreshWeather()

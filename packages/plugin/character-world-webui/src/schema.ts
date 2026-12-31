@@ -3,11 +3,7 @@ import { Schema, schemaDocument, type SchemaDocument } from '@chatluna/schema'
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
-import type {
-  AvailableToolSummary,
-  BoundChannelSummary,
-  WorldSettings
-} from 'chatluna-plugin-character-world'
+import type { AvailableToolSummary, BoundChannelSummary, WorldSettings } from 'chatluna-plugin-character-world'
 
 export interface WorldSettingsFormValue {
   model?: string
@@ -27,6 +23,11 @@ export interface WorldSettingsFormValue {
   allowAutonomousDelivery: boolean
   allowAutonomousSearch: boolean
   allowAutonomousDraw: boolean
+  allowDreams: boolean
+  allowGroupObserver: boolean
+  antiRepetitionWindowDays: number
+  calendarLeadDays: number
+  proactiveCooldownMin: number
   allowProactiveShare: boolean
   allowedAutonomousTools: string[]
   browseChannels: string[]
@@ -58,6 +59,11 @@ export function settingsToFormValue(s: WorldSettings): WorldSettingsFormValue {
     allowAutonomousDelivery: s.allowAutonomousDelivery ?? true,
     allowAutonomousSearch: s.allowAutonomousSearch,
     allowAutonomousDraw: s.allowAutonomousDraw,
+    allowDreams: s.allowDreams ?? true,
+    allowGroupObserver: s.allowGroupObserver ?? true,
+    antiRepetitionWindowDays: s.antiRepetitionWindowDays ?? 4,
+    calendarLeadDays: s.calendarLeadDays ?? 5,
+    proactiveCooldownMin: s.proactiveCooldownMin ?? 120,
     allowProactiveShare: s.allowProactiveShare,
     allowedAutonomousTools: [...(s.allowedAutonomousTools ?? [])],
     browseChannels: [...(s.browseChannels ?? [])],
@@ -98,10 +104,10 @@ export function formValueToSettingsPatch(raw: Record<string, unknown>): Partial<
       ? { defaultObjectMode: defaultObjMode }
       : {}),
     ...('weatherLocation' in raw ? { weatherLocation: str('weatherLocation') } : {}),
-    ...(weatherSource === 'auto' || weatherSource === 'direct' || weatherSource === 'virtual'
-      ? { weatherSource }
+    ...(weatherSource === 'auto' || weatherSource === 'direct' || weatherSource === 'virtual' ? { weatherSource } : {}),
+    ...(num('wakeGraceMinutes') !== undefined
+      ? { wakeGraceMinutes: clampInt(num('wakeGraceMinutes')!, 5, 60, 15) }
       : {}),
-    ...(num('wakeGraceMinutes') !== undefined ? { wakeGraceMinutes: clampInt(num('wakeGraceMinutes')!, 5, 60, 15) } : {}),
     ...(num('idleFreezeDays') !== undefined ? { idleFreezeDays: clampInt(num('idleFreezeDays')!, 1, 30, 3) } : {}),
     ...(num('dailyLlmBudgetPerResident') !== undefined
       ? { dailyLlmBudgetPerResident: clampInt(num('dailyLlmBudgetPerResident')!, 1, 50, 6) }
@@ -112,11 +118,26 @@ export function formValueToSettingsPatch(raw: Record<string, unknown>): Partial<
     ...(bool('allowAutonomousGroupBrowse') !== undefined
       ? { allowAutonomousGroupBrowse: bool('allowAutonomousGroupBrowse') }
       : {}),
-    ...(bool('allowAutonomousDelivery') !== undefined ? { allowAutonomousDelivery: bool('allowAutonomousDelivery') } : {}),
+    ...(bool('allowAutonomousDelivery') !== undefined
+      ? { allowAutonomousDelivery: bool('allowAutonomousDelivery') }
+      : {}),
     ...(bool('allowAutonomousSearch') !== undefined ? { allowAutonomousSearch: bool('allowAutonomousSearch') } : {}),
     ...(bool('allowAutonomousDraw') !== undefined ? { allowAutonomousDraw: bool('allowAutonomousDraw') } : {}),
+    ...(bool('allowDreams') !== undefined ? { allowDreams: bool('allowDreams') } : {}),
+    ...(bool('allowGroupObserver') !== undefined ? { allowGroupObserver: bool('allowGroupObserver') } : {}),
+    ...(num('antiRepetitionWindowDays') !== undefined
+      ? { antiRepetitionWindowDays: clampInt(num('antiRepetitionWindowDays')!, 1, 14, 4) }
+      : {}),
+    ...(num('calendarLeadDays') !== undefined
+      ? { calendarLeadDays: clampInt(num('calendarLeadDays')!, 1, 14, 5) }
+      : {}),
+    ...(num('proactiveCooldownMin') !== undefined
+      ? { proactiveCooldownMin: clampInt(num('proactiveCooldownMin')!, 10, 1440, 120) }
+      : {}),
     ...(bool('allowProactiveShare') !== undefined ? { allowProactiveShare: bool('allowProactiveShare') } : {}),
-    ...(strArr('allowedAutonomousTools') !== undefined ? { allowedAutonomousTools: strArr('allowedAutonomousTools') } : {}),
+    ...(strArr('allowedAutonomousTools') !== undefined
+      ? { allowedAutonomousTools: strArr('allowedAutonomousTools') }
+      : {}),
     ...(strArr('browseChannels') !== undefined ? { browseChannels: strArr('browseChannels') } : {}),
     ...(qStart !== undefined || qEnd !== undefined
       ? { quietHours: [clampInt(qStart ?? 23, 0, 23, 23), clampInt(qEnd ?? 7, 0, 23, 7)] as const }
@@ -183,7 +204,9 @@ export function buildWorldSettingsSchema(
   boundChannels: readonly BoundChannelSummary[]
 ): SchemaDocument {
   const toolChoices = availableTools.map((t) => Schema.const(t.name).description(t.name))
-  const channelChoices = boundChannels.map((c) => Schema.const(c.conversationKey).description(`${c.label} (${c.presetId})`))
+  const channelChoices = boundChannels.map((c) =>
+    Schema.const(c.conversationKey).description(`${c.label} (${c.presetId})`)
+  )
 
   const modelsSection = Schema.object({
     model: Schema.string().role('model').default('@chat'),
@@ -258,6 +281,11 @@ export function buildWorldSettingsSchema(
     allowAutonomousDelivery: Schema.boolean().default(true),
     allowAutonomousSearch: Schema.boolean().default(true),
     allowAutonomousDraw: Schema.boolean().default(false),
+    allowDreams: Schema.boolean().default(true),
+    allowGroupObserver: Schema.boolean().default(true),
+    antiRepetitionWindowDays: Schema.natural().min(1).max(14).default(4),
+    calendarLeadDays: Schema.natural().min(1).max(14).default(5),
+    proactiveCooldownMin: Schema.natural().min(10).max(1440).default(120),
     allowProactiveShare: Schema.boolean().default(false),
     allowedAutonomousTools: (toolChoices.length > 0
       ? Schema.array(Schema.union(toolChoices)).role('select')
@@ -299,6 +327,11 @@ export function buildWorldSettingsSchema(
       allowAutonomousDelivery: { $label: '自主外卖', $desc: '餐段饥饿时自动下单' },
       allowAutonomousSearch: { $label: '自主搜索', $desc: '允许联网查好奇话题' },
       allowAutonomousDraw: { $label: '自主涂鸦', $desc: '允许记录画架草稿' },
+      allowDreams: { $label: '清晨梦境' },
+      allowGroupObserver: { $label: '群聊观察器' },
+      antiRepetitionWindowDays: { $label: '翻篇窗口 (d)' },
+      calendarLeadDays: { $label: '日历预告 (d)' },
+      proactiveCooldownMin: { $label: '冒泡冷却 (min)' },
       allowProactiveShare: { $label: '主动冒泡', $desc: '高重要度事件主动发消息' },
       allowedAutonomousTools: { $label: '探索工具范围', $desc: '留空 = 仅只读工具；会改动数据的工具需点名' },
       browseChannels: { $label: '潜水频道', $desc: '留空 = 全部绑定频道' },
@@ -311,6 +344,11 @@ export function buildWorldSettingsSchema(
       allowAutonomousDelivery: { $label: 'Auto Delivery', $desc: 'Order takeout when hungry' },
       allowAutonomousSearch: { $label: 'Auto Search', $desc: 'Search curiosity topics' },
       allowAutonomousDraw: { $label: 'Auto Sketch', $desc: 'Record easel sketches' },
+      allowDreams: { $label: 'Morning Dreams' },
+      allowGroupObserver: { $label: 'Group Observer' },
+      antiRepetitionWindowDays: { $label: 'Novelty Window (d)' },
+      calendarLeadDays: { $label: 'Calendar Lead (d)' },
+      proactiveCooldownMin: { $label: 'Outreach Cooldown (min)' },
       allowProactiveShare: { $label: 'Proactive Share', $desc: 'Wake chat on high-salience events' },
       allowedAutonomousTools: { $label: 'Explorable Tools', $desc: 'Empty = read-only tools; list others by name' },
       browseChannels: { $label: 'Lurk Channels', $desc: 'Empty = all bound channels' },

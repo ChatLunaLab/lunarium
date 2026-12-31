@@ -1,3 +1,6 @@
+import { addDaysToKey, formatCalendarPromptContext, listOccurrencesInRange } from './calendar'
+import { exploreChannelsForResident, isCharacterRecentlyActive, isResidentMuted } from './groups'
+import { advanceStoryThread, dayContextFor, extractBurnedTopics, formatBurnedTopicsHint, isRuminating } from './novelty'
 import { randomUUID } from 'node:crypto'
 import type { Context } from 'cordis'
 import type {} from '@chatluna/ai-runtime'
@@ -44,8 +47,13 @@ const AutonomousDecisionSchema = Schema.object({
     'reflect_memory',
     'outing_discovery',
     'tidy_room',
-    'custom_action'
+    'custom_action',
+    'check_calendar',
+    'gift_neighbor',
+    'continue_thread'
   ]).description('Choose idle if nothing interesting needs to happen right now'),
+  recipientPresetId: Schema.string().default(''),
+  itemId: Schema.string().default(''),
   toolName: Schema.string().default('').description('Registered tool name to call when action is explore_tool'),
   toolArgsJson: Schema.string().default('').description('Optional JSON object of arguments for explore_tool'),
   customActionId: Schema.string()
@@ -78,6 +86,11 @@ interface AutonomousDecision {
     | 'outing_discovery'
     | 'tidy_room'
     | 'custom_action'
+    | 'check_calendar'
+    | 'gift_neighbor'
+    | 'continue_thread'
+  recipientPresetId?: string
+  itemId?: string
   toolName?: string
   toolArgsJson?: string
   customActionId?: string
@@ -94,6 +107,7 @@ export interface AutonomousRunResult {
   readonly reason?: string
   readonly event?: WorldEvent
   readonly item?: WorldItem
+  readonly proactiveShared?: boolean
 }
 
 /**
@@ -102,13 +116,58 @@ export interface AutonomousRunResult {
  * and user-defined custom heartbeat actions; strictly obeys Hard Sleep Lock.
  */
 export class AutonomousHeartbeat {
+  private readonly running = new Map<string, Promise<AutonomousRunResult>>()
   constructor(
     private readonly ctx: Context,
     private readonly store: WorldStore,
     private readonly drivers: ObjectDriverRegistry
   ) {}
 
-  async runForResident(
+  runForResident(
+    world: WorldRecord,
+    char: WorldCharacter,
+    options: { now?: number; force?: boolean; presetPersona?: string; customActionId?: string } = {}
+  ): Promise<AutonomousRunResult> {
+    const existing = this.running.get(char.presetId)
+    if (existing) return existing
+    const started = Date.now()
+    const task = (async () => {
+      let result: AutonomousRunResult
+      try {
+        result = await this.performRun(world, char, options)
+      } catch (error) {
+        loggerOf(this.ctx).warn('World heartbeat execution failed: %s', String(error))
+        result = { ran: false, action: 'idle', reason: 'execution-error' }
+      }
+      this.store.recordHeartbeatRun({
+        id: `hb_${randomUUID().slice(0, 8)}`,
+        worldId: world.id,
+        presetId: char.presetId,
+        timestamp: options.now ?? started,
+        action: result.action,
+        reason: result.reason,
+        detail: result.event?.summary,
+        proactiveShared: result.proactiveShared,
+        ruminationBlocked: result.reason === 'rumination',
+        durationMs: Date.now() - started,
+        outcome:
+          result.reason === 'rumination'
+            ? 'blocked_rumination'
+            : result.reason?.endsWith('error')
+              ? 'failed'
+              : !result.ran
+                ? 'skipped'
+                : result.action === 'idle'
+                  ? 'idle'
+                  : 'executed'
+      })
+      return result
+    })().finally(() => this.running.delete(char.presetId))
+    this.running.set(char.presetId, task)
+    return task
+  }
+
+  private async performRun(
     world: WorldRecord,
     rawChar: WorldCharacter,
     options: { now?: number; force?: boolean; presetPersona?: string; customActionId?: string } = {}
@@ -116,8 +175,9 @@ export class AutonomousHeartbeat {
     const now = options.now ?? Date.now()
     const force = options.force === true
     const day = logicalDayKey(now, world.settings.dayStartHour)
-    const sleep = normalizeSleepInfo(rawChar.sleep)
-    const char: WorldCharacter = { ...rawChar, needs: normalizeNeeds(rawChar.needs), sleep }
+    const stored = this.store.characters.get(rawChar.presetId) ?? rawChar
+    const sleep = normalizeSleepInfo(stored.sleep)
+    const char: WorldCharacter = { ...stored, needs: normalizeNeeds(stored.needs), sleep }
 
     // HARD SLEEP LOCK: never run autonomous actions while asleep, even on manual trigger
     if (sleep.state === 'asleep' || char.activityKind === 'sleep') {
@@ -126,6 +186,9 @@ export class AutonomousHeartbeat {
     if (!force && world.settings.mode !== 'autonomous') {
       return { ran: false, action: 'idle', reason: 'mode-not-autonomous' }
     }
+    if (!force && isCharacterRecentlyActive(char, now)) return { ran: false, action: 'idle', reason: 'active-chat' }
+    if (!force && (await isResidentMuted(this.ctx, world, char, now)))
+      return { ran: false, action: 'idle', reason: 'muted' }
     const hour = new Date(now).getHours()
     if (!force && inHourWindow(hour, world.settings.quietHours)) {
       return { ran: false, action: 'idle', reason: 'quiet-hours' }
@@ -154,7 +217,25 @@ export class AutonomousHeartbeat {
     const charItems = [...this.store.items.values()]
       .filter((item) => item.ownerPresetId === char.presetId || item.roomId === char.homeRoomId)
       .slice(0, 8)
-    const recentEvents = this.store.events.filter((evt) => evt.presetId === char.presetId).slice(0, 6)
+    const recentEvents = this.store.events
+      .filter(
+        (evt) =>
+          evt.presetId === char.presetId &&
+          evt.createdAt >= now - (world.settings.antiRepetitionWindowDays ?? 4) * 86_400_000
+      )
+      .slice(0, 60)
+    const occasions = listOccurrencesInRange({
+      worldId: world.id,
+      entries: [...this.store.calendarEntries.values()],
+      schedules: [...this.store.schedules.values()],
+      todayKey: day,
+      fromDay: day,
+      toDay: addDaysToKey(day, world.settings.calendarLeadDays ?? 5),
+      presetId: char.presetId
+    })
+    const dayContext = dayContextFor(world, now, occasions)
+    const neighbors = [...this.store.characters.values()].filter((r) => r.presetId !== char.presetId)
+    const ownItems = charItems.filter((item) => item.ownerPresetId === char.presetId)
 
     const allTools = this.drivers.listAvailableTools()
     const toolAllowSet =
@@ -171,9 +252,10 @@ export class AutonomousHeartbeat {
     const canOrderDelivery =
       world.settings.allowAutonomousDelivery !== false && !char.activeDelivery && char.needs.hunger < 70
     const canBrowseGroups = world.settings.allowAutonomousGroupBrowse !== false
-    const groupDigests = canBrowseGroups
-      ? await this.drivers.readMultiGroupDigest(char.presetId, world.settings.browseChannels, 3)
-      : []
+    const groupPreview = canBrowseGroups
+      ? await exploreChannelsForResident(this.ctx, world, char, { advanceCursor: false, now })
+      : undefined
+    const groupDigests = groupPreview?.channels.map((ch) => ({ label: ch.label, snippets: [ch.snippet] })) ?? []
     const customActions = (world.settings.customHeartbeatActions ?? []).filter((a) => a.enabled)
     const forcedCustom = options.customActionId ? customActions.find((a) => a.id === options.customActionId) : undefined
     const memorySnippets = await this.drivers.readMemorySnippets(char.presetId, 4)
@@ -204,12 +286,22 @@ export class AutonomousHeartbeat {
           'reflect_memory',
           ...(!isNight ? ['outing_discovery (short daytime outing to bring back a keepsake/postcard)'] : []),
           'tidy_room',
+          'check_calendar (inspect real upcoming holidays and commitments)',
+          'continue_thread (make one small step in an ongoing hobby)',
+          ...(neighbors.length && ownItems.length
+            ? ['gift_neighbor (give an owned item using itemId and recipientPresetId)']
+            : []),
           ...customActions.map((a) => `custom_action[id=${a.id}] (${a.name}: ${a.prompt})`)
         ]
 
     const prompt = [
       `You are "${char.displayName}" living in "${world.name}". Current real clock: ${clock} (${isNight ? 'NIGHTTIME — do NOT mention sunshine/bright sun!' : 'daytime'}).`,
       options.presetPersona ? `Persona core:\n${options.presetPersona.slice(0, 600)}` : '',
+      `Today: ${dayContext.seasonLabel}, ${dayContext.theme.label}: ${dayContext.theme.summary}. Your own time matters; idle is valid and you need not entertain anyone.`,
+      formatBurnedTopicsHint(extractBurnedTopics(recentEvents.map((e) => ({ topic: e.title, body: e.content })))),
+      `Calendar:\n${formatCalendarPromptContext(occasions) || 'no commitments'}`,
+      `Threads: ${(char.storyThreads ?? []).map((t) => `${t.id}: ${t.title} ${t.progress}% ${t.lastStepNote ?? ''}`).join('; ') || 'start a small new hobby'}`,
+      `Gift recipients: ${neighbors.map((r) => `${r.presetId}:${r.displayName}`).join(', ')}; owned items: ${ownItems.map((i) => `${i.id}:${i.name}`).join(', ')}`,
       `Traits: ${char.personaProfile.traits.join(', ') || 'natural'}`,
       `Voice style: ${char.personaProfile.voiceHint}`,
       `Curiosity topics: ${char.personaProfile.curiosityTopics.join(', ')}`,
@@ -223,7 +315,10 @@ export class AutonomousHeartbeat {
         : '',
       memorySnippets.length > 0 ? `Recent memories from bookshelf:\n${memorySnippets.join('\n')}` : '',
       recentEvents.length > 0
-        ? `Recent life logs (avoid repeating!):\n${recentEvents.map((e) => `- ${e.summary}`).join('\n')}`
+        ? `Recent life logs (avoid repeating!):\n${recentEvents
+            .slice(0, 8)
+            .map((e) => `- ${e.summary}`)
+            .join('\n')}`
         : '',
       `Allowed autonomous actions:\n${allowedActions.map((a) => `- ${a}`).join('\n')}`,
       'Decide ONE authentic, time-appropriate, persona-faithful thing to do right now (or idle). Write all output in Simplified Chinese.'
@@ -280,12 +375,39 @@ export class AutonomousHeartbeat {
           write_diary: true,
           leave_note: true,
           reflect_memory: true,
-          tidy_room: true
+          tidy_room: true,
+          check_calendar: true,
+          continue_thread: true,
+          gift_neighbor:
+            neighbors.some((r) => r.presetId === decision.recipientPresetId) &&
+            ownItems.some((i) => i.id === decision.itemId)
         }[decision.action]
     if (!permitted) {
       loggerOf(this.ctx).debug('Autonomous action %s was not offered to %s', decision.action, char.presetId)
       return { ran: false, action: decision.action, reason: 'action-not-allowed' }
     }
+
+    const actionKey =
+      decision.action === 'explore_tool'
+        ? `${decision.action}:${decision.toolName}`
+        : decision.action === 'custom_action'
+          ? `${decision.action}:${decision.customActionId}`
+          : decision.action
+    if (
+      !force &&
+      now - (latest.actionCooldowns?.[actionKey] ?? 0) < Math.max(30, world.settings.autonomousIntervalMin * 2) * 60_000
+    )
+      return { ran: false, action: decision.action, reason: 'action-cooldown' }
+    if (
+      ['explore_tool', 'web_search', 'reflect_memory', 'outing_discovery', 'write_diary', 'draw_sketch'].includes(
+        decision.action
+      ) &&
+      isRuminating(
+        decision.queryOrTopic?.trim() || decision.title?.trim() || decision.content?.trim() || '',
+        recentEvents.filter((e) => e.kind !== 'schedule').map((e) => `${e.title} ${e.content}`)
+      )
+    )
+      return { ran: false, action: decision.action, reason: 'rumination' }
 
     const outcome = await this.executeDecision(
       world,
@@ -312,7 +434,9 @@ export class AutonomousHeartbeat {
       },
       now
     )
-    const shareText = decision.shareSummary?.trim() || outcome.event.summary
+    const shareText = ['browse_groups', 'check_calendar', 'continue_thread', 'gift_neighbor'].includes(decision.action)
+      ? outcome.event.content.slice(0, 400)
+      : decision.shareSummary?.trim() || outcome.event.summary
     const salience = Math.max(0, Math.min(1, decision.salience ?? 0.5))
     const pendingShares = appendPendingShare(current.pendingShares, {
       id: `share_${randomUUID().slice(0, 6)}`,
@@ -336,7 +460,9 @@ export class AutonomousHeartbeat {
       needs,
       thoughts,
       mood: deriveMoodLabel(needs, thoughts, now, currentSleep),
-      pendingShares
+      pendingShares,
+      actionCooldowns: { ...current.actionCooldowns, [actionKey]: now },
+      recentActions: [decision.action, ...(current.recentActions ?? [])].slice(0, 10)
     }
     await this.store.saveCharacter(nextChar)
     await this.store.appendEvent(outcome.event)
@@ -352,15 +478,30 @@ export class AutonomousHeartbeat {
       })
     }
 
-    if (world.settings.allowProactiveShare && salience >= 0.85 && !inHourWindow(hour, world.settings.quietHours)) {
-      await this.tryProactiveShare(nextChar, shareText)
+    let proactiveShared = false
+    if (
+      world.settings.allowProactiveShare &&
+      salience >= 0.85 &&
+      currentSleep.state !== 'asleep' &&
+      !inHourWindow(hour, world.settings.quietHours) &&
+      !isCharacterRecentlyActive(nextChar, now) &&
+      !(await isResidentMuted(this.ctx, world, nextChar, now)) &&
+      now - (nextChar.lastProactiveShareAt ?? 0) >= (world.settings.proactiveCooldownMin ?? 120) * 60_000
+    ) {
+      proactiveShared = await this.tryProactiveShare(nextChar, shareText)
+      if (proactiveShared)
+        await this.store.saveCharacter({
+          ...(this.store.characters.get(char.presetId) ?? nextChar),
+          lastProactiveShareAt: now
+        })
     }
 
     return {
       ran: true,
       action: decision.action,
       event: outcome.event,
-      item: outcome.item
+      item: outcome.item,
+      proactiveShared
     }
   }
 
@@ -438,10 +579,93 @@ export class AutonomousHeartbeat {
       }
     }
 
+    if (
+      decision.action === 'check_calendar' ||
+      decision.action === 'continue_thread' ||
+      decision.action === 'gift_neighbor'
+    ) {
+      const latest = this.store.characters.get(char.presetId) ?? char
+      let title = '翻看了日历'
+      let content = ''
+      let kind: WorldEvent['kind'] = 'calendar'
+      let partnerPresetId: string | undefined
+      if (decision.action === 'check_calendar') {
+        const occurrences = listOccurrencesInRange({
+          worldId: world.id,
+          entries: [...this.store.calendarEntries.values()],
+          schedules: [...this.store.schedules.values()],
+          todayKey: day,
+          fromDay: day,
+          toDay: addDaysToKey(day, world.settings.calendarLeadDays ?? 5),
+          presetId: char.presetId
+        })
+        content = formatCalendarPromptContext(occurrences) || '最近没有约定，可以留一点空白给自己。'
+      } else if (decision.action === 'continue_thread') {
+        const step = advanceStoryThread(latest.storyThreads ?? [], latest, now)
+        await this.store.saveCharacter({ ...latest, storyThreads: step.threads })
+        title = step.updated.title
+        content = step.updated.lastStepNote ?? title
+        kind = step.completedNow ? 'milestone' : 'thread_progress'
+      } else {
+        const item = this.store.items.get(decision.itemId ?? '')
+        const recipient = this.store.characters.get(decision.recipientPresetId ?? '')
+        if (!item || !recipient || item.ownerPresetId !== char.presetId || recipient.presetId === char.presetId)
+          throw new Error('Invalid gift ownership')
+        await this.store.saveItem({
+          ...item,
+          ownerPresetId: recipient.presetId,
+          roomId: recipient.homeRoomId,
+          objectId: undefined,
+          giftedBy: char.displayName
+        })
+        const needs = applyNeedEffects(recipient.needs, { social: 10, mood: 12 }, 25)
+        await this.store.saveCharacter({
+          ...recipient,
+          needs,
+          mood: deriveMoodLabel(needs, recipient.thoughts, now, recipient.sleep)
+        })
+        title = `送给${recipient.displayName}「${item.name}」`
+        content = item.description
+        kind = 'gift_exchange'
+        partnerPresetId = recipient.presetId
+      }
+      return {
+        targetObject: decision.action === 'check_calendar' ? findObject('calendar') : undefined,
+        activityLabel: title.slice(0, 24),
+        thoughtCategory:
+          decision.action === 'continue_thread' ? 'hobby' : decision.action === 'gift_neighbor' ? 'gift' : 'calendar',
+        needDelta: { mood: 8, curiosity: 8 },
+        event: {
+          id: `evt_${randomUUID().slice(0, 8)}`,
+          worldId: world.id,
+          presetId: char.presetId,
+          partnerPresetId,
+          roomId: latest.currentRoomId,
+          kind,
+          title,
+          content,
+          summary: title,
+          day,
+          createdAt: now
+        }
+      }
+    }
+
     if (decision.action === 'browse_groups') {
       const phone = findObject('phone') ?? findObject('computer')
-      const title = decision.title?.trim() || '偷偷刷了一圈群聊'
-      const content = decision.content?.trim() || '滑了滑几个群里的聊天记录，默默吃了个瓜。'
+      const explored = await exploreChannelsForResident(
+        this.ctx,
+        world,
+        this.store.characters.get(char.presetId) ?? char,
+        { now }
+      )
+      const latest = this.store.characters.get(char.presetId) ?? char
+      await this.store.saveCharacter({
+        ...latest,
+        channelCursors: { ...latest.channelCursors, ...explored.updatedCursors }
+      })
+      const content = explored.summaryText
+      const title = explored.totalUnread ? `群聊见闻（${explored.totalUnread}条未读）` : '群聊没有新消息'
       return {
         targetObject: phone,
         objectStatePatch: {
@@ -813,22 +1037,26 @@ export class AutonomousHeartbeat {
     }
   }
 
-  private async tryProactiveShare(char: WorldCharacter, summary: string): Promise<void> {
+  private async tryProactiveShare(char: WorldCharacter, summary: string): Promise<boolean> {
     const chat = this.ctx.get('chat')
-    if (!chat) return
+    if (!chat) return false
     try {
       for await (const place of chat.places({
         ns: 'chat.preset',
         where: (value) => value?.preset === char.presetId
       })) {
+        if (place.identity.isDirect !== true) continue
+        const character = this.ctx.get('chatluna:character')
+        if (character && character.muteUntil(chat.binding(place.identity).conversationKey) > Date.now()) continue
         await chat.wake(place.identity, {
           reason: `world-share: ${summary}`,
           by: 'character-world'
         })
-        break
+        return true
       }
     } catch (error) {
       loggerOf(this.ctx).debug('Proactive world share skipped for %s: %s', char.presetId, String(error))
     }
+    return false
   }
 }

@@ -3,6 +3,9 @@ import type {} from '@cordisjs/database'
 import { normalizeNeeds, normalizeSleepInfo } from './needs'
 import {
   DEFAULT_WORLD_SETTINGS,
+  type HeartbeatRunRecord,
+  type WorldAnalyticsSummary,
+  type WorldCalendarEntry,
   type WorldCharacter,
   type WorldDeliveryOrder,
   type WorldEvent,
@@ -11,7 +14,8 @@ import {
   type WorldRecord,
   type WorldRelation,
   type WorldRoom,
-  type WorldScheduleRecord
+  type WorldScheduleRecord,
+  type WorldTimelineFilter
 } from './types'
 
 declare module '@cordisjs/database' {
@@ -24,6 +28,7 @@ declare module '@cordisjs/database' {
     chatluna_world_schedule: WorldScheduleRecord
     chatluna_world_event: WorldEvent
     chatluna_world_relation: WorldRelation
+    chatluna_world_calendar: WorldCalendarEntry
   }
 }
 
@@ -118,7 +123,14 @@ export function defineWorldTables(ctx: Context): void {
       lastTickAt: 'double',
       lastAutonomousAt: 'double',
       dailyLlmCalls: 'integer',
-      dailyLlmDay: 'string(16)'
+      dailyLlmDay: 'string(16)',
+      storyThreads: 'json',
+      channelCursors: 'json',
+      actionCooldowns: 'json',
+      recentActions: 'json',
+      lastDream: 'json',
+      muted: 'boolean',
+      lastProactiveShareAt: 'double'
     },
     { primary: 'id', indexes: ['worldId', 'presetId'] }
   )
@@ -149,6 +161,7 @@ export function defineWorldTables(ctx: Context): void {
       presetId: 'string(128)',
       day: 'string(16)',
       blocks: 'json',
+      calendarBaseBlocks: 'json',
       changes: 'json',
       pending: 'json',
       source: 'string(32)',
@@ -189,11 +202,33 @@ export function defineWorldTables(ctx: Context): void {
     },
     { primary: 'id', indexes: ['worldId'] }
   )
+  model.extend(
+    'chatluna_world_calendar',
+    {
+      id: 'string(64)',
+      worldId: 'string(64)',
+      presetId: 'string(128)',
+      title: 'string(160)',
+      description: 'text',
+      kind: 'string(32)',
+      date: 'string(16)',
+      time: 'string(16)',
+      endTime: 'string(16)',
+      recurrence: 'string(16)',
+      tags: 'json',
+      source: 'string(24)',
+      completed: 'boolean',
+      createdAt: 'double',
+      updatedAt: 'double'
+    },
+    { primary: 'id', indexes: ['worldId', 'presetId', 'date'] }
+  )
 }
 
 const MAX_EVENTS_IN_MEMORY = 400
+const MAX_HEARTBEAT_LOG = 80
 const ROUTINE_EVENT_RETENTION_MS = 30 * 24 * 3_600_000
-/** Everyday noise; diaries, sketches, gifts, discoveries and encounters are kept for good. */
+/** Everyday noise; diaries, sketches, gifts, discoveries, dreams, calendar milestones and encounters are kept for good. */
 const ROUTINE_EVENT_KINDS: WorldEvent['kind'][] = [
   'activity',
   'schedule',
@@ -201,7 +236,9 @@ const ROUTINE_EVENT_KINDS: WorldEvent['kind'][] = [
   'meal',
   'delivery',
   'wakeup',
-  'plan'
+  'plan',
+  'schedule_fire',
+  'channel_pulse'
 ]
 
 interface WorldRows {
@@ -213,6 +250,7 @@ interface WorldRows {
   chatluna_world_schedule: WorldScheduleRecord
   chatluna_world_event: WorldEvent
   chatluna_world_relation: WorldRelation
+  chatluna_world_calendar: WorldCalendarEntry
 }
 const DELIVERY_STATUSES = new Set(['ordered', 'arrived', 'eating'])
 
@@ -232,7 +270,9 @@ export class WorldStore {
   readonly items = new Map<string, WorldItem>()
   readonly schedules = new Map<string, WorldScheduleRecord>()
   readonly relations = new Map<string, WorldRelation>()
+  readonly calendarEntries = new Map<string, WorldCalendarEntry>()
   events: WorldEvent[] = []
+  heartbeatLog: HeartbeatRunRecord[] = []
   private loaded = false
   private batchDepth = 0
   private readonly dirty = new Map<keyof WorldRows, Map<string, WorldRows[keyof WorldRows]>>()
@@ -314,13 +354,14 @@ export class WorldStore {
       settings: { ...DEFAULT_WORLD_SETTINGS, ...primary.settings }
     }
     const worldId = primary.id
-    const [rooms, objects, characters, items, schedules, relations, events] = await Promise.all([
+    const [rooms, objects, characters, items, schedules, relations, calendar, events] = await Promise.all([
       db.get('chatluna_world_room', { worldId }),
       db.get('chatluna_world_object', { worldId }),
       db.get('chatluna_world_character', { worldId }),
       db.get('chatluna_world_item', { worldId }),
       db.get('chatluna_world_schedule', { worldId }),
       db.get('chatluna_world_relation', { worldId }),
+      db.get('chatluna_world_calendar', { worldId }),
       db.get('chatluna_world_event', { worldId }, { sort: { createdAt: 'desc' }, limit: MAX_EVENTS_IN_MEMORY })
     ])
     this.rooms.clear()
@@ -342,6 +383,8 @@ export class WorldStore {
     for (const schedule of schedules) this.schedules.set(schedule.id, schedule)
     this.relations.clear()
     for (const rel of relations) this.relations.set(rel.id, rel)
+    this.calendarEntries.clear()
+    for (const entry of calendar) this.calendarEntries.set(entry.id, entry)
     this.events = events
     this.loaded = true
   }
@@ -371,7 +414,8 @@ export class WorldStore {
         db.remove('chatluna_world_item', { worldId: prevId }),
         db.remove('chatluna_world_schedule', { worldId: prevId }),
         db.remove('chatluna_world_event', { worldId: prevId }),
-        db.remove('chatluna_world_relation', { worldId: prevId })
+        db.remove('chatluna_world_relation', { worldId: prevId }),
+        db.remove('chatluna_world_calendar', { worldId: prevId })
       ])
     }
     this.world = data.world
@@ -386,7 +430,9 @@ export class WorldStore {
     this.schedules.clear()
     this.relations.clear()
     for (const rel of data.relations) this.relations.set(rel.id, rel)
+    this.calendarEntries.clear()
     this.events = []
+    this.heartbeatLog = []
     this.loaded = true
 
     if (db) {
@@ -458,11 +504,15 @@ export class WorldStore {
     await this.persist('chatluna_world_schedule', record)
   }
 
-  async pruneOldSchedules(keepDays: readonly string[]): Promise<void> {
+  async pruneOldSchedules(keepDays: readonly string[], preserveFutureFromDay?: string): Promise<void> {
     const keep = new Set(keepDays)
     const removeIds: string[] = []
     for (const [id, record] of this.schedules) {
-      if (!keep.has(record.day)) {
+      if (
+        !keep.has(record.day) &&
+        (!preserveFutureFromDay ||
+          (record.day < preserveFutureFromDay && !record.pending.some((plan) => plan.day >= preserveFutureFromDay)))
+      ) {
         this.schedules.delete(id)
         removeIds.push(id)
       }
@@ -470,6 +520,107 @@ export class WorldStore {
     const db = this.ctx.get('database')
     if (db && removeIds.length > 0) {
       await db.remove('chatluna_world_schedule', { id: { $in: removeIds } })
+    }
+  }
+
+  async saveCalendarEntry(entry: WorldCalendarEntry): Promise<void> {
+    this.calendarEntries.set(entry.id, entry)
+    await this.persist('chatluna_world_calendar', entry)
+  }
+
+  async deleteCalendarEntry(entryId: string): Promise<void> {
+    this.calendarEntries.delete(entryId)
+    this.dirty.get('chatluna_world_calendar')?.delete(entryId)
+    const db = this.ctx.get('database')
+    if (db) await db.remove('chatluna_world_calendar', { id: entryId })
+  }
+
+  recordHeartbeatRun(entry: HeartbeatRunRecord): void {
+    this.heartbeatLog.unshift(entry)
+    if (this.heartbeatLog.length > MAX_HEARTBEAT_LOG) {
+      this.heartbeatLog = this.heartbeatLog.slice(0, MAX_HEARTBEAT_LOG)
+    }
+  }
+
+  queryEvents(filter: WorldTimelineFilter = {}): WorldEvent[] {
+    const kindSet = filter.kinds?.length ? new Set(filter.kinds) : undefined
+    const search = filter.search?.trim().toLowerCase()
+    const filtered = this.events.filter((ev) => {
+      if (filter.presetId && ev.presetId !== filter.presetId && ev.partnerPresetId !== filter.presetId) return false
+      if (filter.kind && ev.kind !== filter.kind) return false
+      if (kindSet && !kindSet.has(ev.kind)) return false
+      if (filter.day && ev.day !== filter.day) return false
+      if (filter.fromDay && ev.day < filter.fromDay) return false
+      if (filter.toDay && ev.day > filter.toDay) return false
+      if (filter.roomId && ev.roomId !== filter.roomId) return false
+      if (search) {
+        const hay = `${ev.title} ${ev.summary} ${ev.content}`.toLowerCase()
+        if (!hay.includes(search)) return false
+      }
+      return true
+    })
+    const offset = Math.max(0, Math.floor(filter.offset ?? 0))
+    const limit = Math.max(1, Math.min(200, Math.floor(filter.limit ?? 80)))
+    return filtered.slice(offset, offset + limit)
+  }
+
+  computeAnalytics(now: number, upcomingCalendarCount: number, windowDays = 7): WorldAnalyticsSummary {
+    const cutoff = now - windowDays * 86_400_000
+    const recent = this.events.filter((e) => e.createdAt >= cutoff && e.createdAt <= now)
+    const eventsByKind: Record<string, number> = {}
+    const days = new Set<string>()
+    const activityTitles = new Set<string>()
+    let activityTotal = 0
+    let groupLurkCount = 0
+
+    for (const ev of recent) {
+      eventsByKind[ev.kind] = (eventsByKind[ev.kind] ?? 0) + 1
+      days.add(ev.day)
+      if (ev.kind === 'activity' || ev.kind === 'discovery' || ev.kind === 'diary' || ev.kind === 'search') {
+        activityTotal += 1
+        activityTitles.add(ev.title.trim())
+      }
+      if (ev.kind === 'group_lurk' || ev.kind === 'channel_pulse') groupLurkCount += 1
+    }
+
+    const diversityScore =
+      activityTotal === 0 ? 100 : Math.round(Math.min(100, (activityTitles.size / activityTotal) * 100))
+
+    const recentHeartbeats = this.heartbeatLog.filter((h) => h.timestamp >= cutoff && h.timestamp <= now)
+    const executedHeartbeats = recentHeartbeats.filter((h) => h.outcome === 'executed' || h.outcome === 'idle').length
+    const heartbeatSuccessRate =
+      recentHeartbeats.length === 0 ? 100 : Math.round((executedHeartbeats / recentHeartbeats.length) * 100)
+
+    const residentSummaries = [...this.characters.values()].map((char) => {
+      const charActs = new Set(
+        recent
+          .filter(
+            (e) =>
+              e.presetId === char.presetId && (e.kind === 'activity' || e.kind === 'discovery' || e.kind === 'search')
+          )
+          .map((e) => e.title.trim())
+      )
+      return {
+        presetId: char.presetId,
+        displayName: char.displayName,
+        mood: char.mood,
+        activeThreads: (char.storyThreads ?? []).filter((t) => t.status === 'active').length,
+        recentUniqueActivities: charActs.size,
+        muted: char.muted === true
+      }
+    })
+
+    return {
+      windowDays,
+      totalEvents: recent.length,
+      eventsByKind,
+      activeDays: days.size,
+      diversityScore,
+      heartbeatRuns: recentHeartbeats.length,
+      heartbeatSuccessRate,
+      groupLurkCount,
+      calendarOccasionsUpcoming: upcomingCalendarCount,
+      residentSummaries
     }
   }
 

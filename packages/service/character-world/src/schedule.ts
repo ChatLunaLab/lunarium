@@ -6,12 +6,22 @@ import { Schema } from '@chatluna/schema'
 import type {} from '@chatluna/core'
 import { parseWindow } from '@chatluna/character'
 import { collectCharacterPresets } from './bootstrap'
+import {
+  addDaysToKey,
+  entryMatchesDay,
+  formatCalendarPromptContext,
+  listLiveScheduleJobs,
+  listOccurrencesInRange,
+  parsePlanDateSpec
+} from './calendar'
 import type { WorldStore } from './database'
 import type { ObjectDriverRegistry } from './drivers'
 import { createRng, hashSeed, logicalDayKey, parseClockMinutes } from './needs'
+import { dayContextFor, extractBurnedTopics, formatBurnedTopicsHint, pickVariedDish } from './novelty'
 import { eventSummaryFor } from './recall'
 import type {
   ActivityKind,
+  CalendarOccurrence,
   WorldCharacter,
   WorldPendingPlan,
   WorldRecord,
@@ -169,7 +179,7 @@ export class ScheduleManager {
     }
   }
 
-  /** Apply a live `<plan>` or tool schedule adjustment for today or tomorrow. */
+  /** Apply a live `<plan>` or tool schedule adjustment for today or any future date. */
   async applyPlan(
     world: WorldRecord,
     char: WorldCharacter,
@@ -188,12 +198,19 @@ export class ScheduleManager {
       return { ok: false, message: `今天日程已调整达到上限（${MAX_DAILY_PLAN_CHANGES} 次）。` }
     }
 
-    const trimmedAt = input.at.trim()
-    const isTomorrow = /^tomorrow\s+/i.test(trimmedAt)
-    const rangeText = trimmedAt.replace(/^tomorrow\s+/i, '').trim()
+    const parsedDate = parsePlanDateSpec(input.at, today)
+    const targetDay = parsedDate.day
+    if (targetDay < today) {
+      return { ok: false, message: `不能为过去的日期（${targetDay}）安排新日程。` }
+    }
+
+    const rangeText = parsedDate.timeSpec
     const match = /^(\d{1,2}:\d{2})\s*[-~–]\s*(\d{1,2}:\d{2})$/.exec(rangeText)
     if (!match) {
-      return { ok: false, message: `时间格式需要为 HH:mm-HH:mm（或 tomorrow HH:mm-HH:mm），收到：${input.at}` }
+      return {
+        ok: false,
+        message: `时间格式需要为 HH:mm-HH:mm（可前缀 tomorrow / 后天 / +3d / YYYY-MM-DD），收到：${input.at}`
+      }
     }
     const start = normalizeClock(match[1]!)
     const end = normalizeClock(match[2]!)
@@ -203,11 +220,11 @@ export class ScheduleManager {
     const kind: ActivityKind = input.kind ?? 'free'
     const activity = input.activity.trim().slice(0, 24)
     const mood = input.mood?.trim().slice(0, 20)
+    if (!activity || start === end) return { ok: false, message: '安排内容和非零时间段不能为空' }
 
-    if (isTomorrow) {
-      const tomorrow = logicalDayKey(now + 24 * 3_600_000, world.settings.dayStartHour)
+    if (targetDay > today) {
       const pendingEntry: WorldPendingPlan = {
-        day: tomorrow,
+        day: targetDay,
         start,
         end,
         kind,
@@ -215,16 +232,34 @@ export class ScheduleManager {
         ...(mood ? { mood } : {}),
         source: input.source
       }
+      const tomorrow = addDaysToKey(today, 1)
+      const dayLabel = targetDay === tomorrow ? '明天' : targetDay
       const updated: WorldScheduleRecord = {
         ...record,
         pending: [...record.pending, pendingEntry],
         changes: [
           ...record.changes,
-          { at: now, source: input.source, summary: `约定明天 ${start}-${end}：${activity}` }
+          { at: now, source: input.source, summary: `约定 ${dayLabel} ${start}-${end}：${activity}` }
         ]
       }
       await this.store.saveSchedule(updated)
-      return { ok: true, message: `已记下明天 ${start}-${end} 的安排：${activity}`, record: updated }
+      await this.store.saveCalendarEntry({
+        id: `cal_${randomUUID().slice(0, 8)}`,
+        worldId: world.id,
+        presetId: char.presetId,
+        title: activity,
+        description: `来自${input.source}的日程约定`,
+        kind: 'plan',
+        date: targetDay,
+        time: start,
+        endTime: end,
+        recurrence: 'none',
+        tags: [kind],
+        source: input.source === 'webui' ? 'user' : 'chat',
+        createdAt: now,
+        updatedAt: now
+      })
+      return { ok: true, message: `已记下 ${dayLabel} ${start}-${end} 的安排：${activity}`, record: updated }
     }
 
     const originMin = world.settings.dayStartHour * 60
@@ -335,6 +370,9 @@ export class ScheduleManager {
     const updated: WorldScheduleRecord = {
       ...record,
       blocks: nextBlocks,
+      calendarBaseBlocks: record.calendarBaseBlocks
+        ? spliceScheduleBlock(record.calendarBaseBlocks, world.settings.dayStartHour * 60, nextBlock)
+        : undefined,
       changes: [
         ...record.changes,
         {
@@ -372,6 +410,9 @@ export class ScheduleManager {
     const updated: WorldScheduleRecord = {
       ...record,
       blocks: nextBlocks,
+      calendarBaseBlocks: record.calendarBaseBlocks
+        ? spliceScheduleBlock(record.calendarBaseBlocks, world.settings.dayStartHour * 60, nextBlock)
+        : undefined,
       changes: [
         ...record.changes,
         {
@@ -396,7 +437,18 @@ export class ScheduleManager {
     const key = this.store.scheduleKey(world.id, char.presetId, day)
     const yesterdayDay = logicalDayKey(now - 24 * 3_600_000, world.settings.dayStartHour)
     const yesterday = this.store.schedules.get(this.store.scheduleKey(world.id, char.presetId, yesterdayDay))
-    const pendingToday = (yesterday?.pending ?? []).filter((item) => item.day === day)
+    const pendingToday = this.collectPendingPlansForDay(world, char.presetId, day)
+    const leadDays = world.settings.calendarLeadDays ?? 5
+    const upcomingOccasions = listOccurrencesInRange({
+      worldId: world.id,
+      entries: [...this.store.calendarEntries.values()].filter((e) => e.worldId === world.id),
+      schedules: [...this.store.schedules.values()].filter((s) => s.worldId === world.id),
+      todayKey: day,
+      fromDay: day,
+      toDay: addDaysToKey(day, leadDays),
+      presetId: char.presetId
+    })
+    const todayOccasions = upcomingOccasions.filter((o) => o.daysAway === 0)
 
     // Always prefer LLM for daily schedule planning when a model is available (respecting idle-day anti-burn gate).
     // Background simulation ticks still follow `world.settings.mode` (`deterministic` / `hybrid` / `autonomous`).
@@ -408,12 +460,19 @@ export class ScheduleManager {
     const agreedToday = (this.store.schedules.get(key)?.changes ?? []).flatMap((c) => (c.plan ? [c.plan] : []))
     let blocks: WorldScheduleBlock[] | undefined
     if (allowLlm) {
-      const planned = await this.generateWithLlm(world, char, day, now, yesterday, [...pendingToday, ...agreedToday])
+      const planned = await this.generateWithLlm(
+        world,
+        char,
+        day,
+        now,
+        yesterday,
+        [...pendingToday, ...agreedToday],
+        upcomingOccasions
+      )
       blocks = planned && repairBlocks(planned, world.settings.dayStartHour)
       if (blocks && !hasPlausibleSleep(blocks, originMin)) blocks = undefined
       if (blocks) {
         this.failedAt.delete(key)
-        for (const plan of pendingToday) blocks = spliceScheduleBlock(blocks, originMin, blockOfPlan(plan))
       } else {
         this.failedAt.set(key, now)
         loggerOf(this.ctx).warn('No usable generated schedule for %s on %s', char.presetId, day)
@@ -425,7 +484,17 @@ export class ScheduleManager {
     if (existing && !blocks) return existing
 
     const source: WorldScheduleRecord['source'] = blocks ? 'generated' : allowLlm ? 'fallback' : 'deterministic'
-    blocks ??= generateDeterministicBlocks(world, char, day, pendingToday)
+    blocks ??= generateDeterministicBlocks(
+      world,
+      char,
+      day,
+      this.collectPendingPlansForDay(world, char.presetId, day, false),
+      todayOccasions
+    )
+    const calendarBaseBlocks = [...blocks]
+    for (const plan of this.collectPendingPlansForDay(world, char.presetId, day)) {
+      blocks = spliceScheduleBlock(blocks, originMin, blockOfPlan(plan))
+    }
     for (const change of existing?.changes ?? []) {
       if (change.plan) blocks = spliceScheduleBlock(blocks, originMin, change.plan)
     }
@@ -436,6 +505,7 @@ export class ScheduleManager {
       presetId: char.presetId,
       day,
       blocks,
+      calendarBaseBlocks,
       changes: existing?.changes ?? [],
       pending: existing?.pending ?? [],
       source,
@@ -443,26 +513,107 @@ export class ScheduleManager {
     }
     await this.store.saveSchedule(record)
 
-    // Keep last 7 days of schedules
+    // Keep last 7 days of schedules and preserve any future day plans
     const keepDays: string[] = []
     for (let offset = 0; offset < 7; offset += 1) {
       keepDays.push(logicalDayKey(now - offset * 24 * 3_600_000, world.settings.dayStartHour))
     }
-    await this.store.pruneOldSchedules(keepDays)
+    await this.store.pruneOldSchedules(keepDays, day)
 
+    const theme = dayContextFor(world, now).theme
     await this.store.appendEvent({
       id: `evt_${randomUUID().slice(0, 8)}`,
       worldId: world.id,
       presetId: char.presetId,
       roomId: char.homeRoomId,
       kind: 'schedule',
-      title: `${day} 每日日程已生成`,
+      title: `${day} 每日日程已生成（${theme.label}）`,
       content: blocks.map((b) => `${b.start}-${b.end} [${b.kind}] ${b.activity}（${b.mood}）`).join('\n'),
-      summary: `${blocks.length} 段日常安排（${source === 'generated' ? '模型规划' : '确定性作息'}）`,
+      summary: `${blocks.length} 段日常安排·主题「${theme.label}」（${source === 'generated' ? '模型规划' : '确定性作息'}）`,
       day,
       createdAt: now
     })
     return record
+  }
+
+  async syncCalendarPlans(world: WorldRecord, char: WorldCharacter, now: number): Promise<void> {
+    const record = await this.ensureToday(world, char, now)
+    const originMin = world.settings.dayStartHour * 60
+    const clock = new Date(now)
+    const relNow = (clock.getHours() * 60 + clock.getMinutes() - originMin + DAY_MIN) % DAY_MIN
+    const calendarBaseBlocks = record.calendarBaseBlocks ?? record.blocks
+    let planned = [...calendarBaseBlocks]
+    for (const plan of this.collectPendingPlansForDay(world, char.presetId, record.day)) {
+      planned = spliceScheduleBlock(planned, originMin, blockOfPlan(plan))
+    }
+    for (const change of record.changes) {
+      if (change.plan) planned = spliceScheduleBlock(planned, originMin, change.plan)
+    }
+    let blocks = [...record.blocks]
+    for (const block of planned) {
+      const [start, end] = relativeRange(block.start, block.end, originMin)
+      if (end <= relNow) continue
+      blocks = spliceScheduleBlock(blocks, originMin, {
+        ...block,
+        start: minutesToClock(originMin + Math.max(start, relNow))
+      })
+    }
+    await this.store.saveSchedule({ ...record, blocks, calendarBaseBlocks })
+  }
+
+  private collectPendingPlansForDay(
+    world: WorldRecord,
+    presetId: string,
+    day: string,
+    includeCalendar = true
+  ): WorldPendingPlan[] {
+    const out: WorldPendingPlan[] = []
+    const seen = new Set<string>()
+    for (const rec of this.store.schedules.values()) {
+      if (rec.worldId !== world.id || rec.presetId !== presetId) continue
+      for (const item of rec.pending) {
+        if (item.day !== day) continue
+        if (
+          !includeCalendar &&
+          [...this.store.calendarEntries.values()].some(
+            (entry) =>
+              entry.worldId === world.id &&
+              entry.presetId === presetId &&
+              entry.kind === 'plan' &&
+              entry.time === item.start &&
+              entry.endTime === item.end &&
+              entry.title === item.activity &&
+              entryMatchesDay(entry, day)
+          )
+        )
+          continue
+        const key = `${item.start}-${item.end}:${item.activity}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        out.push(item)
+      }
+    }
+    if (!includeCalendar) return out
+    for (const entry of this.store.calendarEntries.values()) {
+      if (entry.worldId !== world.id || entry.completed || entry.kind !== 'plan') continue
+      if (entry.presetId && entry.presetId !== presetId) continue
+      if (!entryMatchesDay(entry, day) || !entry.time || !entry.endTime) continue
+      const key = `${entry.time}-${entry.endTime}:${entry.title}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      const tagKind = entry.tags?.find(
+        (t): t is ActivityKind => t === 'sleep' || t === 'busy' || t === 'free' || t === 'outing'
+      )
+      out.push({
+        day,
+        start: entry.time,
+        end: entry.endTime,
+        kind: tagKind ?? 'free',
+        activity: entry.title.slice(0, 24),
+        source: entry.source
+      })
+    }
+    return out
   }
 
   private async generateWithLlm(
@@ -471,7 +622,8 @@ export class ScheduleManager {
     day: string,
     now: number,
     yesterday: WorldScheduleRecord | undefined,
-    commitments: readonly Pick<WorldScheduleBlock, 'start' | 'end' | 'kind' | 'activity'>[]
+    commitments: readonly Pick<WorldScheduleBlock, 'start' | 'end' | 'kind' | 'activity'>[],
+    upcomingOccasions: readonly CalendarOccurrence[]
   ): Promise<WorldScheduleBlock[] | undefined> {
     const extract = this.ctx.get('chatluna:extract')
     if (!extract) return undefined
@@ -484,22 +636,60 @@ export class ScheduleManager {
       )
       .slice(0, 5)
       .map((evt) => `- ${eventSummaryFor(evt, char.presetId)}`)
-    const [memories, groups] = await Promise.all([
+    const [memories, groups, liveJobs] = await Promise.all([
       this.drivers.readMemorySnippets(char.presetId, 6),
       world.settings.allowAutonomousGroupBrowse === false
         ? []
-        : this.drivers.readMultiGroupDigest(char.presetId, world.settings.browseChannels, 3)
+        : this.drivers.readMultiGroupDigest(char.presetId, world.settings.browseChannels, 3),
+      listLiveScheduleJobs(this.ctx, char.presetId)
     ])
     const persona = collectCharacterPresets(this.ctx, new Set()).find((p) => p.id === char.presetId)?.persona
     const dayStartText = `${String(world.settings.dayStartHour).padStart(2, '0')}:00`
+    const dayCtx = dayContextFor(world, now)
+    const calendarBlock = formatCalendarPromptContext(upcomingOccasions, liveJobs)
+
+    // Multi-day anti-repetition: collect activities & topics from the last N days so every day feels genuinely new.
+    const windowDays = Math.max(1, world.settings.antiRepetitionWindowDays ?? 4)
+    const recentActivityTexts: string[] = []
+    for (let offset = 1; offset <= windowDays; offset += 1) {
+      const prevDay = addDaysToKey(day, -offset)
+      const prevSched = this.store.schedules.get(this.store.scheduleKey(world.id, char.presetId, prevDay))
+      if (prevSched) {
+        for (const b of prevSched.blocks) {
+          if (b.kind !== 'sleep') recentActivityTexts.push(`${b.activity} ${b.detail ?? ''}`)
+        }
+      }
+    }
+    for (const evt of this.store.events) {
+      if (evt.presetId !== char.presetId || evt.kind === 'schedule') continue
+      if (now - evt.createdAt > windowDays * 86_400_000) break
+      recentActivityTexts.push(evt.title)
+    }
+    const burnedTopics = extractBurnedTopics(
+      recentActivityTexts.map((topic) => ({ topic })),
+      8
+    )
+    const burnedHint = formatBurnedTopicsHint(burnedTopics)
+    const activeThreads = (char.storyThreads ?? [])
+      .filter((t) => t.status === 'active')
+      .slice(0, 2)
+      .map((t) => `- ${t.title}（进度 ${t.progress}%：${t.lastStepNote}）`)
 
     // Most important first: whatever does not fit is dropped from the end.
     const context = fitSections(
       [
-        `Plan today's (${day}, ${WEEKDAY_NAMES[weekdayOf(day)]}) daily schedule for character "${char.displayName}" living in "${world.name}".`,
+        `Plan today's (${day}, ${WEEKDAY_NAMES[weekdayOf(day)]}, ${dayCtx.seasonLabel}) daily schedule for character "${char.displayName}" living in "${world.name}".`,
+        `Today's theme: ${dayCtx.theme.label} — ${dayCtx.theme.summary}`,
         world.settings.customPrompt ? `User requirements: ${world.settings.customPrompt}` : '',
+        calendarBlock
+          ? `Calendar & upcoming occasions (weave today's special occasions naturally into the schedule):\n${calendarBlock}`
+          : '',
         commitments.length > 0
           ? `Must-honor commitments for today:\n${commitments.map((p) => `- ${p.start}-${p.end}: ${p.activity} (${p.kind})`).join('\n')}`
+          : '',
+        activeThreads.length > 0 ? `Ongoing personal threads:\n${activeThreads.join('\n')}` : '',
+        burnedHint
+          ? `Anti-repetition (DO NOT repeat these exact activities/topics from the last ${windowDays} days):\n${burnedHint}`
           : '',
         persona ? `Persona core:\n${persona.slice(0, 800)}` : '',
         `Character traits: ${char.personaProfile.traits.join(', ') || 'cozy'}`,
@@ -519,13 +709,13 @@ export class ScheduleManager {
       ],
       MAX_PROMPT_CONTEXT_CHARS
     )
-    const prompt = `${context}\nReturn 5-7 non-overlapping blocks covering the full 24 hours starting from ${dayStartText} to ${dayStartText} next day. Include at least one sleep block close to the usual sleep window, realistic meal times (breakfast/lunch/dinner), and strictly respect day vs night (no moon-watching/stargazing in daytime, no sunbathing at night). Keep activity <= 20 chars, mood <= 12 chars.`
+    const prompt = `${context}\nReturn 5-7 non-overlapping blocks covering the full 24 hours starting from ${dayStartText} to ${dayStartText} next day. Include at least one sleep block close to the usual sleep window, realistic meal times (breakfast/lunch/dinner), reflect today's theme and any calendar occasions, avoid repeating recent days' routines, and strictly respect day vs night (no moon-watching/stargazing in daytime, no sunbathing at night). Keep activity <= 20 chars, mood <= 12 chars.`
 
     try {
       const result = await extract<LlmScheduleResult>(DailyScheduleSchema, {
         prompt,
         system:
-          'You create grounded, persona-faithful daily schedules for a living character world. Keep blocks continuous from dayStart to dayStart covering 24h with no gaps or overlaps.',
+          'You create grounded, varied, persona-faithful daily schedules for a living character world. Keep blocks continuous from dayStart to dayStart covering 24h with no gaps or overlaps.',
         model: world.settings.model || '@chat'
       })
       return result.blocks.map((block) => ({
@@ -543,13 +733,32 @@ export class ScheduleManager {
   }
 }
 
+const MORNING_VARIANTS = [
+  { activity: '起床泡杯热饮', mood: '刚醒有点懒', detail: '拉开窗帘看看今天的天气' },
+  { activity: '赖床听歌再洗漱', mood: '慵懒', detail: '伸个大懒腰慢慢开机' },
+  { activity: '晨间通风与早饭', mood: '神清气爽', detail: '顺便给窗台绿植浇点水' },
+  { activity: '泡咖啡翻翻日历', mood: '期待', detail: '看看今天有什么小计划' },
+  { activity: '做份简单早午餐', mood: '惬意', detail: '煎蛋配吐司闻起来很香' },
+  { activity: '晨光里拉伸发呆', mood: '平静', detail: '听着窗外动静慢慢清醒' }
+] as const
+
+const EVENING_VARIANTS = [
+  { activity: '刷手机写日记准备睡', mood: '平静' },
+  { activity: '窝被窝听播客放松', mood: '慵懒' },
+  { activity: '泡杯花茶复盘今天', mood: '安稳' },
+  { activity: '看看群聊写两行随笔', mood: '轻松' },
+  { activity: '调暗台灯听轻音乐', mood: '舒缓' }
+] as const
+
 export function generateDeterministicBlocks(
   world: WorldRecord,
   char: WorldCharacter,
   day: string,
-  pendingToday: readonly WorldPendingPlan[]
+  pendingToday: readonly WorldPendingPlan[],
+  todayOccasions: readonly CalendarOccurrence[] = []
 ): WorldScheduleBlock[] {
   const rng = createRng(hashSeed(world.id, char.presetId, day, 'schedule'))
+  const dayCtx = dayContextFor(world, new Date(`${day}T12:00:00`).getTime())
   const sleep = char.personaProfile.sleepWindow ? parseWindow(char.personaProfile.sleepWindow) : undefined
   const wakeMin = sleep ? sleep.end : Math.max(world.settings.dayStartHour * 60, 7 * 60 + 30)
   const sleepMin = sleep ? sleep.start : 23 * 60 + 30
@@ -572,9 +781,26 @@ export function generateDeterministicBlocks(
     const window = parseWindow(source)
     return window !== undefined && (window.days.length === 0 || window.days.includes(weekday))
   })
-  const goesOut = rng() > 0.55
+  const specialOccasion = todayOccasions.find((o) => o.kind !== 'plan')
+  const goesOut = specialOccasion?.kind === 'holiday' ? rng() > 0.35 : rng() > 0.5
   const originMin = world.settings.dayStartHour * 60
   const dayStartClock = minutesToClock(originMin)
+
+  const morning = MORNING_VARIANTS[Math.floor(rng() * MORNING_VARIANTS.length)]!
+  const lunchDish = pickVariedDish({
+    mealWindow: 'lunch',
+    season: dayCtx.season,
+    weather: world.weather,
+    recentDishNames: [],
+    seed: hashSeed(world.id, char.presetId, day, 'lunch')
+  })
+  const evening = EVENING_VARIANTS[Math.floor(rng() * EVENING_VARIANTS.length)]!
+
+  const afternoonActivity = specialOccasion
+    ? `庆祝${specialOccasion.title}`.slice(0, 20)
+    : goesOut
+      ? `去${outing}`.slice(0, 20)
+      : `${dayCtx.theme.label}·宅家消遣`.slice(0, 20)
 
   // Lay out a day spent awake, then let sleep cut into it, so late risers and night owls come out right too.
   const awake: WorldScheduleBlock[] = [
@@ -582,34 +808,47 @@ export function generateDeterministicBlocks(
       start: '05:00',
       end: '10:00',
       kind: 'free',
-      activity: '起床泡热饮',
-      mood: '刚醒有点懒',
-      detail: '拉开窗帘看看今天的天气'
+      activity: morning.activity,
+      mood: morning.mood,
+      detail: morning.detail
     },
     {
       start: '10:00',
       end: '12:30',
       kind: busyToday ? 'busy' : 'free',
-      activity: `沉浸在${interest}`,
+      activity: `沉浸在${interest}`.slice(0, 20),
       mood: '专注',
-      detail: char.personaProfile.customRoutines[0] ?? '整理桌子和手头的事'
+      detail: char.personaProfile.customRoutines[0] ?? dayCtx.theme.summary
     },
-    { start: '12:30', end: '14:30', kind: 'free', activity: '午饭与午休', mood: '惬意' },
+    {
+      start: '12:30',
+      end: '14:30',
+      kind: 'free',
+      activity: `吃${lunchDish.dish}午休`.slice(0, 20),
+      mood: '惬意',
+      detail: lunchDish.shop
+    },
     {
       start: '14:30',
       end: '18:00',
       kind: goesOut ? 'outing' : 'free',
-      activity: goesOut ? `去${outing}` : '屋里自由消遣',
-      mood: '轻松',
-      detail: '顺便看看室友在忙什么'
+      activity: afternoonActivity,
+      mood: specialOccasion ? '期待' : '轻松',
+      detail: specialOccasion?.description ?? '顺便看看室友在忙什么'
     },
-    { start: '18:00', end: '21:30', kind: 'free', activity: '晚饭与晚间放松', mood: '开心' },
+    {
+      start: '18:00',
+      end: '21:30',
+      kind: 'free',
+      activity: specialOccasion ? `${specialOccasion.title}晚间小聚`.slice(0, 20) : '晚饭与晚间放松',
+      mood: '开心'
+    },
     {
       start: '21:30',
       end: '05:00',
       kind: 'free',
-      activity: nocturnalInterests.length > 0 ? `夜间${eveningInterest}与写日记` : '刷手机写日记准备睡',
-      mood: '平静'
+      activity: nocturnalInterests.length > 0 ? `夜间${eveningInterest}与写日记`.slice(0, 20) : evening.activity,
+      mood: evening.mood
     }
   ]
 

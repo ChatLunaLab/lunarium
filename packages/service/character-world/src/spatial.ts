@@ -1,3 +1,9 @@
+import type { Agent } from '@chatluna/agent'
+import type {} from '@chatluna/schedule'
+import type {} from '@chatluna/chat-observer'
+import type {} from '@chatluna/character'
+import type {} from '@chatluna/engine'
+import { collectBoundChannelKeys } from './groups'
 import { randomUUID } from 'node:crypto'
 import type { Context, Disposable } from 'cordis'
 import type {} from '@chatluna/chat'
@@ -23,6 +29,7 @@ import type {
  * onto physical Smart Objects inside each resident's room so the world reflects real usage automatically.
  */
 export class SpatialObserver {
+  private readonly channelPulses = new Map<string, number>()
   private readonly adapters = new Map<string, WorldObjectAdapter>()
 
   constructor(
@@ -97,7 +104,13 @@ export class SpatialObserver {
       const mapped = mapToolToSpatial(toolName)
       if (!mapped) return
       detached(this.ctx, `world spatial tool ${toolName}`, async () => {
-        const char = this.resolvePrimaryOrMatchingResident(hook.input)
+        const agent = hook.agent as Agent | undefined
+        const presetId = agent ? (this.ctx.get('engines')?.presetOf(agent) ?? agent.options.presetId) : undefined
+        const char = presetId
+          ? this.store.characters.get(presetId)
+          : this.store.characters.size === 1
+            ? [...this.store.characters.values()][0]
+            : undefined
         if (!char) return
         const argHint = extractArgHint(hook.input)
         await this.recordPluginActivity({
@@ -118,6 +131,86 @@ export class SpatialObserver {
               }
             : {})
         })
+      })
+    })
+
+    this.ctx.on('chatluna/schedule-fire', ({ job, cause }) => {
+      detached(this.ctx, 'world schedule firing', async () => {
+        const char = job.target
+          ? this.resolveResidentForSession(job.target.identity)
+          : await this.resolveConversation(job.conversationKey)
+        if (!char) return
+        await this.recordPluginActivity({
+          char,
+          pluginKinds: ['calendar'],
+          eventKind: 'schedule_fire',
+          title: '定时任务触发',
+          content: job.action.kind === 'wake' ? job.action.reason : job.action.prompt.slice(0, 240),
+          summary: `定时任务 ${job.id} (${cause})`
+        })
+      })
+    })
+    this.ctx.on('chatluna/schedule-change', () => this.onNotify('spatial:schedule-change'))
+    this.ctx.on('chatluna/observed-settled', ({ conversationKey, message }) => {
+      if (message.self || message.recalled) return
+      detached(this.ctx, 'world observed channel pulse', async () => {
+        const world = this.store.world
+        if (!world || world.settings.allowGroupObserver === false) return
+        const bindings = await collectBoundChannelKeys(this.ctx, world, [...this.store.characters.keys()])
+        const binding = bindings.find((b) => b.conversationKey === conversationKey && !b.isDirect)
+        if (!binding) return
+        const key = `${binding.presetId}:${conversationKey}`
+        if (message.time - (this.channelPulses.get(key) ?? 0) < 5 * 60_000) return
+        this.channelPulses.set(key, message.time)
+        if (this.channelPulses.size > 80) this.channelPulses.delete(this.channelPulses.keys().next().value!)
+        const char = this.store.characters.get(binding.presetId)
+        if (char)
+          await this.recordPluginActivity({
+            char,
+            pluginKinds: ['phone'],
+            eventKind: 'channel_pulse',
+            title: '群聊有新动静',
+            content: `${binding.labelHint}有新的群聊消息。`,
+            summary: '绑定群聊有新动静，空闲时可以看看'
+          })
+      })
+    })
+    this.ctx.on('chatluna-character/status-change', ({ conversationKey, subject, scope, key, value }) => {
+      if (key !== 'mood' && key !== 'doing') return
+      detached(this.ctx, 'world character status change', async () => {
+        const char =
+          scope === 'person' ? this.store.characters.get(subject) : await this.resolveConversation(conversationKey)
+        if (!char || typeof value !== 'string' || normalizeSleeping(char)) return
+        const latest = this.store.characters.get(char.presetId) ?? char
+        await this.store.saveCharacter({
+          ...latest,
+          ...(key === 'mood' ? { mood: value.slice(0, 32) } : { activity: value.slice(0, 32) })
+        })
+        this.onNotify('spatial:status', char.presetId)
+      })
+    })
+    this.ctx.on('chatluna-character/mute', ({ conversationKey, until }) => {
+      detached(this.ctx, 'world character mute change', async () => {
+        const char = await this.resolveConversation(conversationKey)
+        if (char) {
+          await this.store.saveCharacter({
+            ...(this.store.characters.get(char.presetId) ?? char),
+            muted: until > Date.now()
+          })
+          this.onNotify('spatial:mute', char.presetId)
+        }
+      })
+    })
+    this.ctx.on('chat/conversation-deleted', ({ conversationKey }) => {
+      detached(this.ctx, 'world channel cursor cleanup', async () => {
+        for (const char of this.store.characters.values()) {
+          if (!char.channelCursors || !(conversationKey in char.channelCursors)) continue
+          const channelCursors = { ...char.channelCursors }
+          delete channelCursors[conversationKey]
+          this.channelPulses.delete(`${char.presetId}:${conversationKey}`)
+          await this.store.saveCharacter({ ...char, channelCursors })
+        }
+        this.onNotify('spatial:channel-deleted')
       })
     })
 
@@ -227,11 +320,19 @@ export class SpatialObserver {
         // fall through to first resident
       }
     }
-    return [...this.store.characters.values()][0]
+    return this.store.characters.size === 1 && !session ? [...this.store.characters.values()][0] : undefined
   }
 
-  private resolvePrimaryOrMatchingResident(_args: unknown): WorldCharacter | undefined {
-    return [...this.store.characters.values()][0]
+  private async resolveConversation(key?: string): Promise<WorldCharacter | undefined> {
+    const world = this.store.world
+    if (!world || !key) return undefined
+    const bindings = await collectBoundChannelKeys(
+      this.ctx,
+      { ...world, settings: { ...world.settings, browseChannels: [] } },
+      [...this.store.characters.keys()]
+    )
+    const binding = bindings.find((entry) => entry.conversationKey === key)
+    return binding ? this.store.characters.get(binding.presetId) : undefined
   }
 }
 
@@ -265,4 +366,8 @@ function extractArgHint(args: unknown): string {
     if (typeof val === 'string' && val.trim() !== '') return val.trim().slice(0, 120)
   }
   return ''
+}
+
+function normalizeSleeping(char: WorldCharacter): boolean {
+  return char.sleep?.state === 'asleep' || char.activityKind === 'sleep'
 }

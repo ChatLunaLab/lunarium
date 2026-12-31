@@ -3,6 +3,7 @@ import type {
   ActivityKind,
   AvailableToolSummary,
   BoundChannelSummary,
+  CharacterWorldService,
   ObjectDriverMode,
   ObjectObservation,
   PresetSummary,
@@ -21,7 +22,8 @@ import type {
   WorldScheduleRecord,
   WorldSettings,
   WorldSnapshot,
-  WorldTemplate
+  WorldTemplate,
+  WorldTimelineFilter
 } from 'chatluna-plugin-character-world'
 
 export interface CharacterWorldWebuiState {
@@ -117,11 +119,12 @@ declare module '@chatluna/ui-client/client' {
       readonly action: string
       readonly reason?: string
     }
-    'character-world.resident.wakeUp'(input: {
-      presetId: string
-      style?: WakeUpStyle
-      message?: string
-    }): { readonly ok: boolean; readonly message: string; readonly grumpiness: number; readonly sleep?: ResidentSleepInfo }
+    'character-world.resident.wakeUp'(input: { presetId: string; style?: WakeUpStyle; message?: string }): {
+      readonly ok: boolean
+      readonly message: string
+      readonly grumpiness: number
+      readonly sleep?: ResidentSleepInfo
+    }
     'character-world.resident.sleep'(input: { presetId: string }): { readonly ok: boolean; readonly message: string }
     'character-world.resident.rerollActivity'(input: { presetId: string }): {
       readonly ok: boolean
@@ -133,11 +136,10 @@ declare module '@chatluna/ui-client/client' {
       readonly order?: WorldDeliveryOrder
     }
     'character-world.schedule.regenerate'(input: { presetId: string; forceLlm?: boolean }): WorldScheduleRecord
-    'character-world.schedule.regenerateBlock'(input: {
-      presetId: string
-      blockIndex: number
-      forceLlm?: boolean
-    }): { readonly ok: boolean; readonly message: string }
+    'character-world.schedule.regenerateBlock'(input: { presetId: string; blockIndex: number; forceLlm?: boolean }): {
+      readonly ok: boolean
+      readonly message: string
+    }
     'character-world.schedule.updateBlock'(input: {
       presetId: string
       blockIndex: number
@@ -166,6 +168,48 @@ declare module '@chatluna/ui-client/client' {
     'character-world.item.delete'(input: { itemId: string }): { readonly ok: boolean }
     'character-world.resident.moveIn'(input: { presetId: string }): WorldCharacter
     'character-world.settings.update'(input: Partial<WorldSettings> | Record<string, unknown>): WorldRecord
+    'character-world.calendar.list'(input: { presetId?: string }): ReturnType<CharacterWorldService['calendarEntries']>
+    'character-world.calendar.month'(input: {
+      presetId?: string
+      month?: string
+    }): Awaited<ReturnType<CharacterWorldService['calendarMonth']>>
+    'character-world.calendar.create'(
+      input: Parameters<CharacterWorldService['upsertCalendar']>[0]
+    ): Awaited<ReturnType<CharacterWorldService['upsertCalendar']>>
+    'character-world.calendar.update'(input: {
+      id: string
+      patch: Parameters<CharacterWorldService['upsertCalendar']>[0]
+    }): Awaited<ReturnType<CharacterWorldService['upsertCalendar']>>
+    'character-world.calendar.delete'(input: { id: string }): { readonly ok: boolean }
+    'character-world.channels.list'(input: {
+      presetId?: string
+    }): Awaited<ReturnType<CharacterWorldService['listChannels']>>
+    'character-world.channels.explore'(input: {
+      presetId: string
+      conversationKey?: string
+    }): Awaited<ReturnType<CharacterWorldService['exploreGroups']>>
+    'character-world.item.use'(input: {
+      presetId: string
+      itemId: string
+    }): Awaited<ReturnType<CharacterWorldService['useItem']>>
+    'character-world.item.transfer'(input: { presetId: string; recipientPresetId: string; itemId: string }): WorldItem
+    'character-world.timeline.query'(input: WorldTimelineFilter): ReturnType<CharacterWorldService['timeline']>
+    'character-world.analytics.get'(input: { windowDays?: number }): ReturnType<CharacterWorldService['analytics']>
+    'character-world.heartbeat.log'(input: { presetId?: string }): ReturnType<CharacterWorldService['heartbeatLog']>
+    'character-world.resident.move'(input: {
+      presetId: string
+      roomId: string
+      note?: string
+    }): Awaited<ReturnType<CharacterWorldService['moveResident']>>
+    'character-world.resident.dream'(input: { presetId: string }): Awaited<ReturnType<CharacterWorldService['dream']>>
+    'character-world.thread.list'(input: { presetId: string }): ReturnType<CharacterWorldService['threads']>
+    'character-world.thread.upsert'(input: {
+      presetId: string
+      thread: Parameters<CharacterWorldService['upsertThread']>[1]
+    }): Awaited<ReturnType<CharacterWorldService['upsertThread']>>
+    'character-world.thread.progress'(input: {
+      presetId: string
+    }): Awaited<ReturnType<CharacterWorldService['progressThread']>>
     'character-world.weather.refresh'(input: Record<string, never>): {
       readonly ok: boolean
       readonly message: string
