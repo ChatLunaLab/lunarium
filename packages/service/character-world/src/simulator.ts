@@ -25,7 +25,29 @@ import {
   weatherLabelFor
 } from './needs'
 import { dayContextFor, pickVariedDish, pickVariedOutingArtifact, synthesizeDream } from './novelty'
-import { appendPendingShare } from './recall'
+import {
+  comfortNeeds,
+  hasUmbrella,
+  healIllness,
+  lifeOf,
+  maybeCatchCold,
+  PANTRY_FULL,
+  PANTRY_LOW,
+  pantryCost,
+  pantryOf,
+  pantryState,
+  pickOutfit,
+  pickTellable,
+  quarrels,
+  readyToReconcile,
+  sleepTargetMin,
+  strainNeeds,
+  summarizeWeek,
+  trackSleep,
+  weekKeyOf,
+  wellbeingBias
+} from './life'
+import { appendPendingShare, eventSummaryFor } from './recall'
 import type { ScheduleManager } from './schedule'
 import { fetchLocationWeather } from './weather'
 import type {
@@ -62,6 +84,11 @@ const MicroSceneSchema = Schema.object({
   summaryForB: Schema.string(),
   affinityDelta: Schema.number().description('-3 to +6'),
   sharedMemory: Schema.string().default('')
+})
+
+const RecapSchema = Schema.object({
+  recap: Schema.string().description('First-person look back at the week in Simplified Chinese, 2-4 sentences'),
+  insights: Schema.array(Schema.string()).description('1-3 short realisations that should shape next week')
 })
 
 interface MicroSceneResult {
@@ -158,6 +185,7 @@ export class WorldSimulator {
         )
         advancedCount += 1
       }
+      await this.recapWeek(activeWorld, presetId, now, options.allowSocialLlm ?? true)
     }
 
     // Co-living social encounters (only among awake, non-outing residents)
@@ -232,7 +260,23 @@ export class WorldSimulator {
 
     // 1. Decay/recover needs smoothly according to actual sleep vs awake state
     let needs = decayNeeds(char.needs, elapsedMin, hour, sleep.state === 'asleep' ? 'sleep' : char.activityKind)
-    char = { ...char, needs }
+    const asleep = sleep.state === 'asleep'
+    let life = trackSleep(lifeOf(char), sleepTargetMin(char), day, asleep, elapsedMin)
+    needs = strainNeeds(needs, life, asleep, elapsedMin)
+    const wasIll = life.illness
+    life = healIllness(life, now, asleep, elapsedMin)
+    if (wasIll && !life.illness && !silentCatchUp) {
+      await this.logHealth(
+        world,
+        char,
+        `${wasIll.label}好了`,
+        `${char.displayName}的${wasIll.label}好了，精神恢复了不少。`,
+        now
+      )
+    }
+    if (!asleep && !inSleepBlock && life.outfit?.day !== day)
+      life = { ...life, outfit: this.dressFor(world, char, day, now) }
+    char = { ...char, needs, life }
 
     // 2. Progress any active food delivery first (even while asleep, courier still arrives at front door)
     const deliveryResult = await this.progressDelivery(world, char, now, day, silentCatchUp, options.forceStep === true)
@@ -455,12 +499,14 @@ export class WorldSimulator {
 
     const { room, obj, affordance } = choice
     const [minDur, maxDur] = affordance.durationRangeMin
+    const isOuting = affordance.activityKind === 'outing'
     const durationMin = Math.round(minDur + rng() * Math.max(5, maxDur - minDur))
 
     // Apply modest immediate effect (scaled gently so needs don't snap to 100 in 1 second)
     needs = applyNeedEffects(needs, affordance.needEffects, Math.min(25, durationMin * 0.6))
     const dayCtx = dayContextFor(world, now)
     await this.touchObject(world, obj, char, affordance, now)
+    const groceries = isOuting && (await this.restockPantry())
 
     const roomItems = [...this.store.items.values()].filter(
       (item) => item.roomId === room.id || item.ownerPresetId === char.presetId
@@ -514,7 +560,9 @@ export class WorldSimulator {
         ? `等外卖：${activeDelivery.dish}`
         : blockInfo && blockInfo.current.kind === 'busy'
           ? blockInfo.current.activity
-          : affordance.label
+          : blockInfo?.current.companion
+            ? blockInfo.current.activity
+            : affordance.label
     const activityKind = affordance.activityKind === 'sleep' ? 'free' : affordance.activityKind
 
     let thoughts = char.thoughts
@@ -548,8 +596,30 @@ export class WorldSimulator {
       )
     }
 
+    if (groceries) detail = `${detail} 顺路买了些菜，把冰箱重新塞满了。`
+
+    // Going out in the rain; time nobody watched is not used to make someone ill.
+    if (isOuting && !silentCatchUp && world.settings.allowIllness !== false) {
+      const illness = maybeCatchCold(life, {
+        seed: hashSeed(world.id, char.presetId, now, 'cold'),
+        weather: world.weather,
+        hasUmbrella: hasUmbrella(this.store.items.values(), char.presetId),
+        now
+      })
+      if (illness) {
+        char = { ...char, life: { ...life, illness } }
+        pendingShares = appendPendingShare(pendingShares, {
+          id: `share_${randomUUID().slice(0, 6)}`,
+          summary: `${illness.cause}，好像${illness.label}了`,
+          salience: 0.7,
+          createdAt: now
+        })
+        await this.logHealth(world, char, illness.label, `${char.displayName}${illness.cause}，开始打喷嚏了。`, now)
+      }
+    }
+
     // Travel-Frog style outing discovery
-    if (affordance.activityKind === 'outing' && rng() < 0.45) {
+    if (isOuting && rng() < 0.45) {
       const discovery = await this.createOutingArtifact(world, char, room, obj, favoredItem, now, rng)
       detail = `${detail} ${discovery.note}`
       thoughts = upsertThought(
@@ -621,6 +691,117 @@ export class WorldSimulator {
       })
     }
     return updated
+  }
+
+  private dressFor(world: WorldRecord, char: WorldCharacter, day: string, now: number) {
+    const celebrating = listOccurrencesInRange({
+      worldId: world.id,
+      entries: [...this.store.calendarEntries.values()],
+      todayKey: day,
+      fromDay: day,
+      toDay: day,
+      presetId: char.presetId
+    }).some((occ) => occ.kind === 'holiday' || occ.kind === 'birthday' || occ.kind === 'anniversary')
+    return pickOutfit({
+      wardrobe: char.life?.wardrobe,
+      season: dayContextFor(world, now).season,
+      weather: world.weather,
+      celebrating,
+      previous: char.life?.outfit?.label,
+      day,
+      seed: hashSeed(world.id, char.presetId, day, 'outfit')
+    })
+  }
+
+  private async logHealth(world: WorldRecord, char: WorldCharacter, title: string, content: string, now: number) {
+    await this.store.appendEvent({
+      id: `evt_${randomUUID().slice(0, 8)}`,
+      worldId: world.id,
+      presetId: char.presetId,
+      roomId: char.currentRoomId,
+      kind: 'health',
+      title,
+      content,
+      summary: title,
+      day: logicalDayKey(now, world.settings.dayStartHour),
+      createdAt: now
+    })
+  }
+
+  /** Whoever goes out while a kitchen runs low brings groceries home. */
+  private async restockPantry(): Promise<boolean> {
+    let restocked = false
+    for (const obj of this.store.objects.values()) {
+      const servings = pantryOf(obj)
+      if (servings === undefined || servings > PANTRY_LOW) continue
+      await this.store.saveObject({ ...obj, state: { ...obj.state, ...pantryState(PANTRY_FULL) } })
+      restocked = true
+    }
+    return restocked
+  }
+
+  /** Looks back once a week; what it concludes feeds the next days' planning. */
+  private async recapWeek(world: WorldRecord, presetId: string, now: number, allowLlm: boolean): Promise<void> {
+    const char = this.store.characters.get(presetId)
+    if (!char || normalizeSleepInfo(char.sleep).state === 'asleep') return
+    const day = logicalDayKey(now, world.settings.dayStartHour)
+    const week = weekKeyOf(day)
+    const previous = lifeOf(char).recapWeek
+    if (previous === week) return
+    // Marked first, so a slow or failing model is not asked again on the next tick.
+    await this.store.saveCharacter({ ...char, life: { ...lifeOf(char), recapWeek: week } })
+    if (previous === undefined) return
+
+    const from = addDaysToKey(week, -7)
+    const events = (await this.store.eventsBetween(now - 15 * 24 * 3_600_000, now)).filter(
+      (evt) => (evt.presetId === presetId || evt.partnerPresetId === presetId) && evt.day >= from && evt.day < week
+    )
+    const facts = summarizeWeek(events)
+    if (!facts.content) return
+
+    let recap = facts.content
+    let insights = facts.highlights.slice(0, 2).map((title) => `上周印象深的事：${title}`)
+    const extract = this.ctx.get('chatluna:extract')
+    const idleDays = (now - char.lastChatAt) / (24 * 3_600_000)
+    if (allowLlm && extract && world.settings.mode !== 'deterministic' && idleDays <= world.settings.idleFreezeDays) {
+      try {
+        const res = await extract<{ recap: string; insights: string[] }>(RecapSchema, {
+          prompt: [
+            `Character: ${char.displayName} (traits: ${char.personaProfile.traits.join(', ')}; voice: ${char.personaProfile.voiceHint})`,
+            `Week of ${from}. ${facts.content}`,
+            `What happened:\n${events
+              .filter((evt) => evt.kind !== 'schedule' && evt.kind !== 'group_lurk')
+              .slice(0, 30)
+              .map((evt) => `- ${evt.day} ${eventSummaryFor(evt, presetId)}`)
+              .join('\n')}`,
+            'Only use what is listed. Write Simplified Chinese.'
+          ].join('\n'),
+          system: 'You write a short, grounded weekly reflection for a living character.',
+          model: world.settings.smallModel || world.settings.model || '@small'
+        })
+        if (res.recap.trim()) recap = res.recap.trim().slice(0, 600)
+        const written = res.insights.map((item) => item.trim().slice(0, 60)).filter(Boolean)
+        if (written.length > 0) insights = written.slice(0, 3)
+      } catch (error) {
+        loggerOf(this.ctx).debug('Weekly recap fell back to plain counts: %s', String(error))
+      }
+    }
+
+    const latest = this.store.characters.get(presetId)
+    if (!latest) return
+    await this.store.saveCharacter({ ...latest, life: { ...lifeOf(latest), insights } })
+    await this.store.appendEvent({
+      id: `evt_${randomUUID().slice(0, 8)}`,
+      worldId: world.id,
+      presetId,
+      roomId: latest.currentRoomId,
+      kind: 'recap',
+      title: `一周小结（${from.slice(5)} ~ ${addDaysToKey(week, -1).slice(5)}）`,
+      content: recap,
+      summary: `回顾了上一周：${recap.slice(0, 60)}`,
+      day,
+      createdAt: now
+    })
   }
 
   private async enterSleepLock(
@@ -883,6 +1064,8 @@ export class WorldSimulator {
       [...char.personaProfile.interests, ...char.personaProfile.traits].map((s) => s.toLowerCase())
     )
 
+    const pantryLow = [...this.store.objects.values()].some((obj) => (pantryOf(obj) ?? PANTRY_FULL) <= PANTRY_LOW)
+
     let best: { score: number; room: WorldRoom; obj: WorldObject; affordance: WorldAffordance } | undefined
 
     for (const obj of this.store.objects.values()) {
@@ -906,7 +1089,11 @@ export class WorldSimulator {
           continue
         }
 
-        let score = 0.25
+        const servings = pantryOf(obj)
+        if (servings !== undefined && servings < pantryCost(affordance.id)) continue
+
+        let score = 0.25 + wellbeingBias(lifeOf(char), affordance.tags, affordance.activityKind === 'outing')
+        if (pantryLow && affordance.activityKind === 'outing') score += 0.45
         // 1. Need urgency satisfaction via Dave Mark response curves
         for (const key of NEED_KEYS) {
           const effect = affordance.needEffects[key]
@@ -1030,19 +1217,39 @@ export class WorldSimulator {
       for (let j = i + 1; j < ids.length; j += 1) {
         const a = this.store.characters.get(ids[i]!)
         const b = this.store.characters.get(ids[j]!)
-        if (!a || !b || !canSocialize(a) || !canSocialize(b)) continue
+        if (!a || !b) continue
+        const together = this.sharedBlock(world, a, b, now)
+        const available = (char: WorldCharacter) => canSocialize(char) || (together !== undefined && isAwake(char))
+        if (!available(a) || !available(b)) continue
 
         const relKey = this.store.relationKey(world.id, a.presetId, b.presetId)
         const existing = this.store.relations.get(relKey)
-        if (existing && now - existing.lastInteractionAt < SOCIAL_COOLDOWN_MS) continue
+        const cooledDown = !existing || now - existing.lastInteractionAt >= SOCIAL_COOLDOWN_MS
+        // A date is kept once, whenever they last ran into each other.
+        if (together ? existing && existing.lastInteractionAt >= together.since : !cooledDown) continue
 
-        const sameRoom = a.currentRoomId === b.currentRoomId
+        const sameRoom = together !== undefined || a.currentRoomId === b.currentRoomId
         const rng = createRng(hashSeed(world.id, relKey, Math.floor(now / (30 * 60_000)), 'social'))
-        const visitChance = !sameRoom && (a.needs.social < 58 || b.needs.social < 58) && rng() < 0.25
+        const visitChance =
+          !sameRoom && !existing?.conflict && (a.needs.social < 58 || b.needs.social < 58) && rng() < 0.25
         if (!sameRoom && !visitChance) continue
 
         const room = this.store.rooms.get(b.currentRoomId) ?? this.store.rooms.get(a.currentRoomId)
         if (!room) continue
+
+        if (existing?.conflict) {
+          if (!together && !readyToReconcile(existing.conflict.since, now, hashSeed(relKey, now, 'reconcile'))) continue
+          await this.makeUp(world, existing, a, b, room, now)
+          continue
+        }
+        if (
+          !together &&
+          todayOccasions.length === 0 &&
+          quarrels(a, b, hashSeed(world.id, relKey, Math.floor(now / (30 * 60_000)), 'quarrel'))
+        ) {
+          await this.fallOut(world, existing, a, b, room, now)
+          continue
+        }
 
         const idleDays = Math.min(now - a.lastChatAt, now - b.lastChatAt) / (24 * 3_600_000)
         const canRunLlm =
@@ -1063,20 +1270,28 @@ export class WorldSimulator {
             existing,
             now,
             dayCtx.theme.label,
-            todayOccasions[0]?.title
+            todayOccasions[0]?.title,
+            together?.activity
           )
           const [nowA, nowB] = [this.store.characters.get(a.presetId), this.store.characters.get(b.presetId)]
-          if (!nowA || !nowB || !canSocialize(nowA) || !canSocialize(nowB)) continue
+          if (!nowA || !nowB || !available(nowA) || !available(nowB)) continue
         }
 
-        const fallbackRitual = buildCoLivingRitual(a, b, room, rng, dayCtx.theme.label, todayOccasions[0]?.title, [
-          ...this.store.items.values()
-        ])
+        const fallbackRitual = together
+          ? {
+              title: `${a.displayName}和${b.displayName}：${together.activity}`.slice(0, 40),
+              content: `${a.displayName}和${b.displayName}按约好的时间碰了头，一起${together.activity}。`,
+              summaryA: `按约定和${b.displayName}一起${together.activity}`,
+              summaryB: `按约定和${a.displayName}一起${together.activity}`
+            }
+          : buildCoLivingRitual(a, b, room, rng, dayCtx.theme.label, todayOccasions[0]?.title, [
+              ...this.store.items.values()
+            ])
         const title = scene?.title ?? fallbackRitual.title
         const content = scene ? scene.dialogue.map((d) => `${d.speaker}：${d.line}`).join('\n') : fallbackRitual.content
         const summaryA = scene?.summaryForA ?? fallbackRitual.summaryA
         const summaryB = scene?.summaryForB ?? fallbackRitual.summaryB
-        const delta = Math.max(-3, Math.min(6, Math.round(scene?.affinityDelta ?? 2)))
+        const delta = Math.max(-3, Math.min(6, Math.round(scene?.affinityDelta ?? (together ? 4 : 2))))
 
         const [first, second] = [a.presetId, b.presetId].sort()
         const prevAffinity = existing?.affinity ?? 55
@@ -1091,7 +1306,8 @@ export class WorldSimulator {
           lastInteractionAt: now,
           sharedMemories: scene?.sharedMemory
             ? [scene.sharedMemory, ...(existing?.sharedMemories ?? [])].slice(0, 8)
-            : (existing?.sharedMemories ?? [])
+            : (existing?.sharedMemories ?? []),
+          ...(delta <= -2 ? { conflict: { since: now, reason: title } } : {})
         }
         await this.store.saveRelation(nextRel)
 
@@ -1113,6 +1329,11 @@ export class WorldSimulator {
           meta: { partnerSummary: summaryB, scene: canRunLlm ? 'llm' : 'template' }
         })
 
+        if (delta >= 0 && world.settings.allowGossip !== false) {
+          await this.passOnNews(world, a.presetId, b.presetId, room, now)
+          await this.passOnNews(world, b.presetId, a.presetId, room, now)
+        }
+
         // Emit relationship milestone event when crossing key affinity tiers
         if ((prevAffinity < 70 && nextAffinity >= 70) || (prevAffinity < 85 && nextAffinity >= 85)) {
           await this.store.appendEvent({
@@ -1131,6 +1352,148 @@ export class WorldSimulator {
         }
       }
     }
+  }
+
+  /** The plan these two share right now, if both still have it. */
+  private sharedBlock(world: WorldRecord, a: WorldCharacter, b: WorldCharacter, now: number) {
+    const blockOf = (char: WorldCharacter) =>
+      this.schedules.activeBlockOf(this.schedules.recordAt(world, char, now), world.settings.dayStartHour, now)
+    const [mine, theirs] = [blockOf(a), blockOf(b)]
+    if (!mine || mine.current.companion !== b.presetId || theirs?.current.companion !== a.presetId) return undefined
+    return { activity: mine.current.activity, since: Math.max(mine.since, theirs.since) }
+  }
+
+  private async fallOut(
+    world: WorldRecord,
+    relation: WorldRelation | undefined,
+    a: WorldCharacter,
+    b: WorldCharacter,
+    room: WorldRoom,
+    now: number
+  ): Promise<void> {
+    const reasons = ['谁该去收拾桌子', '音乐开得太大声', '最后一份布丁被吃掉', '临时改了说好的事']
+    const reason = reasons[hashSeed(world.id, a.presetId, b.presetId, now) % reasons.length]!
+    const affinity = Math.max(0, (relation?.affinity ?? 55) - 4)
+    await this.saveEncounter(world, relation, a, b, room, now, {
+      affinity,
+      delta: -4,
+      conflict: { since: now, reason },
+      title: `${a.displayName}和${b.displayName}闹了点别扭`,
+      content: `${a.displayName}和${b.displayName}在${room.name}因为「${reason}」拌了几句嘴，谁都没先让步。`,
+      summaryA: `因为「${reason}」和${b.displayName}闹了别扭`,
+      summaryB: `因为「${reason}」和${a.displayName}闹了别扭`
+    })
+  }
+
+  /** Ends a quarrel; also called when one gives the other a present. */
+  async makeUp(
+    world: WorldRecord,
+    relation: WorldRelation,
+    a: WorldCharacter,
+    b: WorldCharacter,
+    room: WorldRoom,
+    now: number
+  ): Promise<void> {
+    const reason = relation.conflict?.reason ?? '那点小事'
+    await this.saveEncounter(world, relation, a, b, room, now, {
+      affinity: Math.min(100, relation.affinity + 5),
+      delta: 5,
+      conflict: undefined,
+      title: `${a.displayName}和${b.displayName}和好了`,
+      content: `${a.displayName}和${b.displayName}在${room.name}把「${reason}」说开了，相视一笑，气氛又松快起来。`,
+      summaryA: `和${b.displayName}把「${reason}」说开，和好了`,
+      summaryB: `和${a.displayName}把「${reason}」说开，和好了`
+    })
+    for (const id of [a.presetId, b.presetId]) {
+      const char = this.store.characters.get(id)
+      if (char) await this.store.saveCharacter({ ...char, needs: comfortNeeds(char.needs) })
+    }
+  }
+
+  private async saveEncounter(
+    world: WorldRecord,
+    relation: WorldRelation | undefined,
+    a: WorldCharacter,
+    b: WorldCharacter,
+    room: WorldRoom,
+    now: number,
+    outcome: {
+      affinity: number
+      delta: number
+      conflict: WorldRelation['conflict']
+      title: string
+      content: string
+      summaryA: string
+      summaryB: string
+    }
+  ): Promise<void> {
+    const [first, second] = [a.presetId, b.presetId].sort()
+    await this.store.saveRelation({
+      id: this.store.relationKey(world.id, a.presetId, b.presetId),
+      worldId: world.id,
+      presetA: first!,
+      presetB: second!,
+      affinity: outcome.affinity,
+      label: relationLabelOf(outcome.affinity),
+      lastInteractionAt: now,
+      sharedMemories: relation?.sharedMemories ?? [],
+      conflict: outcome.conflict
+    })
+    await this.recordSocialOutcome(a.presetId, b.presetId, room, outcome.summaryA, outcome.delta, now)
+    await this.recordSocialOutcome(b.presetId, a.presetId, room, outcome.summaryB, outcome.delta, now)
+    await this.store.appendEvent({
+      id: `evt_${randomUUID().slice(0, 8)}`,
+      worldId: world.id,
+      presetId: a.presetId,
+      partnerPresetId: b.presetId,
+      roomId: room.id,
+      kind: 'social',
+      title: outcome.title,
+      content: outcome.content,
+      summary: outcome.summaryA,
+      day: logicalDayKey(now, world.settings.dayStartHour),
+      createdAt: now,
+      meta: { partnerSummary: outcome.summaryB, scene: 'template' }
+    })
+  }
+
+  /** A piece of the teller's own news reaches the listener, who may bring it up later as something they heard. */
+  private async passOnNews(
+    world: WorldRecord,
+    tellerId: string,
+    listenerId: string,
+    room: WorldRoom,
+    now: number
+  ): Promise<void> {
+    const teller = this.store.characters.get(tellerId)
+    const listener = this.store.characters.get(listenerId)
+    const news = pickTellable(this.store.events, tellerId, listenerId, now)
+    if (!teller || !listener || !news) return
+    if (createRng(hashSeed(news.id, listenerId, 'hearsay'))() < 0.4) return
+    const summary = `听${teller.displayName}说起：${news.summary}`
+    await this.store.appendEvent({
+      id: `evt_${randomUUID().slice(0, 8)}`,
+      worldId: world.id,
+      presetId: listenerId,
+      partnerPresetId: tellerId,
+      roomId: room.id,
+      kind: 'hearsay',
+      title: `听说了${teller.displayName}的近况`,
+      content: summary,
+      summary,
+      day: logicalDayKey(now, world.settings.dayStartHour),
+      createdAt: now,
+      meta: { sourceId: news.id, partnerSummary: `跟${listener.displayName}讲了：${news.summary}` }
+    })
+    await this.store.saveCharacter({
+      ...listener,
+      pendingShares: appendPendingShare(listener.pendingShares, {
+        id: `share_${randomUUID().slice(0, 6)}`,
+        summary,
+        salience: 0.4,
+        createdAt: now
+      })
+    })
   }
 
   private async recordSocialOutcome(
@@ -1182,7 +1545,8 @@ export class WorldSimulator {
     relation: WorldRelation | undefined,
     now: number,
     themeLabel?: string,
-    occasionTitle?: string
+    occasionTitle?: string,
+    sharedActivity?: string
   ): Promise<MicroSceneResult | undefined> {
     const extract = this.ctx.get('chatluna:extract')
     if (!extract) return undefined
@@ -1193,8 +1557,11 @@ export class WorldSimulator {
       `Character A: ${a.displayName} (traits: ${a.personaProfile.traits.join(', ')}; voice: ${a.personaProfile.voiceHint}; doing: ${a.activity}; mood: ${a.mood})`,
       `Character B: ${b.displayName} (traits: ${b.personaProfile.traits.join(', ')}; voice: ${b.personaProfile.voiceHint}; doing: ${b.activity}; mood: ${b.mood})`,
       `Relationship: ${relation?.label ?? '室友'} (affinity ${relation?.affinity ?? 55}/100)`,
+      sharedActivity ? `They agreed to do this together and are doing it now: ${sharedActivity}` : '',
       'Keep each line short, natural, faithful to each character’s voice, and grounded in the room.'
-    ].join('\n')
+    ]
+      .filter(Boolean)
+      .join('\n')
     try {
       return await extract<MicroSceneResult>(MicroSceneSchema, {
         prompt,
@@ -1228,6 +1595,8 @@ export class WorldSimulator {
       patch['currentCanvas'] = obj.state['currentCanvas'] || `${weatherLabelFor(world.weather, hour)}速写`
     } else if (affordance?.tags.includes('food')) {
       patch['brewing'] = affordance.label
+      const servings = pantryOf(obj)
+      if (servings !== undefined) Object.assign(patch, pantryState(servings - pantryCost(affordance.id)))
     } else if (obj.pluginKind === 'window') {
       patch['blindsOpen'] = hour >= 6 && hour < 22
     } else if (obj.pluginKind === 'calendar') {
@@ -1308,6 +1677,10 @@ function buildCoLivingRitual(
     }
   ]
   return variants[Math.floor(rng() * variants.length)]!
+}
+
+function isAwake(char: WorldCharacter): boolean {
+  return normalizeSleepInfo(char.sleep).state !== 'asleep' && char.activityKind !== 'sleep'
 }
 
 function canSocialize(char: WorldCharacter): boolean {

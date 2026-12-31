@@ -7,6 +7,7 @@ export * from './types'
 export * from './calendar'
 export * from './novelty'
 export * from './groups'
+export * from './life'
 export { CharacterWorldService }
 export { BUILTIN_OBJECT_SPECS, instantiateObject, instantiateCustomAdapterObject } from './objects'
 export { layoutRoom, ROOM_GRID, type LayoutHint, type LayoutItem, type LayoutZone } from './layout'

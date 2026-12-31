@@ -51,7 +51,12 @@ export type InspectorTarget =
   | { readonly kind: 'resident'; readonly presetId: string }
   | { readonly kind: 'object'; readonly objectId: string }
   | { readonly kind: 'room'; readonly roomId: string }
-  | { readonly kind: 'block'; readonly presetId: string; readonly blockIndex: number; readonly block: WorldScheduleBlock }
+  | {
+      readonly kind: 'block'
+      readonly presetId: string
+      readonly blockIndex: number
+      readonly block: WorldScheduleBlock
+    }
 
 const NEED_KEYS: readonly WorldNeedKey[] = ['energy', 'hunger', 'mood', 'social', 'curiosity', 'creativity', 'comfort']
 
@@ -157,7 +162,9 @@ export function WorldInspector({
       } else if (res.ok) {
         setLastObs(res.observation ?? res.message)
         setInteractNote('')
-        toast.success(res.driverLabel ? `[${res.driverLabel}] ${t('inspector.interactDone')}` : t('inspector.interactDone'))
+        toast.success(
+          res.driverLabel ? `[${res.driverLabel}] ${t('inspector.interactDone')}` : t('inspector.interactDone')
+        )
       } else {
         setLastObs(res.observation ?? res.message)
         toast.error(res.message)
@@ -296,15 +303,14 @@ export function WorldInspector({
         (i) =>
           i.objectId === obj.id ||
           (obj.pluginKind === 'computer' && i.kind === 'bookmark') ||
-          ((obj.pluginKind === 'album' || obj.pluginKind === 'easel') && (i.kind === 'artwork' || i.kind === 'postcard')) ||
+          ((obj.pluginKind === 'album' || obj.pluginKind === 'easel') &&
+            (i.kind === 'artwork' || i.kind === 'postcard')) ||
           (obj.pluginKind === 'diary' && i.kind === 'note')
       )
       .slice(0, 6)
     const events = snapshot.events
       .filter(
-        (e) =>
-          e.objectId === obj.id ||
-          (obj.pluginKind === 'calendar' && (e.kind === 'schedule' || e.kind === 'plan'))
+        (e) => e.objectId === obj.id || (obj.pluginKind === 'calendar' && (e.kind === 'schedule' || e.kind === 'plan'))
       )
       .slice(0, 6)
 
@@ -510,7 +516,9 @@ export function WorldInspector({
           rows={[
             room ? { label: t('inspector.room'), value: room.name } : false,
             { label: t('inspector.objectKind'), value: t(`objectKinds.${obj.pluginKind}`) },
-            obj.pluginId ? { label: t('inspector.plugin'), value: <span className="font-mono text-xs">{obj.pluginId}</span> } : false
+            obj.pluginId
+              ? { label: t('inspector.plugin'), value: <span className="font-mono text-xs">{obj.pluginId}</span> }
+              : false
           ]}
         />
 
@@ -750,6 +758,34 @@ export function WorldInspector({
   const isAsleep = resident.sleep?.state === 'asleep'
   const isGroggy = resident.sleep?.state === 'groggy'
   const delivery = resident.activeDelivery
+  const life = resident.life
+  const today = snapshot.dayContext?.day ?? ''
+  const phases = (life?.phases ?? []).filter((phase) => phase.toDay >= today)
+  const upsetWith = snapshot.relations
+    .filter((rel) => rel.conflict && (rel.presetA === resident.presetId || rel.presetB === resident.presetId))
+    .map((rel) => {
+      const otherId = rel.presetA === resident.presetId ? rel.presetB : rel.presetA
+      return snapshot.residents.find((r) => r.presetId === otherId)?.displayName ?? otherId
+    })
+  const conditions = [
+    ...(life?.outfit ? [{ label: t('inspector.outfit'), value: life.outfit.label }] : []),
+    ...(life?.illness
+      ? [{ label: t('inspector.health'), value: `${life.illness.label} · ${life.illness.cause}` }]
+      : []),
+    ...((life?.sleepDebtMin ?? 0) >= 120
+      ? [
+          {
+            label: t('inspector.sleepDebt'),
+            value: t('inspector.sleepDebtValue', { hours: (life!.sleepDebtMin! / 60).toFixed(1) })
+          }
+        ]
+      : []),
+    ...phases.map((phase) => ({
+      label: t('inspector.phase'),
+      value: `${phase.title} · ${phase.fromDay.slice(5)} – ${phase.toDay.slice(5)}`
+    })),
+    ...(upsetWith.length > 0 ? [{ label: t('inspector.upsetWith'), value: upsetWith.join('、') }] : [])
+  ]
   const otherNeeds = NEED_KEYS.filter((key) => !VITAL_KEYS.some((vital) => vital === key))
 
   return (
@@ -788,14 +824,26 @@ export function WorldInspector({
         <p className="text-xs leading-relaxed text-muted-foreground">{resident.activityDetail}</p>
       )}
 
+      {conditions.length > 0 && <Facts rows={conditions} />}
+
       <div className="flex flex-wrap gap-1.5">
         {isAsleep && (
           <>
-            <Button size="xs" variant="outline" disabled={busy} onClick={() => handleWakeUp(resident.presetId, 'gentle')}>
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={busy}
+              onClick={() => handleWakeUp(resident.presetId, 'gentle')}
+            >
               <IconAlarm />
               {t('inspector.wakeGentle')}
             </Button>
-            <Button size="xs" variant="outline" disabled={busy} onClick={() => handleWakeUp(resident.presetId, 'abrupt')}>
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={busy}
+              onClick={() => handleWakeUp(resident.presetId, 'abrupt')}
+            >
               {t('inspector.wakeAbrupt')}
             </Button>
           </>
@@ -813,7 +861,12 @@ export function WorldInspector({
           </Button>
         )}
         {!isAsleep && state.hasLlm && (
-          <Button size="xs" variant="outline" disabled={busy} onClick={() => handleTriggerAutonomous(resident.presetId)}>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={busy}
+            onClick={() => handleTriggerAutonomous(resident.presetId)}
+          >
             <IconSparkles />
             {t('inspector.autonomous')}
           </Button>

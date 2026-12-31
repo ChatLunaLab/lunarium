@@ -146,7 +146,10 @@ const EventKindSchema = Schema.union([
   'schedule_fire',
   'channel_pulse',
   'milestone',
-  'thread_progress'
+  'thread_progress',
+  'hearsay',
+  'health',
+  'recap'
 ] as const)
 
 export const TimelineQuerySchema = Schema.object({
@@ -157,7 +160,7 @@ export const TimelineQuerySchema = Schema.object({
   toDay: Schema.string().optional(),
   search: Schema.string().max(200).optional(),
   kind: EventKindSchema.optional(),
-  kinds: Schema.array(EventKindSchema).max(25).optional(),
+  kinds: Schema.array(EventKindSchema).max(28).optional(),
   offset: Schema.natural().default(0),
   limit: Schema.natural().min(1).max(200).default(80)
 })
@@ -169,6 +172,12 @@ export const ThreadSchema = Schema.object({
   status: Schema.union(['active', 'completed', 'paused'] as const).optional(),
   progress: Schema.number().min(0).max(100).optional(),
   lastStepNote: Schema.string().max(2000).optional()
+})
+
+const OutfitSchema = Schema.object({
+  presetId: Schema.string().min(1).required(),
+  label: Schema.string().min(1).max(60).required(),
+  tags: Schema.array(Schema.string().max(24)).max(8).optional()
 })
 
 export function apply(ctx: Context): void {
@@ -563,6 +572,61 @@ export function apply(ctx: Context): void {
     'character-world.thread.progress',
     { input: Schema.object({ presetId: Schema.string().min(1).required() }) },
     async (input) => worldSvc.progressThread(input.presetId)
+  )
+
+  webui.action(
+    'character-world.resident.life',
+    { input: Schema.object({ presetId: Schema.string().min(1).required() }) },
+    async (input) => {
+      await worldSvc.ready()
+      const context = worldSvc.lifeContext(input.presetId)
+      if (!context) throw new ApiError('NOT_FOUND', 'Unknown resident')
+      return context
+    }
+  )
+  webui.action('character-world.outfit.wear', { input: OutfitSchema }, async (input) =>
+    worldSvc.wearOutfit(input.presetId, input.label)
+  )
+  webui.action('character-world.wardrobe.save', { input: OutfitSchema }, async (input) =>
+    worldSvc.saveWardrobe(input.presetId, input.label, input.tags)
+  )
+  webui.action('character-world.wardrobe.remove', { input: OutfitSchema }, async (input) =>
+    worldSvc.removeFromWardrobe(input.presetId, input.label)
+  )
+  webui.action(
+    'character-world.phase.start',
+    {
+      input: Schema.object({
+        presetId: Schema.string().min(1).required(),
+        title: Schema.string().min(1).max(20).required(),
+        note: Schema.string().max(80).optional(),
+        fromDay: Schema.string().optional(),
+        toDay: Schema.string().min(1).required(),
+        focus: Schema.union(['busy', 'free'] as const).default('free')
+      })
+    },
+    async (input) => worldSvc.startPhase(input.presetId, input)
+  )
+  webui.action(
+    'character-world.phase.end',
+    { input: Schema.object({ presetId: Schema.string().min(1).required(), id: Schema.string().min(1).required() }) },
+    async (input) => {
+      await worldSvc.endPhase(input.presetId, input.id)
+      return { ok: true }
+    }
+  )
+  webui.action(
+    'character-world.plan.together',
+    {
+      input: Schema.object({
+        presetId: Schema.string().min(1).required(),
+        recipientPresetId: Schema.string().min(1).required(),
+        at: Schema.string().min(1).required(),
+        activity: Schema.string().min(1).required(),
+        kind: Schema.union(['free', 'outing'] as const).default('free')
+      })
+    },
+    async (input) => worldSvc.planTogether(input.presetId, input.recipientPresetId, input)
   )
 
   webui.action('character-world.weather.refresh', { input: Schema.object({}) }, async () => {

@@ -2,6 +2,7 @@ import {
   addDaysToKey,
   buildCalendarMonthView,
   builtinHolidayEntriesForWorld,
+  diffDaysBetween,
   isValidCalendarKind,
   isValidRecurrence,
   listOccurrencesInRange,
@@ -42,11 +43,13 @@ import {
   logicalDayKey,
   normalizeSleepInfo,
   timeOfDayOf,
-  upsertThought
+  upsertThought,
+  weatherLabelFor
 } from './needs'
 import { arrangeObjects, instantiateObject } from './objects'
+import { activePhases, describePhase, lifeOf, MAX_PHASES, MAX_WARDROBE, wearing } from './life'
 import { appendPendingShare } from './recall'
-import { ScheduleManager } from './schedule'
+import { type PlanInput, ScheduleManager } from './schedule'
 import { WorldSimulator } from './simulator'
 import { SpatialObserver } from './spatial'
 import { fetchLocationWeather } from './weather'
@@ -56,6 +59,8 @@ import {
   type ObjectDriverMode,
   type ObjectObservation,
   type PresetSummary,
+  type ResidentLife,
+  type ResidentLifeContext,
   type ResidentSleepInfo,
   type WakeUpStyle,
   type WorldChangeEvent,
@@ -64,6 +69,7 @@ import {
   type WorldDraft,
   type WorldEvent,
   type WorldItem,
+  type WorldLifePhase,
   type WorldObject,
   type WorldObjectAdapter,
   type WorldObjectBinding,
@@ -481,6 +487,19 @@ export default class CharacterWorldService extends Service {
         now,
         recipientPresetId
       )
+      // A present is an apology, too.
+      const relation = this.store.relations.get(this.store.relationKey(item.worldId, presetId, recipientPresetId))
+      const room = this.store.rooms.get(recipient.currentRoomId)
+      if (relation?.conflict && room) {
+        await this.simulator.makeUp(
+          this.store.world!,
+          relation,
+          this.residentOf(presetId)!,
+          this.residentOf(recipientPresetId)!,
+          room,
+          now
+        )
+      }
       this.emitChange('item:transferred', presetId)
       return gift
     })
@@ -555,6 +574,162 @@ export default class CharacterWorldService extends Service {
       )
       this.emitChange('thread:progress', presetId)
       return result.updated
+    })
+  }
+
+  /** What another plugin needs to portray a resident right now; never calls a model. */
+  lifeContext(presetId: string, now = Date.now()): ResidentLifeContext | undefined {
+    const world = this.store.world
+    const resident = this.residentOf(presetId)
+    if (!world || !resident) return undefined
+    const block = this.activeBlockOf(presetId, now)
+    const day = logicalDayKey(now, world.settings.dayStartHour)
+    return {
+      presetId,
+      displayName: resident.displayName,
+      room: this.roomOf(resident.currentRoomId)?.name,
+      activity: resident.activity,
+      activityKind: resident.activityKind,
+      mood: resident.mood,
+      wearing: wearing(resident),
+      illness: resident.life?.illness?.label,
+      sleepDebtMin: resident.life?.sleepDebtMin ?? 0,
+      phases: activePhases(resident, day).map((phase) => describePhase(phase, day)),
+      weather: world.weatherDetail || weatherLabelFor(world.weather, new Date(now).getHours()),
+      season: dayContextFor(world, now).season,
+      now: block?.current,
+      next: block?.next
+    }
+  }
+
+  /** Residents this one is currently at odds with. */
+  quarrelsOf(presetId: string): string[] {
+    return [...this.store.relations.values()]
+      .filter((rel) => rel.conflict && (rel.presetA === presetId || rel.presetB === presetId))
+      .map((rel) => (rel.presetA === presetId ? rel.presetB : rel.presetA))
+  }
+
+  private async changeLife(
+    presetId: string,
+    reason: string,
+    change: (life: ResidentLife, day: string) => ResidentLife
+  ) {
+    const now = Date.now()
+    return this.advance(async () => {
+      await this.ready()
+      const world = this.store.world
+      const resident = this.residentOf(presetId)
+      if (!world || !resident) throw new Error('Unknown resident')
+      const life = change(lifeOf(resident), logicalDayKey(now, world.settings.dayStartHour))
+      await this.store.saveCharacter({ ...resident, life })
+      this.emitChange(reason, presetId)
+      return life
+    })
+  }
+
+  /** Changes what a resident wears for the rest of the day. */
+  async wearOutfit(presetId: string, label: string): Promise<ResidentLife> {
+    const text = label.trim().slice(0, 60)
+    if (!text) throw new Error('An outfit description is required')
+    return this.changeLife(presetId, 'resident:outfit', (life, day) => ({
+      ...life,
+      outfit: { label: text, day, source: 'chosen' }
+    }))
+  }
+
+  /** Adds an outfit to the wardrobe daily outfits are picked from; an existing one gets the new tags. */
+  async saveWardrobe(presetId: string, label: string, tags: readonly string[] = []): Promise<ResidentLife> {
+    const text = label.trim().slice(0, 60)
+    if (!text) throw new Error('An outfit description is required')
+    return this.changeLife(presetId, 'resident:wardrobe', (life) => {
+      const others = (life.wardrobe ?? []).filter((entry) => entry.label !== text)
+      if (others.length >= MAX_WARDROBE) throw new Error(`The wardrobe holds at most ${MAX_WARDROBE} outfits`)
+      const clean = [...new Set(tags.map((tag) => tag.trim().toLowerCase().slice(0, 24)).filter(Boolean))].slice(0, 8)
+      return { ...life, wardrobe: [...others, { label: text, tags: clean }] }
+    })
+  }
+
+  async removeFromWardrobe(presetId: string, label: string): Promise<ResidentLife> {
+    return this.changeLife(presetId, 'resident:wardrobe', (life) => {
+      const wardrobe = (life.wardrobe ?? []).filter((entry) => entry.label !== label.trim())
+      if (wardrobe.length === (life.wardrobe ?? []).length) throw new Error('No such outfit in the wardrobe')
+      return { ...life, wardrobe }
+    })
+  }
+
+  /** Starts a stretch of days with its own focus. Plans made from the next day on follow it. */
+  async startPhase(
+    presetId: string,
+    input: { title: string; note?: string; fromDay?: string; toDay: string; focus?: WorldLifePhase['focus'] }
+  ): Promise<WorldLifePhase> {
+    const title = input.title.trim().slice(0, 20)
+    if (!title) throw new Error('A phase title is required')
+    const id = `phase_${randomUUID().slice(0, 8)}`
+    const life = await this.changeLife(presetId, 'resident:phase', (current, day) => {
+      const fromDay = normalizeCalendarDate(input.fromDay ?? day, day)
+      const toDay = normalizeCalendarDate(input.toDay, day)
+      if (!parseDayKey(fromDay) || !parseDayKey(toDay)) throw new Error('Phase dates must be YYYY-MM-DD or relative')
+      if (toDay < day || toDay < fromDay || diffDaysBetween(fromDay, toDay) > 180)
+        throw new Error('A phase must end after it starts, not in the past, and last at most 180 days')
+      const phases = (current.phases ?? []).filter((phase) => phase.toDay >= day)
+      if (phases.length >= MAX_PHASES) throw new Error(`At most ${MAX_PHASES} phases can be kept`)
+      const phase: WorldLifePhase = {
+        id,
+        title,
+        note: input.note?.trim().slice(0, 80) || undefined,
+        fromDay,
+        toDay,
+        focus: input.focus ?? 'free'
+      }
+      return { ...current, phases: [...phases, phase] }
+    })
+    return life.phases!.find((phase) => phase.id === id)!
+  }
+
+  async endPhase(presetId: string, phaseId: string): Promise<void> {
+    await this.changeLife(presetId, 'resident:phase', (life) => {
+      const phases = (life.phases ?? []).filter((phase) => phase.id !== phaseId)
+      if (phases.length === (life.phases ?? []).length) throw new Error('Unknown life phase')
+      return { ...life, phases }
+    })
+  }
+
+  /** Invites another resident; the plan lands on both days or on neither. */
+  async planTogether(
+    hostId: string,
+    guestId: string,
+    input: Pick<PlanInput, 'at' | 'activity' | 'kind' | 'mood'>,
+    now = Date.now()
+  ): Promise<{ ok: boolean; message: string }> {
+    return this.advance(async () => {
+      await this.ready()
+      const world = this.store.world
+      const host = this.residentOf(hostId)
+      const guest = this.residentOf(guestId)
+      if (!world || !host || !guest || hostId === guestId) return { ok: false, message: '找不到要邀请的室友' }
+      const relation = this.store.relations.get(this.store.relationKey(world.id, hostId, guestId))
+      if (relation?.conflict)
+        return { ok: false, message: `${guest.displayName}还在为「${relation.conflict.reason}」生气，没有答应` }
+      if ((relation?.affinity ?? 55) < 30) return { ok: false, message: `${guest.displayName}和你还不太熟，婉拒了` }
+
+      const base = { ...input, source: 'invite' }
+      const hostPlan = await this.schedules.resolvePlan(world, host, base, now)
+      if (!hostPlan.ok) return hostPlan
+      const guestPlan = await this.schedules.resolvePlan(world, guest, base, now)
+      if (!guestPlan.ok) return { ok: false, message: `${guest.displayName}那边排不开：${guestPlan.message}` }
+      const hostClash = this.schedules.clashWith(world, host, hostPlan)
+      if (hostClash) return { ok: false, message: `你那段时间已经有「${hostClash}」了` }
+      const guestClash = this.schedules.clashWith(world, guest, guestPlan)
+      if (guestClash) return { ok: false, message: `${guest.displayName}那段时间要「${guestClash}」，来不了` }
+
+      const applied = await this.schedules.applyPlan(world, host, { ...base, companion: guestId }, now)
+      if (!applied.ok) return applied
+      await this.schedules.applyPlan(world, guest, { ...base, companion: hostId }, now)
+      for (const id of [hostId, guestId]) {
+        await this.simulator.stepSingleResident(world, this.residentOf(id)!, now)
+      }
+      this.emitChange('plan:shared', hostId)
+      return { ok: true, message: `${guest.displayName}答应了：${input.at} ${hostPlan.activity}` }
     })
   }
 

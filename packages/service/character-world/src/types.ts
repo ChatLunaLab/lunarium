@@ -464,6 +464,71 @@ export interface WorldAnalyticsSummary {
   }[]
 }
 
+export interface WorldWardrobeEntry {
+  readonly label: string
+  /** Season, weather or `celebration` tags steer when it is picked. */
+  readonly tags?: readonly string[]
+}
+
+export interface WorldOutfit {
+  readonly label: string
+  readonly day: string
+  readonly source: 'auto' | 'chosen'
+}
+
+export interface WorldIllness {
+  readonly label: string
+  readonly cause: string
+  readonly since: number
+  readonly recoversAt: number
+}
+
+/** A stretch of days with its own focus, such as an exam week or a trip. */
+export interface WorldLifePhase {
+  readonly id: string
+  readonly title: string
+  readonly note?: string
+  readonly fromDay: string
+  readonly toDay: string
+  /** `busy` turns the working hours of a zero-token day over to this phase. */
+  readonly focus: 'busy' | 'free'
+}
+
+/** Slow-moving condition of a resident, stored as one column. */
+export interface ResidentLife {
+  readonly outfit?: WorldOutfit
+  readonly wardrobe?: readonly WorldWardrobeEntry[]
+  readonly illness?: WorldIllness
+  readonly recoveredAt?: number
+  readonly sleepDay?: string
+  /** Minutes slept during `sleepDay`; unset while that day is only partly observed. */
+  readonly sleptMin?: number
+  readonly sleepDebtMin?: number
+  readonly phases?: readonly WorldLifePhase[]
+  /** Monday of the week the last recap was considered in. */
+  readonly recapWeek?: string
+  /** What the last weekly recap concluded; feeds planning until the next one. */
+  readonly insights?: readonly string[]
+}
+
+/** Read-only view of a resident for other plugins (image generation, voice, sharing). */
+export interface ResidentLifeContext {
+  readonly presetId: string
+  readonly displayName: string
+  readonly room?: string
+  readonly activity: string
+  readonly activityKind: ActivityKind
+  readonly mood: string
+  readonly wearing?: string
+  readonly illness?: string
+  readonly sleepDebtMin: number
+  readonly phases: readonly string[]
+  readonly weather: string
+  readonly season: SeasonKind
+  readonly now?: WorldScheduleBlock
+  readonly next?: WorldScheduleBlock
+}
+
 export interface WorldCharacter {
   readonly id: string
   readonly worldId: string
@@ -505,6 +570,7 @@ export interface WorldCharacter {
   readonly muted?: boolean
   /** Last proactive share timestamp for spam protection. */
   readonly lastProactiveShareAt?: number
+  readonly life?: ResidentLife
 }
 
 export interface WorldRelation {
@@ -517,6 +583,8 @@ export interface WorldRelation {
   readonly label: string
   readonly lastInteractionAt: number
   readonly sharedMemories: readonly string[]
+  /** An unresolved quarrel; cleared once they make up. */
+  readonly conflict?: { readonly since: number; readonly reason: string }
 }
 
 export interface WorldScheduleBlock {
@@ -528,6 +596,8 @@ export interface WorldScheduleBlock {
   readonly detail?: string
   readonly roomId?: string
   readonly objectId?: string
+  /** The resident this block is shared with. */
+  readonly companion?: string
 }
 
 export interface WorldScheduleChange {
@@ -547,6 +617,7 @@ export interface WorldPendingPlan {
   readonly activity: string
   readonly mood?: string
   readonly source: string
+  readonly companion?: string
 }
 
 export interface WorldScheduleRecord {
@@ -588,6 +659,9 @@ export type WorldEventKind =
   | 'channel_pulse'
   | 'milestone'
   | 'thread_progress'
+  | 'hearsay'
+  | 'health'
+  | 'recap'
 
 export interface WorldEvent {
   readonly id: string
@@ -634,6 +708,10 @@ export interface WorldSettings {
   readonly allowProactiveShare: boolean
   /** Generate morning dreams spliced from yesterday's memories after real sleep. */
   readonly allowDreams?: boolean
+  /** Rainy outings can end in a cold. */
+  readonly allowIllness?: boolean
+  /** Residents retell each other's harmless news when they meet. */
+  readonly allowGossip?: boolean
   /** Use chat_observer metadata & per-channel read cursors when browsing group chats. */
   readonly allowGroupObserver?: boolean
   /** How many recent days of activities/topics are tracked by the anti-repetition rumination gate (1..14). */
@@ -769,6 +847,8 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   allowAutonomousDelivery: true,
   allowProactiveShare: false,
   allowDreams: true,
+  allowIllness: true,
+  allowGossip: true,
   allowGroupObserver: true,
   antiRepetitionWindowDays: 4,
   calendarLeadDays: 5,

@@ -18,6 +18,7 @@ import type { WorldStore } from './database'
 import type { ObjectDriverRegistry } from './drivers'
 import { createRng, hashSeed, logicalDayKey, parseClockMinutes } from './needs'
 import { dayContextFor, extractBurnedTopics, formatBurnedTopicsHint, pickVariedDish } from './novelty'
+import { activePhases, describePhase, lifeOf } from './life'
 import { eventSummaryFor } from './recall'
 import type {
   ActivityKind,
@@ -78,6 +79,34 @@ const SLEEP_RANGE_MIN: readonly [number, number] = [3 * 60, 15 * 60]
 const MAX_PROMPT_CONTEXT_CHARS = 6000
 const MANUAL_CHANGE_SOURCES = new Set(['webui-edit', 'regenerate-block'])
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+/** Marks who a calendar plan is shared with. */
+const COMPANION_TAG = 'with:'
+
+export interface PlanInput {
+  readonly at: string
+  readonly activity: string
+  readonly kind?: ActivityKind
+  readonly mood?: string
+  readonly source: string
+  readonly companion?: string
+}
+
+interface ResolvedPlan {
+  readonly ok: true
+  readonly record: WorldScheduleRecord
+  readonly today: string
+  readonly targetDay: string
+  readonly start: string
+  readonly end: string
+  readonly kind: ActivityKind
+  readonly activity: string
+  readonly mood: string | undefined
+  /** Minutes since the logical day began. */
+  readonly relStart: number
+  readonly relEnd: number
+  readonly relNow: number
+}
 
 export class ScheduleManager {
   private readonly inFlight = new Map<string, Promise<WorldScheduleRecord>>()
@@ -179,19 +208,13 @@ export class ScheduleManager {
     }
   }
 
-  /** Apply a live `<plan>` or tool schedule adjustment for today or any future date. */
-  async applyPlan(
+  /** Checks a plan without changing anything, so a plan for two can be refused before either side writes it down. */
+  async resolvePlan(
     world: WorldRecord,
     char: WorldCharacter,
-    input: {
-      at: string
-      activity: string
-      kind?: ActivityKind
-      mood?: string
-      source: string
-    },
+    input: PlanInput,
     now = Date.now()
-  ): Promise<{ ok: boolean; message: string; record?: WorldScheduleRecord }> {
+  ): Promise<ResolvedPlan | { ok: false; message: string }> {
     const today = logicalDayKey(now, world.settings.dayStartHour)
     const record = await this.ensureToday(world, char, now)
     if (record.changes.filter((c) => !MANUAL_CHANGE_SOURCES.has(c.source)).length >= MAX_DAILY_PLAN_CHANGES) {
@@ -222,6 +245,47 @@ export class ScheduleManager {
     const mood = input.mood?.trim().slice(0, 20)
     if (!activity || start === end) return { ok: false, message: '安排内容和非零时间段不能为空' }
 
+    const originMin = world.settings.dayStartHour * 60
+    const nowDate = new Date(now)
+    const relNow = (nowDate.getHours() * 60 + nowDate.getMinutes() - originMin + DAY_MIN) % DAY_MIN
+    const [relStart, relEnd] = relativeRange(start, end, originMin)
+    if (targetDay === today && relEnd <= relNow) {
+      return { ok: false, message: '只能调整当前或之后的时段，不能修改已经过去的时间。' }
+    }
+    return { ok: true, record, today, targetDay, start, end, kind, activity, mood, relStart, relEnd, relNow }
+  }
+
+  /** What already claims part of a planned slot: an agreed plan, or sleep. */
+  clashWith(world: WorldRecord, char: WorldCharacter, plan: ResolvedPlan): string | undefined {
+    const originMin = world.settings.dayStartHour * 60
+    const from = plan.targetDay === plan.today ? Math.max(plan.relStart, plan.relNow) : plan.relStart
+    const overlaps = (block: Pick<WorldScheduleBlock, 'start' | 'end'>) => {
+      const [start, end] = relativeRange(block.start, block.end, originMin)
+      return start < plan.relEnd && end > from
+    }
+    const planned = this.collectPendingPlansForDay(world, char.presetId, plan.targetDay).find(overlaps)
+    if (planned) return planned.activity
+    if (plan.targetDay === plan.today) {
+      const agreed = plan.record.changes.flatMap((change) => (change.plan ? [change.plan] : [])).find(overlaps)
+      if (agreed) return agreed.activity
+    }
+    const blocks =
+      plan.targetDay === plan.today ? plan.record.blocks : generateDeterministicBlocks(world, char, plan.targetDay, [])
+    return blocks.find((block) => block.kind === 'sleep' && overlaps(block))?.activity
+  }
+
+  /** Apply a live `<plan>` or tool schedule adjustment for today or any future date. */
+  async applyPlan(
+    world: WorldRecord,
+    char: WorldCharacter,
+    input: PlanInput,
+    now = Date.now()
+  ): Promise<{ ok: boolean; message: string; record?: WorldScheduleRecord }> {
+    const plan = await this.resolvePlan(world, char, input, now)
+    if (!plan.ok) return plan
+    const { record, today, targetDay, start, end, kind, activity, mood, relStart, relEnd, relNow } = plan
+    const companion = input.companion ? { companion: input.companion } : {}
+
     if (targetDay > today) {
       const pendingEntry: WorldPendingPlan = {
         day: targetDay,
@@ -230,6 +294,7 @@ export class ScheduleManager {
         kind,
         activity,
         ...(mood ? { mood } : {}),
+        ...companion,
         source: input.source
       }
       const tomorrow = addDaysToKey(today, 1)
@@ -254,7 +319,7 @@ export class ScheduleManager {
         time: start,
         endTime: end,
         recurrence: 'none',
-        tags: [kind],
+        tags: [kind, ...(input.companion ? [`${COMPANION_TAG}${input.companion}`] : [])],
         source: input.source === 'webui' ? 'user' : 'chat',
         createdAt: now,
         updatedAt: now
@@ -263,13 +328,6 @@ export class ScheduleManager {
     }
 
     const originMin = world.settings.dayStartHour * 60
-    const nowDate = new Date(now)
-    const relNow = (nowDate.getHours() * 60 + nowDate.getMinutes() - originMin + DAY_MIN) % DAY_MIN
-    const [relStart, relEnd] = relativeRange(start, end, originMin)
-    if (relEnd <= relNow) {
-      return { ok: false, message: '只能调整当前或之后的时段，不能修改已经过去的时间。' }
-    }
-
     // What already happened stays as it was: a plan that began earlier takes over from this minute.
     const block: WorldScheduleBlock = {
       start: minutesToClock(originMin + Math.max(relStart, relNow)),
@@ -277,7 +335,8 @@ export class ScheduleManager {
       kind,
       activity,
       mood: mood || char.mood || '平静',
-      roomId: char.currentRoomId
+      roomId: char.currentRoomId,
+      ...companion
     }
     const updated: WorldScheduleRecord = {
       ...record,
@@ -610,7 +669,8 @@ export class ScheduleManager {
         end: entry.endTime,
         kind: tagKind ?? 'free',
         activity: entry.title.slice(0, 24),
-        source: entry.source
+        source: entry.source,
+        ...companionOf(entry.tags)
       })
     }
     return out
@@ -675,6 +735,9 @@ export class ScheduleManager {
       .slice(0, 2)
       .map((t) => `- ${t.title}（进度 ${t.progress}%：${t.lastStepNote}）`)
 
+    const life = lifeOf(char)
+    const phases = activePhases(char, day)
+
     // Most important first: whatever does not fit is dropped from the end.
     const context = fitSections(
       [
@@ -687,6 +750,11 @@ export class ScheduleManager {
         commitments.length > 0
           ? `Must-honor commitments for today:\n${commitments.map((p) => `- ${p.start}-${p.end}: ${p.activity} (${p.kind})`).join('\n')}`
           : '',
+        phases.length > 0
+          ? `Current life phase (shapes the whole day): ${phases.map((phase) => describePhase(phase, day)).join('; ')}`
+          : '',
+        life.illness ? `Unwell: ${life.illness.label} (${life.illness.cause}). Plan a light day with extra rest.` : '',
+        life.insights?.length ? `What last week left them with:\n${life.insights.map((i) => `- ${i}`).join('\n')}` : '',
         activeThreads.length > 0 ? `Ongoing personal threads:\n${activeThreads.join('\n')}` : '',
         burnedHint
           ? `Anti-repetition (DO NOT repeat these exact activities/topics from the last ${windowDays} days):\n${burnedHint}`
@@ -796,6 +864,8 @@ export function generateDeterministicBlocks(
   })
   const evening = EVENING_VARIANTS[Math.floor(rng() * EVENING_VARIANTS.length)]!
 
+  const busyPhase = activePhases(char, day).find((phase) => phase.focus === 'busy')
+
   const afternoonActivity = specialOccasion
     ? `庆祝${specialOccasion.title}`.slice(0, 20)
     : goesOut
@@ -815,8 +885,8 @@ export function generateDeterministicBlocks(
     {
       start: '10:00',
       end: '12:30',
-      kind: busyToday ? 'busy' : 'free',
-      activity: `沉浸在${interest}`.slice(0, 20),
+      kind: busyToday || busyPhase ? 'busy' : 'free',
+      activity: (busyPhase?.title ?? `沉浸在${interest}`).slice(0, 20),
       mood: '专注',
       detail: char.personaProfile.customRoutines[0] ?? dayCtx.theme.summary
     },
@@ -831,8 +901,8 @@ export function generateDeterministicBlocks(
     {
       start: '14:30',
       end: '18:00',
-      kind: goesOut ? 'outing' : 'free',
-      activity: afternoonActivity,
+      kind: busyPhase && !specialOccasion ? 'busy' : goesOut ? 'outing' : 'free',
+      activity: busyPhase && !specialOccasion ? `继续${busyPhase.title}`.slice(0, 20) : afternoonActivity,
       mood: specialOccasion ? '期待' : '轻松',
       detail: specialOccasion?.description ?? '顺便看看室友在忙什么'
     },
@@ -875,7 +945,19 @@ export function generateDeterministicBlocks(
 }
 
 function blockOfPlan(plan: WorldPendingPlan): WorldScheduleBlock {
-  return { start: plan.start, end: plan.end, kind: plan.kind, activity: plan.activity, mood: plan.mood ?? '期待' }
+  return {
+    start: plan.start,
+    end: plan.end,
+    kind: plan.kind,
+    activity: plan.activity,
+    mood: plan.mood ?? '期待',
+    ...(plan.companion ? { companion: plan.companion } : {})
+  }
+}
+
+function companionOf(tags: readonly string[] | undefined): { companion?: string } {
+  const tag = tags?.find((item) => item.startsWith(COMPANION_TAG))
+  return tag ? { companion: tag.slice(COMPANION_TAG.length) } : {}
 }
 
 /** Minutes since the day began. A range running past the end of the day is cut there. */

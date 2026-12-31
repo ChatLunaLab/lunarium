@@ -8,12 +8,15 @@ import type {
   ObjectObservation,
   PresetSummary,
   RegisteredDriverSummary,
+  ResidentLife,
+  ResidentLifeContext,
   ResidentSleepInfo,
   WakeUpStyle,
   WorldCharacter,
   WorldDeliveryOrder,
   WorldDraft,
   WorldItem,
+  WorldLifePhase,
   WorldMode,
   WorldObject,
   WorldObjectBinding,
@@ -210,6 +213,26 @@ declare module '@chatluna/ui-client/client' {
     'character-world.thread.progress'(input: {
       presetId: string
     }): Awaited<ReturnType<CharacterWorldService['progressThread']>>
+    'character-world.resident.life'(input: { presetId: string }): ResidentLifeContext
+    'character-world.outfit.wear'(input: { presetId: string; label: string }): ResidentLife
+    'character-world.wardrobe.save'(input: { presetId: string; label: string; tags?: string[] }): ResidentLife
+    'character-world.wardrobe.remove'(input: { presetId: string; label: string }): ResidentLife
+    'character-world.phase.start'(input: {
+      presetId: string
+      title: string
+      note?: string
+      fromDay?: string
+      toDay: string
+      focus?: WorldLifePhase['focus']
+    }): WorldLifePhase
+    'character-world.phase.end'(input: { presetId: string; id: string }): { readonly ok: boolean }
+    'character-world.plan.together'(input: {
+      presetId: string
+      recipientPresetId: string
+      at: string
+      activity: string
+      kind?: 'free' | 'outing'
+    }): { readonly ok: boolean; readonly message: string }
     'character-world.weather.refresh'(input: Record<string, never>): {
       readonly ok: boolean
       readonly message: string

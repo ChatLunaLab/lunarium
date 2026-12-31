@@ -13,6 +13,7 @@ import { agentOf } from '@chatluna/utils/agent-local'
 import { isRecord } from '@chatluna/utils/object'
 import { describeObjectState } from './drivers'
 import { formatClock, logicalDayKey, normalizeNeeds, normalizeSleepInfo, weatherLabelFor } from './needs'
+import { SLEEP_DEBT_NOTICE_MIN } from './life'
 import { eventSummaryFor, rankShares } from './recall'
 import type CharacterWorldService from './service'
 import type { ActivityKind, WorldCharacter, WorldEngineExtensionConfig } from './types'
@@ -32,7 +33,10 @@ export const WORLD_TOOLS = [
   'world_gift_resident',
   'world_explore_groups',
   'world_diary',
-  'world_move'
+  'world_move',
+  'world_outfit',
+  'world_phase',
+  'world_invite'
 ] as const
 
 const directTriggersSchema = () =>
@@ -252,6 +256,8 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
 
     const occasions = service.upcomingCalendar(presetId, turn.now)
     const dayContext = dayContextFor(world, turn.now, occasions)
+    const life = service.lifeContext(presetId, turn.now)
+    const upsetWith = service.quarrelsOf(presetId).map((id) => service.residentOf(id)?.displayName ?? id)
     const worldAttrs = [
       `theme="${escapeAttr(dayContext.theme.label)}"`,
       `season="${escapeAttr(dayContext.seasonLabel)}"`,
@@ -265,6 +271,13 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
       `hunger="${Math.round(needs.hunger)}%"`,
       sleep.state !== 'awake' ? `sleep="${sleep.state}"` : '',
       sleep.grumpiness > 0 ? `grumpiness="${sleep.grumpiness}/3"` : '',
+      life?.wearing ? `wearing="${escapeAttr(life.wearing)}"` : '',
+      life?.illness ? `health="${escapeAttr(life.illness)}"` : '',
+      life && life.sleepDebtMin >= SLEEP_DEBT_NOTICE_MIN
+        ? `short_of_sleep="${(life.sleepDebtMin / 60).toFixed(1)}h"`
+        : '',
+      life && life.phases.length > 0 ? `phase="${escapeAttr(life.phases.join('；'))}"` : '',
+      upsetWith.length > 0 ? `upset_with="${escapeAttr(upsetWith.join(','))}"` : '',
       neighborsHere.length > 0 ? `with="${escapeAttr(neighborsHere.join(','))}"` : ''
     ].filter(Boolean)
 
@@ -340,6 +353,9 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
         `now="${escapeAttr(block.current.activity)}"`,
         block.current.detail ? `detail="${escapeAttr(block.current.detail)}"` : '',
         `until="${escapeAttr(block.current.end)}"`,
+        block.current.companion
+          ? `together_with="${escapeAttr(service.residentOf(block.current.companion)?.displayName ?? block.current.companion)}"`
+          : '',
         block.next ? `next="${escapeAttr(block.next.activity)}"` : ''
       ].filter(Boolean)
       sections.push(`<plan ${planAttrs.join(' ')}/>`)
@@ -445,6 +461,7 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
           activity: resident.activity,
           mood: resident.mood,
           sleep: normalizeSleepInfo(resident.sleep),
+          life: service.lifeContext(resident.presetId, snapshot.now),
           activeDelivery: resident.activeDelivery,
           needs: normalizeNeeds(resident.needs),
           objects: roomObjects,
@@ -661,6 +678,80 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
       run: async ({ roomId, note }, call) => {
         const resident = residentFor(call, undefined)
         return resident ? service.moveResident(resident.presetId, roomId, note) : NO_RESIDENT
+      }
+    })
+  )
+  ctx.tools.define(
+    defineTool({
+      name: 'world_outfit',
+      description:
+        'Change what you are wearing today, or manage the wardrobe your daily outfit is picked from (tags: spring/summer/autumn/winter, sunny/cloudy/rainy/breezy, celebration).',
+      args: Schema.object({
+        action: Schema.enum(['wear', 'save', 'remove', 'list']).default('list'),
+        outfit: Schema.string().description('Clothing only, e.g. "米色针织衫配格子裙"'),
+        tags: Schema.array(Schema.string()).default([])
+      }),
+      run: async ({ action, outfit, tags }, call) => {
+        const resident = residentFor(call, undefined)
+        if (!resident) return NO_RESIDENT
+        if (action === 'list')
+          return { wearing: service.lifeContext(resident.presetId)?.wearing, wardrobe: resident.life?.wardrobe ?? [] }
+        if (!outfit?.trim()) return { ok: false, message: 'outfit is required' }
+        const life =
+          action === 'wear'
+            ? await service.wearOutfit(resident.presetId, outfit)
+            : action === 'save'
+              ? await service.saveWardrobe(resident.presetId, outfit, tags)
+              : await service.removeFromWardrobe(resident.presetId, outfit)
+        return { ok: true, today: life.outfit?.label, wardrobe: life.wardrobe ?? [] }
+      }
+    })
+  )
+  ctx.tools.define(
+    defineTool({
+      name: 'world_phase',
+      description:
+        'Record or end a multi-day phase of your life (exam week, a trip, a project sprint). Daily plans follow it from the next day on.',
+      args: Schema.object({
+        action: Schema.enum(['list', 'start', 'end']).default('list'),
+        id: Schema.string().description('Phase to end'),
+        title: Schema.string(),
+        from: Schema.string().description('YYYY-MM-DD, tomorrow or +3d; defaults to today'),
+        to: Schema.string().description('Last day, same formats'),
+        focus: Schema.enum(['busy', 'free']).default('free'),
+        note: Schema.string()
+      }),
+      run: async ({ action, id, title, from, to, focus, note }, call) => {
+        const resident = residentFor(call, undefined)
+        if (!resident) return NO_RESIDENT
+        if (action === 'list') return { phases: resident.life?.phases ?? [] }
+        if (action === 'end') {
+          if (!id) return { ok: false, message: 'id is required' }
+          await service.endPhase(resident.presetId, id)
+          return { ok: true }
+        }
+        if (!title || !to) return { ok: false, message: 'title and to are required' }
+        const phase = await service.startPhase(resident.presetId, { title, note, fromDay: from, toDay: to, focus })
+        return { ok: true, phase }
+      }
+    })
+  )
+  ctx.tools.define(
+    defineTool({
+      name: 'world_invite',
+      description:
+        'Invite a roommate to do something together. They may decline; if they agree it is on both schedules.',
+      args: Schema.object({
+        recipientPresetId: Schema.string().required(),
+        at: Schema.string().required().description('HH:mm-HH:mm with optional tomorrow, +3d or YYYY-MM-DD prefix'),
+        activity: Schema.string().required().description('What to do together (<= 20 chars)'),
+        kind: Schema.enum(['free', 'outing']).default('free')
+      }),
+      run: async ({ recipientPresetId, at, activity, kind }, call) => {
+        const resident = residentFor(call, undefined)
+        return resident
+          ? service.planTogether(resident.presetId, recipientPresetId, { at, activity, kind })
+          : NO_RESIDENT
       }
     })
   )

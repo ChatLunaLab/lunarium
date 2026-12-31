@@ -15,4 +15,17 @@ Multi-character living world simulation service for ChatLuna v2:
 - **Autonomous tools**: with an empty tool list, a resident may only call tools that declare `effect: 'read'`. Tools that write, execute, or declare nothing must be listed by name. Actions that were not offered are refused.
 - **World tools in chat**: `world_*` calls always act as the character that made them.
 - **Costs**: a failed heartbeat uses up its slot and cooldown, and the daily encounter allowance survives restarts.
-- **Log retention**: routine events (activities, meals, deliveries, schedules, wake-ups, plans, offline summaries) are deleted after 30 days. Diaries, sketches, gifts, discoveries, and encounters are kept.
+- **Log retention**: routine events (activities, meals, deliveries, schedules, wake-ups, plans, offline summaries, hearsay, health) are deleted after 30 days. Diaries, sketches, gifts, discoveries, and encounters are kept.
+
+## Daily condition
+
+- **Outfits**: picked each day from the resident's wardrobe (or a built-in seasonal list) by season, weather and occasion. `world_outfit` changes today's outfit or edits the wardrobe.
+- **Sleep debt**: judged per whole day against the usual sleep window. Two hours or more drains energy faster and makes naps likelier.
+- **Colds**: a rainy outing without an umbrella (an item named 伞 or tagged `umbrella`) can end in a cold. It lasts up to 40 hours, less with sleep. Turn off with `allowIllness`.
+- **Pantry**: cooking and snacks chosen by the simulation use up the kitchen; an outing restocks it when it runs low. Using the kitchen from chat or the WebUI does not consume anything.
+- **Life phases**: `world_phase` records stretches such as an exam week or a trip. Plans follow them from the next generated day on.
+- **Doing things together**: `world_invite` puts a plan on both schedules or on neither. The other resident declines when busy, asleep, upset or barely acquainted.
+- **Quarrels**: tired or unhappy residents fall out more easily. They make up with time, or right away when one gives the other a present.
+- **Hearsay**: residents retell each other's outings, dreams and drawings. Diaries, searches, group chat and gifts from users are never passed on. Turn off with `allowGossip`.
+- **Weekly recap**: written once per finished week, by one small-model call outside deterministic mode, otherwise from plain counts. Its conclusions feed the next week's planning.
+- **For other plugins**: `ctx.chatluna.character_world.lifeContext(presetId)` returns activity, room, outfit, health, phases, weather and current/next plan without calling a model.

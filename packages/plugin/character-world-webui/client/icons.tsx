@@ -93,11 +93,13 @@ export function EventKindIcon({ kind, className }: { readonly kind: string; read
     case 'search':
       return <IconSearch className={cls} />
     case 'diary':
+    case 'recap':
       return <IconNotebook className={cls} />
     case 'draw':
       return <IconPalette className={cls} />
     case 'social':
     case 'visit':
+    case 'hearsay':
       return <IconUsers className={cls} />
     case 'group_lurk':
       return <IconMessageCircle className={cls} />

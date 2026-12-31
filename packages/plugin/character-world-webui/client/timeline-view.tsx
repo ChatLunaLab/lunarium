@@ -125,7 +125,7 @@ export function ScheduleView({ state, presetId, selectedBlockIndex, onSelectBloc
       if (layer === 'all') return true
       if (layer === 'food') return evt.kind === 'meal' || evt.kind === 'delivery'
       if (layer === 'explore') return evt.kind === 'search' || evt.kind === 'discovery' || evt.kind === 'custom_heartbeat'
-      if (layer === 'social') return evt.kind === 'social' || evt.kind === 'visit'
+      if (layer === 'social') return evt.kind === 'social' || evt.kind === 'visit' || evt.kind === 'hearsay'
       return evt.kind === layer
     })
     .slice(0, 25)

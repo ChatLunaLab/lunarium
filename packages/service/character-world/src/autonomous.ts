@@ -1,3 +1,4 @@
+import { activePhases, describePhase } from './life'
 import { addDaysToKey, formatCalendarPromptContext, listOccurrencesInRange } from './calendar'
 import { exploreChannelsForResident, isCharacterRecentlyActive, isResidentMuted } from './groups'
 import { advanceStoryThread, dayContextFor, extractBurnedTopics, formatBurnedTopicsHint, isRuminating } from './novelty'
@@ -284,7 +285,9 @@ export class AutonomousHeartbeat {
           'leave_note (leave a sticky note on the desk for the user)',
           ...(canDraw ? ['draw_sketch'] : []),
           'reflect_memory',
-          ...(!isNight ? ['outing_discovery (short daytime outing to bring back a keepsake/postcard)'] : []),
+          ...(!isNight && !char.life?.illness
+            ? ['outing_discovery (short daytime outing to bring back a keepsake/postcard)']
+            : []),
           'tidy_room',
           'check_calendar (inspect real upcoming holidays and commitments)',
           'continue_thread (make one small step in an ongoing hobby)',
@@ -294,6 +297,7 @@ export class AutonomousHeartbeat {
           ...customActions.map((a) => `custom_action[id=${a.id}] (${a.name}: ${a.prompt})`)
         ]
 
+    const phases = activePhases(char, day)
     const prompt = [
       `You are "${char.displayName}" living in "${world.name}". Current real clock: ${clock} (${isNight ? 'NIGHTTIME — do NOT mention sunshine/bright sun!' : 'daytime'}).`,
       options.presetPersona ? `Persona core:\n${options.presetPersona.slice(0, 600)}` : '',
@@ -302,6 +306,9 @@ export class AutonomousHeartbeat {
       `Calendar:\n${formatCalendarPromptContext(occasions) || 'no commitments'}`,
       `Threads: ${(char.storyThreads ?? []).map((t) => `${t.id}: ${t.title} ${t.progress}% ${t.lastStepNote ?? ''}`).join('; ') || 'start a small new hobby'}`,
       `Gift recipients: ${neighbors.map((r) => `${r.presetId}:${r.displayName}`).join(', ')}; owned items: ${ownItems.map((i) => `${i.id}:${i.name}`).join(', ')}`,
+      phases.length > 0 ? `Current life phase: ${phases.map((phase) => describePhase(phase, day)).join('; ')}` : '',
+      char.life?.illness ? `You are unwell (${char.life.illness.label}); take it easy.` : '',
+      char.life?.insights?.length ? `On your mind from last week: ${char.life.insights.join('; ')}` : '',
       `Traits: ${char.personaProfile.traits.join(', ') || 'natural'}`,
       `Voice style: ${char.personaProfile.voiceHint}`,
       `Curiosity topics: ${char.personaProfile.curiosityTopics.join(', ')}`,
@@ -370,7 +377,7 @@ export class AutonomousHeartbeat {
           browse_groups: groupDigests.length > 0,
           order_delivery: canOrderDelivery && !latest.activeDelivery,
           draw_sketch: canDraw,
-          outing_discovery: !isNight,
+          outing_discovery: !isNight && !char.life?.illness,
           custom_action: customActions.some((action) => action.id === decision.customActionId),
           write_diary: true,
           leave_note: true,

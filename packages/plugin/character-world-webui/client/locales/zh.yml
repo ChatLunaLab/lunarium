@@ -179,6 +179,12 @@ delivery:
   wake: 若正在睡觉，顺便轻声叫醒（否则放门口等醒来）
   submit: 下单
 inspector:
+  outfit: 今日穿搭
+  health: 身体状况
+  sleepDebt: 睡眠不足
+  sleepDebtValue: '欠了约 {hours} 小时'
+  phase: 近期阶段
+  upsetWith: 正闹别扭
   close: 返回角色概览
   interactDone: 互动完成
   bindingSaved: '已保存「{name}」的驱动配置'

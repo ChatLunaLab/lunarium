@@ -179,6 +179,12 @@ delivery:
   wake: Gently wake them if asleep (otherwise it waits at the door)
   submit: Place order
 inspector:
+  outfit: Outfit
+  health: Health
+  sleepDebt: Short on sleep
+  sleepDebtValue: 'About {hours} h owed'
+  phase: Current phase
+  upsetWith: At odds with
   close: Back to resident
   interactDone: Interaction done
   bindingSaved: 'Saved the driver for "{name}"'

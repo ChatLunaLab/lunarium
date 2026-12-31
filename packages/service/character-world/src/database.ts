@@ -130,7 +130,8 @@ export function defineWorldTables(ctx: Context): void {
       recentActions: 'json',
       lastDream: 'json',
       muted: 'boolean',
-      lastProactiveShareAt: 'double'
+      lastProactiveShareAt: 'double',
+      life: 'json'
     },
     { primary: 'id', indexes: ['worldId', 'presetId'] }
   )
@@ -198,7 +199,8 @@ export function defineWorldTables(ctx: Context): void {
       affinity: 'double',
       label: 'string(64)',
       lastInteractionAt: 'double',
-      sharedMemories: 'json'
+      sharedMemories: 'json',
+      conflict: 'json'
     },
     { primary: 'id', indexes: ['worldId'] }
   )
@@ -238,8 +240,20 @@ const ROUTINE_EVENT_KINDS: WorldEvent['kind'][] = [
   'wakeup',
   'plan',
   'schedule_fire',
-  'channel_pulse'
+  'channel_pulse',
+  'hearsay',
+  'health'
 ]
+
+/** The driver skips `undefined`, which would leave the old value of a cleared field in place. */
+function clearedToNull(row: object): object {
+  return Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value === undefined ? null : value]))
+}
+
+/** Empty columns come back as `null`; the rest of the service only knows unset fields. */
+function nullToUnset<T extends object>(row: T): T {
+  return Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null)) as T
+}
 
 interface WorldRows {
   chatluna_world: WorldRecord
@@ -306,7 +320,7 @@ export class WorldStore {
 
   /** `persist` pairs each table with its own row type; the driver's generics cannot follow a table held in a variable. */
   private async write(db: Context['database'], table: keyof WorldRows, rows: WorldRows[keyof WorldRows][]) {
-    await db.upsert(table, rows as never[])
+    await db.upsert(table, rows.map(clearedToNull) as never[])
   }
 
   private async flush(): Promise<void> {
@@ -350,7 +364,7 @@ export class WorldStore {
       return
     }
     this.world = {
-      ...primary,
+      ...nullToUnset(primary),
       settings: { ...DEFAULT_WORLD_SETTINGS, ...primary.settings }
     }
     const worldId = primary.id
@@ -365,27 +379,27 @@ export class WorldStore {
       db.get('chatluna_world_event', { worldId }, { sort: { createdAt: 'desc' }, limit: MAX_EVENTS_IN_MEMORY })
     ])
     this.rooms.clear()
-    for (const room of rooms) this.rooms.set(room.id, room)
+    for (const room of rooms) this.rooms.set(room.id, nullToUnset(room))
     this.objects.clear()
-    for (const obj of objects) this.objects.set(obj.id, obj)
+    for (const obj of objects) this.objects.set(obj.id, nullToUnset(obj))
     this.characters.clear()
     for (const char of characters) {
       this.characters.set(char.presetId, {
-        ...char,
+        ...nullToUnset(char),
         needs: normalizeNeeds(char.needs),
         sleep: normalizeSleepInfo(char.sleep),
         activeDelivery: isValidDelivery(char.activeDelivery) ? char.activeDelivery : undefined
       })
     }
     this.items.clear()
-    for (const item of items) this.items.set(item.id, item)
+    for (const item of items) this.items.set(item.id, nullToUnset(item))
     this.schedules.clear()
-    for (const schedule of schedules) this.schedules.set(schedule.id, schedule)
+    for (const schedule of schedules) this.schedules.set(schedule.id, nullToUnset(schedule))
     this.relations.clear()
-    for (const rel of relations) this.relations.set(rel.id, rel)
+    for (const rel of relations) this.relations.set(rel.id, nullToUnset(rel))
     this.calendarEntries.clear()
-    for (const entry of calendar) this.calendarEntries.set(entry.id, entry)
-    this.events = events
+    for (const entry of calendar) this.calendarEntries.set(entry.id, nullToUnset(entry))
+    this.events = events.map(nullToUnset)
     this.loaded = true
   }
 
@@ -630,6 +644,22 @@ export class WorldStore {
       this.events = this.events.slice(0, MAX_EVENTS_IN_MEMORY)
     }
     await this.persist('chatluna_world_event', event)
+  }
+
+  /** Events of a time range, read past the in-memory window when a database is mounted. */
+  async eventsBetween(from: number, to: number): Promise<WorldEvent[]> {
+    const db = this.ctx.get('database')
+    const world = this.world
+    const oldest = this.events.at(-1)
+    if (!db || !world || this.events.length < MAX_EVENTS_IN_MEMORY || (oldest && oldest.createdAt <= from)) {
+      return this.events.filter((evt) => evt.createdAt >= from && evt.createdAt < to)
+    }
+    const rows = await db.get(
+      'chatluna_world_event',
+      { worldId: world.id, createdAt: { $gte: from, $lt: to } },
+      { sort: { createdAt: 'desc' } }
+    )
+    return rows.map(nullToUnset)
   }
 
   async saveRelation(relation: WorldRelation): Promise<void> {
