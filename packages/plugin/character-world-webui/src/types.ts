@@ -18,6 +18,7 @@ import type {
   WorldItem,
   WorldLifePhase,
   WorldMode,
+  WorldNote,
   WorldObject,
   WorldObjectBinding,
   WorldRecord,
@@ -233,6 +234,14 @@ declare module '@chatluna/ui-client/client' {
       activity: string
       kind?: 'free' | 'outing'
     }): { readonly ok: boolean; readonly message: string }
+    'character-world.home.tidy'(input: { presetId: string }): { readonly ok: boolean; readonly message: string }
+    'character-world.home.water'(input: { presetId: string }): { readonly ok: boolean; readonly message: string }
+    'character-world.home.note'(input: { from: string; to?: string; text: string }): WorldNote
+    'character-world.home.note.remove'(input: { id: string }): { readonly ok: boolean }
+    'character-world.resident.wish'(input: {
+      presetId: string
+      wish?: { name: string; price: number; tags?: string[] }
+    }): ResidentLife
     'character-world.weather.refresh'(input: Record<string, never>): {
       readonly ok: boolean
       readonly message: string

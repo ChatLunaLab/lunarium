@@ -104,6 +104,7 @@ export function EventKindIcon({ kind, className }: { readonly kind: string; read
     case 'group_lurk':
       return <IconMessageCircle className={cls} />
     case 'meal':
+    case 'gathering':
       return <IconToolsKitchen2 className={cls} />
     case 'delivery':
       return <IconMoped className={cls} />
@@ -114,11 +115,15 @@ export function EventKindIcon({ kind, className }: { readonly kind: string; read
     case 'discovery':
       return <IconCompass className={cls} />
     case 'gift':
+    case 'wish':
       return <IconGift className={cls} />
     case 'memory':
       return <IconBooks className={cls} />
     case 'voice':
       return <IconMicrophone className={cls} />
+    case 'chore':
+    case 'garden':
+      return <IconSparkles className={cls} />
     default:
       return <IconHome className={cls} />
   }

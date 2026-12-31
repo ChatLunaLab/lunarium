@@ -1,0 +1,32 @@
+_settings:
+  basic:
+    $desc: Basic settings
+    baseURL:
+      { $label: API address, $desc: Defaults to the official NovelAI API. A NovelAI-compatible relay also works. }
+    apiKey:
+      $label: API key
+      $desc: A Persistent Token starting with pst-. Separate several keys with commas; an invalid, exhausted or busy key falls over to the next.
+    timeout: { $label: Timeout, $desc: 'Longest wait for one drawing call, including reference encoding (seconds).' }
+  generation:
+    $desc: Drawing defaults
+    size: { $label: Default size, $desc: Used when the caller gives no size. }
+    negativePrompt: { $label: Negative prompt, $desc: Added on top of the negative preset. }
+    steps: { $label: Steps, $desc: Leave empty for the model default. V5 Medium Effort always uses 14. }
+    scale: { $label: Prompt guidance, $desc: The CFG scale. Leave empty for the model default. }
+    sampler: { $label: Sampler, $desc: Leave empty for k_euler_ancestral. Fixed for V5 Medium Effort. }
+    ucPreset: { $label: Negative preset, $desc: NovelAI's built-in undesired content preset. }
+    qualityToggle: { $label: Add quality tags, $desc: Put the model's recommended quality tags before the prompt. }
+    noiseSchedule: { $label: Noise schedule }
+    cfgRescale: { $label: CFG rescale, $desc: Ignored by V5 Medium Effort. }
+    transparent: { $label: Transparent background, $desc: V5 models only; ignored by the others. }
+  reference:
+    $desc: Reference images
+    referenceMode:
+      $label: Use references as
+      $desc: vibe is vibe transfer (V4 and V4.5), character is precise reference (V4.5 only), off rejects reference images. V5 does not support references yet.
+    referenceStrength: { $label: Reference strength }
+    referenceFidelity: { $label: Character fidelity, $desc: Only used by precise reference. }
+  display:
+    $desc: Display
+    displayName: { $label: Display name, $desc: Leave empty for the default name. }
+    description: { $label: Description, $desc: Leave empty for the default description. }

@@ -19,6 +19,7 @@ import type { ObjectDriverRegistry } from './drivers'
 import { createRng, hashSeed, logicalDayKey, parseClockMinutes } from './needs'
 import { dayContextFor, extractBurnedTopics, formatBurnedTopicsHint, pickVariedDish } from './novelty'
 import { activePhases, describePhase, lifeOf } from './life'
+import { knownSkills } from './personal'
 import { eventSummaryFor } from './recall'
 import type {
   ActivityKind,
@@ -762,6 +763,11 @@ export class ScheduleManager {
         persona ? `Persona core:\n${persona.slice(0, 800)}` : '',
         `Character traits: ${char.personaProfile.traits.join(', ') || 'cozy'}`,
         `Interests: ${char.personaProfile.interests.join(', ') || 'daily life'}`,
+        knownSkills(life).length > 0
+          ? `Has been getting good at: ${knownSkills(life)
+              .map((skill) => skill.label)
+              .join(', ')}`
+          : '',
         `Usual sleep window: ${char.personaProfile.sleepWindow ?? '00:00-07:30'}`,
         `Usual busy windows: ${char.personaProfile.busyWindows.join(', ') || 'none'}`,
         `Weather today: ${world.weatherDetail || world.weather}`,

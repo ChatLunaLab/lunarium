@@ -1,0 +1,101 @@
+{
+  "name": "chatluna-plugin-provider-novelai",
+  "version": "0.1.0",
+  "description": "NovelAI image generation provider for ChatLuna: V5, V4.5 and V4 models, vibe transfer and precise reference",
+  "type": "module",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./config": {
+      "types": "./lib/config.d.ts",
+      "default": "./lib/config.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "icon.svg",
+    "README.md"
+  ],
+  "keywords": [
+    "chatluna-plugin",
+    "chatluna",
+    "provider",
+    "novelai",
+    "image-generation"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChatLunaLab/lunarium.git",
+    "directory": "packages/provider/novelai"
+  },
+  "bugs": {
+    "url": "https://github.com/ChatLunaLab/lunarium/issues"
+  },
+  "homepage": "https://github.com/ChatLunaLab/lunarium/tree/main/packages/provider/novelai#readme",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "yarn yakumo build",
+    "clean": "yarn yakumo clean",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src tests",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@cf-wasm/photon": "^0.4.2",
+    "@chatluna/runtime-credentials": "^2.0.0-alpha.0",
+    "@chatluna/schema": "^2.0.0-alpha.0",
+    "@chatluna/symbol": "^2.0.0-alpha.0",
+    "@chatluna/utils": "^2.0.0-alpha.0"
+  },
+  "peerDependencies": {
+    "@chatluna/ai": "^2.0.0-alpha.4",
+    "@chatluna/ai-runtime": "^2.0.0-alpha.4",
+    "@chatluna/provider-registry": "^2.0.0-alpha.4",
+    "@cordisjs/http": "2.0.0-rc.2",
+    "chatluna": "^2.0.0-alpha.4",
+    "cordis": "4.0.0-rc.16"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.3"
+  },
+  "cordis": {
+    "description": {
+      "zh": "NovelAI 绘图提供商：支持 V5 / V4.5 / V4 模型、氛围参考与角色参考",
+      "en": "NovelAI image provider: V5, V4.5 and V4 models, vibe transfer and precise reference"
+    },
+    "service": {
+      "required": [
+        "ai",
+        "std:http"
+      ]
+    }
+  },
+  "chatluna": {
+    "category": "ai",
+    "provider": {
+      "id": "novelai",
+      "displayName": "NovelAI",
+      "category": "vendor",
+      "description": "NovelAI 绘图，支持 V5 / V4.5 / V4 模型",
+      "descriptionEn": "NovelAI image generation with V5, V4.5 and V4 models",
+      "modalities": [
+        "draw"
+      ],
+      "kind": "native",
+      "naming": true,
+      "editableModels": false,
+      "configExport": "./config",
+      "baseURL": "https://image.novelai.net",
+      "docsUrl": "https://docs.novelai.net/en/image/",
+      "icon": "./icon.svg"
+    }
+  }
+}

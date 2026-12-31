@@ -1,6 +1,6 @@
 {
   "name": "chatluna-plugin-character-world-webui",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Interactive 2D living room, onboarding world builder, spatial plugin drawers, unified calendar timeline, and multi-resident console for character-world.",
   "type": "module",
   "license": "MIT",

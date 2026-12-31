@@ -14,12 +14,18 @@ import { isRecord } from '@chatluna/utils/object'
 import { describeObjectState } from './drivers'
 import { formatClock, logicalDayKey, normalizeNeeds, normalizeSleepInfo, weatherLabelFor } from './needs'
 import { SLEEP_DEBT_NOTICE_MIN } from './life'
+import { activeIncident, MESSY_BELOW } from './household'
+import { describeDue, knownSkills, MISS_AFTER_MS } from './personal'
+import { lifeOf } from './life'
 import { eventSummaryFor, rankShares } from './recall'
 import type CharacterWorldService from './service'
 import type { ActivityKind, WorldCharacter, WorldEngineExtensionConfig } from './types'
 
 /** Older logs are history, not news; without this a restart would replay them as if they just happened. */
 const LOG_WINDOW_MS = 24 * 3_600_000
+
+/** The conversation each agent is having, so a tool knows where a promise was made. */
+const conversationOf = new WeakMap<object, string>()
 
 export const PLAN_ELEMENT = 'plan'
 export const WORLD_TOOLS = [
@@ -36,7 +42,10 @@ export const WORLD_TOOLS = [
   'world_move',
   'world_outfit',
   'world_phase',
-  'world_invite'
+  'world_invite',
+  'world_home',
+  'world_wish',
+  'world_promise'
 ] as const
 
 const directTriggersSchema = () =>
@@ -200,6 +209,7 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
         'You live in a persistent cozy home shown in `<world>` and `<plan>` inside each turn notice. ' +
         'Treat your room, current activity, energy, hunger, weather, active food delivery, sleep/grogginess state, recent logs, and roommate visits as genuine lived reality. ' +
         'If `<sleep_notice>` says you were just woken up mid-sleep, react naturally (groggy, sleepy, or grumpy depending on grumpiness and persona) rather than pretending to be wide awake. ' +
+        'A `<promise>` was made in this very conversation: keep your own, and never press anyone about theirs. ' +
         'Use `world_look` / `world_interact` / `world_order_delivery` when you genuinely want to inspect or use something in your room.'
     })
   }
@@ -241,6 +251,7 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
   ctx.on('character/prepare', (turn) => {
     const world = service.currentWorld()
     const resident = service.residentOf(presetId)
+    if (turn.agent) conversationOf.set(turn.agent, turn.conversationKey)
     if (!world || !resident) return
 
     const hour = new Date(turn.now).getHours()
@@ -258,6 +269,9 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
     const dayContext = dayContextFor(world, turn.now, occasions)
     const life = service.lifeContext(presetId, turn.now)
     const upsetWith = service.quarrelsOf(presetId).map((id) => service.residentOf(id)?.displayName ?? id)
+    const home = service.household()
+    const day = logicalDayKey(turn.now, world.settings.dayStartHour)
+    const lastTalk = resident.life?.contacts?.[turn.conversationKey]
     const worldAttrs = [
       `theme="${escapeAttr(dayContext.theme.label)}"`,
       `season="${escapeAttr(dayContext.seasonLabel)}"`,
@@ -277,6 +291,22 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
         ? `short_of_sleep="${(life.sleepDebtMin / 60).toFixed(1)}h"`
         : '',
       life && life.phases.length > 0 ? `phase="${escapeAttr(life.phases.join('；'))}"` : '',
+      life?.incident ? `happening="${escapeAttr(life.incident)}"` : '',
+      home.tidiness < MESSY_BELOW ? 'home_state="messy"' : '',
+      home.duty?.presetId === presetId && !home.duty.done ? 'chore_today="your turn to tidy up"' : '',
+      life && life.skills.length > 0
+        ? `good_at="${escapeAttr(
+            knownSkills(lifeOf(resident))
+              .slice(0, 3)
+              .map((skill) => skill.label)
+              .join('；')
+          )}"`
+        : '',
+      life ? `coins="${life.coins}"` : '',
+      life?.wish ? `saving_for="${escapeAttr(`${life.wish.name} ${life.coins}/${life.wish.price}`)}"` : '',
+      lastTalk !== undefined && turn.now - lastTalk >= MISS_AFTER_MS
+        ? `last_talk_here="${Math.floor((turn.now - lastTalk) / 86_400_000)} days ago"`
+        : '',
       upsetWith.length > 0 ? `upset_with="${escapeAttr(upsetWith.join(','))}"` : '',
       neighborsHere.length > 0 ? `with="${escapeAttr(neighborsHere.join(','))}"` : ''
     ].filter(Boolean)
@@ -291,6 +321,11 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
     for (const thread of threads)
       worldLines.push(
         `  <thread progress="${thread.progress}">${escapeText(`${thread.title}: ${thread.lastStepNote ?? ''}`)}</thread>`
+      )
+
+    for (const promise of service.promisesIn(presetId, turn.conversationKey, turn.now))
+      worldLines.push(
+        `  <promise id="${escapeAttr(promise.id)}" by="${promise.by === 'me' ? 'you' : 'them'}" when="${describeDue(promise.due, day)}">${escapeText(promise.text)}</promise>`
       )
 
     if (sleep.state === 'groggy') {
@@ -366,7 +401,13 @@ function mountPerAgentWorld(ctx: Context, service: CharacterWorldService, config
 
   // Refresh lastChatAt (prevents idle-day freeze), extend groggy grace briefly & clear delivered pendingShares
   ctx.on('character/settle', async ({ turn }) => {
-    await service.recordChatInteraction(presetId, turn.now, [...surfacedShareIds])
+    const background = turn.input.some((message) => isRecord(message.meta) && message.meta['background'] !== undefined)
+    await service.recordChatInteraction(
+      presetId,
+      turn.now,
+      [...surfacedShareIds],
+      background ? undefined : turn.conversationKey
+    )
     surfacedShareIds.clear()
   })
 }
@@ -752,6 +793,99 @@ function registerWorldTools(ctx: Context, service: CharacterWorldService): void 
         return resident
           ? service.planTogether(resident.presetId, recipientPresetId, { at, activity, kind })
           : NO_RESIDENT
+      }
+    })
+  )
+  ctx.tools.define(
+    defineTool({
+      name: 'world_home',
+      description:
+        'Look after your shared home: see chores, plant and fridge notes, tidy up, water the plant, or leave a note. Roommates read notes and may mention them, so keep private chats out of them.',
+      args: Schema.object({
+        action: Schema.enum(['look', 'tidy', 'water', 'note', 'remove_note']).default('look'),
+        text: Schema.string().description('Note text'),
+        recipientPresetId: Schema.string().description('Roommate the note is for; everyone when omitted'),
+        id: Schema.string().description('Your own note to remove')
+      }),
+      run: async ({ action, text, recipientPresetId, id }, call) => {
+        const resident = residentFor(call, undefined)
+        if (!resident) return NO_RESIDENT
+        const { presetId } = resident
+        if (action === 'tidy') return service.tidyHome(presetId)
+        if (action === 'water') return service.waterPlant(presetId)
+        if (action === 'note') {
+          if (!text?.trim()) return { ok: false, message: 'text is required' }
+          return { ok: true, note: await service.leaveNote({ from: presetId, to: recipientPresetId, text }) }
+        }
+        const home = service.household()
+        if (action === 'remove_note') {
+          if (!home.notes.some((note) => note.id === id && note.from === presetId))
+            return { ok: false, message: 'Only your own notes can be removed' }
+          await service.removeNote(id!)
+          return { ok: true }
+        }
+        return {
+          tidiness: home.tidiness,
+          onDuty: home.duty,
+          plant: home.plant,
+          happening: activeIncident(service.currentWorld(), Date.now())?.label,
+          notes: home.notes.filter((note) => !note.to || note.to === presetId || note.from === presetId)
+        }
+      }
+    })
+  )
+  ctx.tools.define(
+    defineTool({
+      name: 'world_wish',
+      description:
+        'Choose something to save your pocket money for (25 coins a day; takeout costs 18). You buy it on an outing once you can afford it.',
+      args: Schema.object({
+        action: Schema.enum(['look', 'set', 'clear']).default('look'),
+        name: Schema.string(),
+        price: Schema.number().description('1-300 coins'),
+        tags: Schema.array(Schema.string()).default([])
+      }),
+      run: async ({ action, name, price, tags }, call) => {
+        const resident = residentFor(call, undefined)
+        if (!resident) return NO_RESIDENT
+        if (action === 'set') {
+          if (!name || price === undefined) return { ok: false, message: 'name and price are required' }
+          await service.setWish(resident.presetId, { name, price, tags })
+        } else if (action === 'clear') await service.setWish(resident.presetId, undefined)
+        const life = service.lifeContext(resident.presetId)
+        return { ok: true, coins: life?.coins, wish: life?.wish }
+      }
+    })
+  )
+  ctx.tools.define(
+    defineTool({
+      name: 'world_promise',
+      description:
+        'Remember a promise actually made in this conversation, or settle one that was kept or called off. It is never shown in other chats.',
+      args: Schema.object({
+        action: Schema.enum(['list', 'add', 'settle']).default('list'),
+        id: Schema.string().description('Promise to settle'),
+        text: Schema.string().description('Who promised what, e.g. "小明说周末带我看展"'),
+        by: Schema.enum(['them', 'me']).default('them'),
+        due: Schema.string().description('YYYY-MM-DD, tomorrow or +3d; omit when no day was named')
+      }),
+      run: async ({ action, id, text, by, due }, call) => {
+        const resident = residentFor(call, undefined)
+        const conversationKey = call.agent && conversationOf.get(call.agent)
+        if (!resident) return NO_RESIDENT
+        if (!conversationKey) return { ok: false, message: 'Promises can only be used inside a conversation' }
+        if (action === 'add') {
+          if (!text?.trim()) return { ok: false, message: 'text is required' }
+          return { ok: true, promise: await service.addPromise(resident.presetId, { conversationKey, text, by, due }) }
+        }
+        if (action === 'settle') {
+          if (!id) return { ok: false, message: 'id is required' }
+          await service.settlePromise(resident.presetId, id, conversationKey)
+          return { ok: true }
+        }
+        return {
+          promises: service.promisesIn(resident.presetId, conversationKey)
+        }
       }
     })
   )

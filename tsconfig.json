@@ -5,6 +5,9 @@
       "path": "packages/adapter/clawbot"
     },
     {
+      "path": "packages/provider/novelai"
+    },
+    {
       "path": "packages/service/puppeteer"
     },
     {

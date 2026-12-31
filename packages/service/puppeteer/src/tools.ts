@@ -1,4 +1,5 @@
 import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { Context } from 'cordis'
 import Schema from 'schemastery'
 import type {} from '@chatluna/computer'
@@ -62,11 +63,10 @@ export function tools(ctx: Context) {
         const buffer = Buffer.from(image)
         const storage = ctx.get('chatluna:storage')
         if (!storage) return { image: buffer.toString('base64') }
-        const file = await storage.createTempFile(buffer, 'render.png', { mimeType: 'image/png' })
-        return {
-          image: `storage://${file.id}`,
-          file_path: resolve((await storage.localPath(file.id))!)
-        }
+        const file = await storage.create(buffer, { filename: 'render.png', mimeType: 'image/png' })
+        const localPath =
+          'url' in file.source && file.source.url.protocol === 'file:' ? fileURLToPath(file.source.url) : undefined
+        return localPath ? { image: file.reference, file_path: resolve(localPath) } : { image: file.reference }
       } finally {
         if (!page.isClosed()) await page.close().catch(() => {})
       }

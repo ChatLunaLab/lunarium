@@ -216,6 +216,7 @@ export function normalizeCalendarDate(raw: string, fallbackDay: string): string 
     const date = `${String(Number(mmdd[1])).padStart(2, '0')}-${String(Number(mmdd[2])).padStart(2, '0')}`
     if (parseDayKey(`2000-${date}`)) return date
   }
+  if (/^(?:-\d+d|\d+\s*天前)$/i.test(trimmed)) throw new Error('Invalid calendar date')
   if (/^(?:today|tomorrow|day\s+after\s+tomorrow|今天|明天|后天|\+\d+d|\d+\s*天后)$/i.test(trimmed))
     return parsePlanDateSpec(trimmed, fallbackDay).day
   throw new Error('Invalid calendar date')

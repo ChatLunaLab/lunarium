@@ -494,6 +494,71 @@ export interface WorldLifePhase {
   readonly focus: 'busy' | 'free'
 }
 
+export type WorldSkillId = 'cooking' | 'drawing' | 'writing' | 'music' | 'study'
+
+/** Something a resident saves pocket money for. */
+export interface WorldWish {
+  readonly name: string
+  readonly price: number
+  readonly tags?: readonly string[]
+  readonly since: string
+  readonly source: 'auto' | 'chosen'
+}
+
+/** Something promised in a chat, only ever brought up in that same conversation. */
+export interface WorldPromise {
+  readonly id: string
+  readonly text: string
+  /** `them`: promised to the resident; `me`: promised by the resident. */
+  readonly by: 'them' | 'me'
+  readonly conversationKey: string
+  readonly due?: string
+  readonly createdAt: number
+}
+
+export interface WorldPlant {
+  readonly name: string
+  /** 0..100; at 100 it is harvested and a new one is planted. */
+  readonly growth: number
+  readonly moisture: number
+  readonly plantedDay: string
+  readonly wateredBy?: string
+}
+
+export interface WorldIncident {
+  readonly kind: 'power' | 'water' | 'network' | 'cat' | 'treat'
+  readonly label: string
+  readonly since: number
+  readonly until: number
+}
+
+/** A note on the fridge. */
+export interface WorldNote {
+  readonly id: string
+  /** A resident's preset id, or `user`. */
+  readonly from: string
+  /** Unset when it is for everyone. */
+  readonly to?: string
+  readonly text: string
+  /** Set on notes the simulation writes itself. */
+  readonly topic?: 'pantry'
+  readonly at: number
+  readonly readBy: readonly string[]
+}
+
+/** What the residents share, stored as one column of the world. */
+export interface WorldHousehold {
+  readonly tidiness: number
+  readonly notes: readonly WorldNote[]
+  readonly settledDay?: string
+  readonly duty?: { readonly presetId: string; readonly done: boolean }
+  readonly plant?: WorldPlant
+  readonly incident?: WorldIncident
+  readonly incidentDay?: string
+  /** Monday of the week the last get-together was held in. */
+  readonly gatheringWeek?: string
+}
+
 /** Slow-moving condition of a resident, stored as one column. */
 export interface ResidentLife {
   readonly outfit?: WorldOutfit
@@ -509,6 +574,14 @@ export interface ResidentLife {
   readonly recapWeek?: string
   /** What the last weekly recap concluded; feeds planning until the next one. */
   readonly insights?: readonly string[]
+  /** Days each skill was practised on. */
+  readonly skills?: Partial<Record<WorldSkillId, number>>
+  readonly practised?: { readonly day: string; readonly skills: readonly WorldSkillId[] }
+  readonly coins?: number
+  readonly allowanceDay?: string
+  readonly wish?: WorldWish
+  /** When each conversation last had a turn. */
+  readonly contacts?: Readonly<Record<string, number>>
 }
 
 /** Read-only view of a resident for other plugins (image generation, voice, sharing). */
@@ -523,6 +596,11 @@ export interface ResidentLifeContext {
   readonly illness?: string
   readonly sleepDebtMin: number
   readonly phases: readonly string[]
+  skills: readonly WorldSkillId[]
+  readonly coins: number
+  readonly wish?: Pick<WorldWish, 'name' | 'price'>
+  /** What is going on at home right now, such as a power cut. */
+  readonly incident?: string
   readonly weather: string
   readonly season: SeasonKind
   readonly now?: WorldScheduleBlock
@@ -551,6 +629,10 @@ export interface WorldCharacter {
   readonly personaProfile: ResidentPersonaProfile
   readonly recentAffordanceIds: readonly string[]
   readonly pendingShares: readonly PendingShare[]
+  /** Promises made in chats; each is only ever shown again in its own conversation. */
+  readonly promises?: readonly WorldPromise[]
+  /** Whether the resident already felt that nobody had talked to them; cleared by the next chat. */
+  readonly feltMissing?: boolean
   readonly lastChatAt: number
   readonly lastTickAt: number
   readonly lastAutonomousAt: number
@@ -662,6 +744,12 @@ export type WorldEventKind =
   | 'hearsay'
   | 'health'
   | 'recap'
+  | 'chore'
+  | 'garden'
+  | 'incident'
+  | 'note'
+  | 'gathering'
+  | 'wish'
 
 export interface WorldEvent {
   readonly id: string
@@ -712,6 +800,8 @@ export interface WorldSettings {
   readonly allowIllness?: boolean
   /** Residents retell each other's harmless news when they meet. */
   readonly allowGossip?: boolean
+  /** Small surprises at home, such as a power cut or a visiting cat. */
+  readonly allowIncidents?: boolean
   /** Use chat_observer metadata & per-channel read cursors when browsing group chats. */
   readonly allowGroupObserver?: boolean
   /** How many recent days of activities/topics are tracked by the anti-repetition rumination gate (1..14). */
@@ -751,6 +841,7 @@ export interface WorldRecord {
   readonly weatherDetail?: string
   readonly weatherUpdatedAt: number
   readonly settings: WorldSettings
+  readonly household?: WorldHousehold
   readonly createdAt: number
   readonly updatedAt: number
 }
@@ -849,6 +940,7 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   allowDreams: true,
   allowIllness: true,
   allowGossip: true,
+  allowIncidents: true,
   allowGroupObserver: true,
   antiRepetitionWindowDays: 4,
   calendarLeadDays: 5,

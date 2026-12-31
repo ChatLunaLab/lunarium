@@ -47,6 +47,21 @@ import {
   weekKeyOf,
   wellbeingBias
 } from './life'
+import { activeIncident, blockedBy, HouseholdKeeper, householdOf, MESSY_BELOW } from './household'
+import {
+  affinityAfter,
+  coinsOf,
+  describeSkill,
+  MISS_AFTER_MS,
+  payAllowance,
+  pickWish,
+  practise,
+  relationLabelOf,
+  skillLevel,
+  skillOf,
+  spend,
+  TAKEOUT_COST
+} from './personal'
 import { appendPendingShare, eventSummaryFor } from './recall'
 import type { ScheduleManager } from './schedule'
 import { fetchLocationWeather } from './weather'
@@ -56,11 +71,13 @@ import type {
   WorldAffordance,
   WorldCharacter,
   WorldDeliveryOrder,
+  WorldEvent,
   WorldItem,
   WorldObject,
   WorldRecord,
   WorldRelation,
-  WorldRoom
+  WorldRoom,
+  WorldWish
 } from './types'
 
 const DAY_WEATHERS: readonly WeatherKind[] = ['sunny', 'cloudy', 'rainy', 'breezy']
@@ -103,12 +120,15 @@ interface MicroSceneResult {
 export class WorldSimulator {
   private dailySocialScenes = 0
   private dailySocialDay = ''
+  readonly household: HouseholdKeeper
 
   constructor(
     private readonly ctx: Context,
     private readonly store: WorldStore,
     private readonly schedules: ScheduleManager
-  ) {}
+  ) {
+    this.household = new HouseholdKeeper(store, schedules)
+  }
 
   /** Lazy milestone catch-up + live single tick. Deterministic PRNG guarantees zero token burn while catching up. */
   async tickWorld(
@@ -167,6 +187,12 @@ export class WorldSimulator {
       await this.store.pruneOldEvents(now)
     }
 
+    await this.store.batch(() => this.household.open(now))
+    // Chores and notes change characters, so during a recorded catch-up they wait for the next live tick.
+    const catchingUp = [...this.store.characters.values()].some(
+      (char) => now - char.lastTickAt > CATCHUP_STEP_MIN * 60_000 * 2
+    )
+
     let advancedCount = 0
     for (const presetId of [...this.store.characters.keys()]) {
       const planned = this.store.characters.get(presetId)
@@ -187,6 +213,8 @@ export class WorldSimulator {
       }
       await this.recapWeek(activeWorld, presetId, now, options.allowSocialLlm ?? true)
     }
+
+    if (!catchingUp) await this.store.batch(() => this.household.run(now))
 
     // Co-living social encounters (only among awake, non-outing residents)
     await this.simulateCoLivingInteractions(activeWorld, now, options.allowSocialLlm ?? true)
@@ -276,6 +304,36 @@ export class WorldSimulator {
     }
     if (!asleep && !inSleepBlock && life.outfit?.day !== day)
       life = { ...life, outfit: this.dressFor(world, char, day, now) }
+    if (life.allowanceDay !== day) {
+      life = payAllowance(life, day)
+      life = { ...life, wish: life.wish ?? this.wishFor(world, char, day) }
+    }
+    const missingFor = now - char.lastChatAt
+    if (
+      !silentCatchUp &&
+      missingFor >= MISS_AFTER_MS &&
+      !char.feltMissing &&
+      !(char.thoughts ?? []).some((thought) => thought.source === 'missing')
+    ) {
+      const days = Math.floor(missingFor / (24 * 3_600_000))
+      char = {
+        ...char,
+        thoughts: upsertThought(
+          char.thoughts,
+          {
+            id: `th_${randomUUID().slice(0, 6)}`,
+            category: 'conversation',
+            label: `有 ${days} 天没人来聊天了，有点惦记`,
+            valence: -4,
+            createdAt: now,
+            expiresAt: now + 20 * 3_600_000 + missingFor,
+            source: 'missing'
+          },
+          now
+        ),
+        feltMissing: true
+      }
+    }
     char = { ...char, needs, life }
 
     // 2. Progress any active food delivery first (even while asleep, courier still arrives at front door)
@@ -538,6 +596,8 @@ export class WorldSimulator {
         arrivesAt: now + etaMin * 60_000,
         hungerRestore: varied.hungerRestore
       }
+      life = spend(life, TAKEOUT_COST)
+      char = { ...char, life }
       if (!silentCatchUp) {
         await this.store.appendEvent({
           id: `evt_${randomUUID().slice(0, 8)}`,
@@ -598,6 +658,46 @@ export class WorldSimulator {
 
     if (groceries) detail = `${detail} 顺路买了些菜，把冰箱重新塞满了。`
 
+    const skill = skillOf(affordance.id)
+    if (skill) {
+      // Doing what one is good at feels better.
+      needs = applyNeedEffects(needs, { mood: skillLevel(life, skill) * 2 }, 30)
+      const practice = practise(life, skill, day)
+      life = practice.life
+      char = { ...char, life }
+      if (practice.up && !silentCatchUp) {
+        const progress = `${describeSkill(life, skill)}又进步了一点`
+        pendingShares = appendPendingShare(pendingShares, {
+          id: `share_${randomUUID().slice(0, 6)}`,
+          summary: `最近常练习，${progress}`,
+          salience: 0.62,
+          createdAt: now
+        })
+        await this.logResident(
+          world,
+          char,
+          'milestone',
+          progress,
+          `${char.displayName}练习了一阵子，${progress}。`,
+          now
+        )
+      }
+    }
+
+    if (isOuting && life.wish && coinsOf(life) >= life.wish.price) {
+      const { wish } = life
+      life = { ...spend(life, wish.price), wish: undefined }
+      char = { ...char, life }
+      await this.buyWish(world, char, wish, now)
+      detail = `${detail} 攒够了钱，把惦记很久的「${wish.name}」买回了家。`
+      pendingShares = appendPendingShare(pendingShares, {
+        id: `share_${randomUUID().slice(0, 6)}`,
+        summary: `攒了好久的零花钱，终于买下了「${wish.name}」`,
+        salience: 0.74,
+        createdAt: now
+      })
+    }
+
     // Going out in the rain; time nobody watched is not used to make someone ill.
     if (isOuting && !silentCatchUp && world.settings.allowIllness !== false) {
       const illness = maybeCatchCold(life, {
@@ -607,7 +707,8 @@ export class WorldSimulator {
         now
       })
       if (illness) {
-        char = { ...char, life: { ...life, illness } }
+        life = { ...life, illness }
+        char = { ...char, life }
         pendingShares = appendPendingShare(pendingShares, {
           id: `share_${randomUUID().slice(0, 6)}`,
           summary: `${illness.cause}，好像${illness.label}了`,
@@ -713,13 +814,57 @@ export class WorldSimulator {
     })
   }
 
+  private wishFor(world: WorldRecord, char: WorldCharacter, day: string) {
+    return pickWish({
+      owned: [...this.store.items.values()].filter((it) => it.ownerPresetId === char.presetId).map((it) => it.name),
+      needsUmbrella: char.life?.recoveredAt !== undefined && !hasUmbrella(this.store.items.values(), char.presetId),
+      day,
+      seed: hashSeed(world.id, char.presetId, day, 'wish')
+    })
+  }
+
+  private async buyWish(world: WorldRecord, char: WorldCharacter, wish: WorldWish, now: number): Promise<void> {
+    const tags = wish.tags?.length ? wish.tags : ['cozy']
+    await this.store.saveItem({
+      id: `item_${randomUUID().slice(0, 8)}`,
+      worldId: world.id,
+      ownerPresetId: char.presetId,
+      roomId: char.homeRoomId,
+      name: wish.name,
+      kind: 'personal',
+      description: `从 ${wish.since} 开始攒钱买下的心愿`,
+      tags: [...tags],
+      lureWeights: { [tags[0]!]: 1.2 },
+      createdAt: now
+    })
+    await this.logResident(
+      world,
+      char,
+      'wish',
+      `买下了「${wish.name}」`,
+      `${char.displayName}用攒下的零花钱买下了「${wish.name}」。`,
+      now
+    )
+  }
+
   private async logHealth(world: WorldRecord, char: WorldCharacter, title: string, content: string, now: number) {
+    await this.logResident(world, char, 'health', title, content, now)
+  }
+
+  private async logResident(
+    world: WorldRecord,
+    char: WorldCharacter,
+    kind: WorldEvent['kind'],
+    title: string,
+    content: string,
+    now: number
+  ) {
     await this.store.appendEvent({
       id: `evt_${randomUUID().slice(0, 8)}`,
       worldId: world.id,
       presetId: char.presetId,
       roomId: char.currentRoomId,
-      kind: 'health',
+      kind,
       title,
       content,
       summary: title,
@@ -1064,6 +1209,7 @@ export class WorldSimulator {
       [...char.personaProfile.interests, ...char.personaProfile.traits].map((s) => s.toLowerCase())
     )
 
+    const incident = activeIncident(this.store.world, now)
     const pantryLow = [...this.store.objects.values()].some((obj) => (pantryOf(obj) ?? PANTRY_FULL) <= PANTRY_LOW)
 
     let best: { score: number; room: WorldRoom; obj: WorldObject; affordance: WorldAffordance } | undefined
@@ -1084,16 +1230,21 @@ export class WorldSimulator {
         if (affordance.timeWindow && !inHourWindow(hour, affordance.timeWindow)) continue
         if (
           affordance.id === 'order_takeout' &&
-          (char.activeDelivery || world.settings.allowAutonomousDelivery === false)
+          (char.activeDelivery ||
+            world.settings.allowAutonomousDelivery === false ||
+            coinsOf(lifeOf(char)) < TAKEOUT_COST)
         ) {
           continue
         }
+        if (blockedBy(incident, obj, affordance)) continue
 
         const servings = pantryOf(obj)
         if (servings !== undefined && servings < pantryCost(affordance.id)) continue
 
         let score = 0.25 + wellbeingBias(lifeOf(char), affordance.tags, affordance.activityKind === 'outing')
         if (pantryLow && affordance.activityKind === 'outing') score += 0.45
+        const skill = skillOf(affordance.id)
+        if (skill) score += skillLevel(lifeOf(char), skill) * 0.05
         // 1. Need urgency satisfaction via Dave Mark response curves
         for (const key of NEED_KEYS) {
           const effect = affordance.needEffects[key]
@@ -1245,7 +1396,12 @@ export class WorldSimulator {
         if (
           !together &&
           todayOccasions.length === 0 &&
-          quarrels(a, b, hashSeed(world.id, relKey, Math.floor(now / (30 * 60_000)), 'quarrel'))
+          quarrels(
+            a,
+            b,
+            hashSeed(world.id, relKey, Math.floor(now / (30 * 60_000)), 'quarrel'),
+            householdOf(this.store.world).tidiness < MESSY_BELOW
+          )
         ) {
           await this.fallOut(world, existing, a, b, room, now)
           continue
@@ -1295,7 +1451,7 @@ export class WorldSimulator {
 
         const [first, second] = [a.presetId, b.presetId].sort()
         const prevAffinity = existing?.affinity ?? 55
-        const nextAffinity = Math.max(0, Math.min(100, prevAffinity + delta))
+        const nextAffinity = affinityAfter(prevAffinity, delta)
         const nextRel: WorldRelation = {
           id: relKey,
           worldId: world.id,
@@ -1344,7 +1500,7 @@ export class WorldSimulator {
             roomId: room.id,
             kind: 'milestone',
             title: `${a.displayName}与${b.displayName}关系升温：${nextRel.label}`,
-            content: `经过多次同居日常与相处，${a.displayName}和${b.displayName}的关系达到了「${nextRel.label}」（亲密度 ${nextAffinity}）。`,
+            content: `经过多次同居日常与相处，${a.displayName}和${b.displayName}的关系达到了「${nextRel.label}」（亲密度 ${Math.round(nextAffinity)}）。`,
             summary: `与${b.displayName}的关系迈入「${nextRel.label}」`,
             day,
             createdAt: now
@@ -1556,7 +1712,7 @@ export class WorldSimulator {
       `Weather & time: ${weatherLabelFor(world.weather, hour)} (${hour}:00)${themeLabel ? ` | Today's vibe: ${themeLabel}` : ''}${occasionTitle ? ` | Today's occasion: ${occasionTitle}` : ''}`,
       `Character A: ${a.displayName} (traits: ${a.personaProfile.traits.join(', ')}; voice: ${a.personaProfile.voiceHint}; doing: ${a.activity}; mood: ${a.mood})`,
       `Character B: ${b.displayName} (traits: ${b.personaProfile.traits.join(', ')}; voice: ${b.personaProfile.voiceHint}; doing: ${b.activity}; mood: ${b.mood})`,
-      `Relationship: ${relation?.label ?? '室友'} (affinity ${relation?.affinity ?? 55}/100)`,
+      `Relationship: ${relation?.label ?? '室友'} (affinity ${Math.round(relation?.affinity ?? 55)}/100)`,
       sharedActivity ? `They agreed to do this together and are doing it now: ${sharedActivity}` : '',
       'Keep each line short, natural, faithful to each character’s voice, and grounded in the room.'
     ]
@@ -1701,14 +1857,6 @@ function inferBlockIntentTags(activity: string | undefined): Set<string> {
   if (/手机|群|聊/.test(activity)) tags.add('phone').add('social')
   if (/午休|小憩|打盹/.test(activity)) tags.add('nap').add('rest')
   return tags
-}
-
-function relationLabelOf(affinity: number): string {
-  if (affinity >= 85) return '挚友'
-  if (affinity >= 70) return '默契室友'
-  if (affinity >= 50) return '熟悉伙伴'
-  if (affinity >= 30) return '点头之交'
-  return '略显生疏'
 }
 
 function renderTemplate(template: string, vars: Record<string, string>): string {

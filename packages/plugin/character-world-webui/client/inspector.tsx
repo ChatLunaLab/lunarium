@@ -41,11 +41,43 @@ import type {
   ActivityKind,
   ObjectDriverMode,
   WorldNeedKey,
+  WorldNote,
   WorldObject,
   WorldScheduleBlock
 } from 'chatluna-plugin-character-world'
 import type { CharacterWorldWebuiState } from '../src/types'
 import { ObjectIcon } from './icons'
+
+function HomeNotes({
+  notes,
+  busy,
+  onRemove
+}: {
+  readonly notes: readonly WorldNote[]
+  readonly busy: boolean
+  readonly onRemove: (id: string) => void
+}) {
+  const t = useTranslate('character-world')
+  if (notes.length === 0) return <p className="text-xs text-muted-foreground">{t('inspector.noNotes')}</p>
+  return (
+    <div className="divide-y rounded-lg border">
+      {notes.slice(0, 6).map((note) => (
+        <div key={note.id} className="flex items-start justify-between gap-2 px-2.5 py-1.5 text-xs">
+          <span className="leading-relaxed">{note.text}</span>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            disabled={busy}
+            onClick={() => onRemove(note.id)}
+            aria-label={t('inspector.remove')}
+          >
+            <IconX />
+          </Button>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export type InspectorTarget =
   | { readonly kind: 'resident'; readonly presetId: string }
@@ -110,6 +142,27 @@ export function WorldInspector({
   const [telemetryOpen, setTelemetryOpen] = React.useState(false)
 
   const [interactNote, setInteractNote] = React.useState('')
+  const handlePinNote = async (text: string) => {
+    if (!text.trim()) return
+    setBusy(true)
+    try {
+      await callAction('character-world.home.note', { from: 'user', text })
+    } catch (error) {
+      toast.error(apiErrorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const handleRemoveNote = async (id: string) => {
+    setBusy(true)
+    try {
+      await callAction('character-world.home.note.remove', { id })
+    } catch (error) {
+      toast.error(apiErrorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
   const [lastObs, setLastObs] = React.useState<string>('')
   const [sleepConfirmFor, setSleepConfirmFor] = React.useState<{ presetId: string; obj: WorldObject } | undefined>()
 
@@ -579,6 +632,44 @@ export function WorldInspector({
     const items = snapshot.items.filter((i) => i.roomId === room.id)
     const occupants = snapshot.residents.filter((r) => r.currentRoomId === room.id)
     const owner = snapshot.residents.find((r) => r.presetId === room.ownerPresetId)
+    const home = snapshot.world?.household
+    const shared = !room.ownerPresetId && room.kind === 'common' && home !== undefined
+    const freeId = snapshot.residents.find((r) => r.activityKind === 'free')?.presetId
+    const homeRows = [
+      { label: t('inspector.tidiness'), value: `${home?.tidiness ?? 100}%` },
+      {
+        label: t('inspector.plant'),
+        value: home?.plant
+          ? t('inspector.plantValue', {
+              name: home.plant.name,
+              growth: home.plant.growth,
+              moisture: home.plant.moisture
+            })
+          : t('inspector.noPlant')
+      },
+      {
+        label: t('inspector.onDuty'),
+        value: home?.duty
+          ? `${snapshot.residents.find((r) => r.presetId === home.duty?.presetId)?.displayName ?? home.duty.presetId}${home.duty.done ? ' ✓' : ''}`
+          : '—'
+      },
+      ...(home?.incident && home.incident.until > snapshot.now
+        ? [{ label: t('inspector.incident'), value: home.incident.label }]
+        : [])
+    ]
+    const runHome = async (action: 'character-world.home.tidy' | 'character-world.home.water') => {
+      if (!freeId) return
+      setBusy(true)
+      try {
+        const res = await callAction(action, { presetId: freeId })
+        if (res.ok) toast.success(res.message)
+        else toast.info(res.message)
+      } catch (error) {
+        toast.error(apiErrorMessage(error))
+      } finally {
+        setBusy(false)
+      }
+    }
 
     const handleRegenRoom = async () => {
       setBusy(true)
@@ -614,6 +705,52 @@ export function WorldInspector({
             }
           ]}
         />
+        {shared && (
+          <>
+            <Section title={t('inspector.houses')}>
+              <Facts rows={homeRows} />
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={busy || !freeId}
+                  onClick={() => runHome('character-world.home.tidy')}
+                >
+                  {t('inspector.tidy')}
+                </Button>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={busy || !freeId}
+                  onClick={() => runHome('character-world.home.water')}
+                >
+                  {t('inspector.water')}
+                </Button>
+              </div>
+              <Section title={t('inspector.fridgeNotes')}>
+                <HomeNotes notes={home.notes} busy={busy} onRemove={handleRemoveNote} />
+                <Input
+                  defaultValue=""
+                  placeholder={t('inspector.noteText')}
+                  className="h-8 text-xs"
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return
+                    const text = e.currentTarget.value
+                    e.currentTarget.value = ''
+                    handlePinNote(text)
+                  }}
+                  onBlur={(e) => {
+                    if (!e.currentTarget.value.trim()) return
+                    const text = e.currentTarget.value
+                    e.currentTarget.value = ''
+                    handlePinNote(text)
+                  }}
+                />
+              </Section>
+            </Section>
+            <Separator />
+          </>
+        )}
         <Button size="xs" variant="outline" disabled={busy} onClick={handleRegenRoom}>
           {busy ? <Spinner /> : <IconRefresh />}
           {t('inspector.regenRoom')}
@@ -784,6 +921,27 @@ export function WorldInspector({
       label: t('inspector.phase'),
       value: `${phase.title} · ${phase.fromDay.slice(5)} – ${phase.toDay.slice(5)}`
     })),
+    ...(life?.coins !== undefined ? [{ label: t('inspector.coins'), value: String(life.coins) }] : []),
+    ...(life?.wish
+      ? [
+          {
+            label: t('inspector.savingFor'),
+            value: `${life.wish.name}（${Math.max(0, life.wish.price - (life.coins ?? 0))}）`
+          }
+        ]
+      : []),
+    ...(life?.skills && Object.keys(life.skills).length > 0
+      ? [
+          {
+            label: t('inspector.skills'),
+            value: Object.entries(life.skills)
+              .filter(([, days]) => days >= 3)
+              .sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))
+              .map(([id]) => t(`inspector.skillNames.${id}`))
+              .join('、')
+          }
+        ]
+      : []),
     ...(upsetWith.length > 0 ? [{ label: t('inspector.upsetWith'), value: upsetWith.join('、') }] : [])
   ]
   const otherNeeds = NEED_KEYS.filter((key) => !VITAL_KEYS.some((vital) => vital === key))

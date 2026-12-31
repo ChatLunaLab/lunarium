@@ -8,25 +8,44 @@ import Fs from '@cordisjs/fs'
 import NodeFs from '@cordisjs/fs-node'
 import { WorldStore } from '../src/database'
 import {
+  activeIncident,
   addDaysToKey,
+  affinityAfter,
+  blockedBy,
   CharacterWorldService,
+  coinsOf,
+  describeDue,
+  driftApart,
   generateDeterministicBlocks,
+  growPlant,
   hasUmbrella,
   healIllness,
+  householdOf,
+  incidentFor,
+  knownSkills,
   maybeCatchCold,
+  nextOnDuty,
   PANTRY_FULL,
   pantryOf,
   pantryState,
+  payAllowance,
   pickOutfit,
   pickTellable,
+  pickWish,
+  practise,
+  promisesDue,
   quarrels,
+  type ResidentLife,
+  skillOf,
+  spend,
   summarizeWeek,
   trackSleep,
   wearing,
   weekKeyOf,
   type WorldCharacter,
   type WorldEvent,
-  type WorldMode
+  type WorldMode,
+  type WorldPlant
 } from '../src/index'
 
 const HOUR = 3_600_000
@@ -410,6 +429,417 @@ test('chat tools act on the caller, and the turn notice shows their condition', 
     'short_of_sleep="3.0h"',
     'phase="旅行',
     'upset_with="'
+  ])
+    assert.ok(notice.includes(part), `${part} missing from ${notice}`)
+  await ctx.fiber.dispose()
+})
+
+// ── Second round: skills, pocket money, promises, missing you, shared home ──
+
+test('practising grows a skill once a day and gives a small lift doing what one is good at', () => {
+  let life: Parameters<typeof practise>[0] = {}
+  const upAt = new Set<number>()
+  for (let day = 1; day <= 16; day += 1) {
+    const date = `2026-12-${String(day).padStart(2, '0')}`
+    const first = practise(life, 'cooking', date)
+    life = first.life
+    if (first.up) upAt.add(day)
+    // A second practice the same day does not count again.
+    life = practise(life, 'cooking', date).life
+  }
+  assert.deepEqual([...upAt], [3, 8, 16])
+  assert.equal(life.skills!.cooking, 16)
+  assert.equal(knownSkills(life).length, 1)
+  assert.equal(skillOf('sketch_art'), 'drawing')
+  assert.equal(skillOf('lounge_chat'), undefined)
+})
+
+test('pocket money arrives daily, takeout costs coins, and outings buy the wish once it is saved for', async () => {
+  assert.equal(coinsOf({}), 40)
+  let life = payAllowance({}, '2026-12-18')
+  assert.equal(life.coins, 40)
+  life = payAllowance(life, '2026-12-19')
+  assert.equal(life.coins, 65)
+  assert.equal(payAllowance(life, '2026-12-30').coins, 140, 'a long absence grants at most three days')
+  assert.equal(payAllowance(life, '2026-12-18').coins, 65, 'a day never pays twice')
+  assert.equal(spend(life, 18).coins, 47)
+  assert.deepEqual(
+    pickWish({ owned: [], needsUmbrella: true, day: 'd', seed: 1 })?.tags,
+    ['umbrella'],
+    'a cold turns into wanting an umbrella'
+  )
+  const owned = [...pickWishOwned]
+  const wishes = Array.from(
+    { length: 30 },
+    (_, seed) => pickWish({ owned, needsUmbrella: false, day: 'd', seed })?.name
+  )
+  assert.ok(
+    wishes.every((name) => name === undefined),
+    'nothing unowned is left to wish for'
+  )
+
+  const { ctx, service, store } = await createWorld()
+  await service.setWish('luna', { name: '拼图', price: 10 })
+  await patchLife(store, service, 'luna', { coins: 25 })
+  // Only the door is left, so the next step is an outing.
+  const door = [...store.objects.values()].find((obj) => obj.pluginKind === 'door')!
+  for (const obj of [...store.objects.values()]) if (obj.id !== door.id) await store.deleteObject(obj.id)
+  assert.ok(door.affordances.some((a) => a.activityKind === 'outing'))
+  await patchLife(store, service, 'luna', { coins: 25 })
+  await store.saveCharacter({
+    ...service.residentOf('luna')!,
+    sleep: askSleep,
+    currentRoomId: door.roomId,
+    currentObjectId: door.id,
+    activityKind: 'free',
+    activityUntil: TEN_AM,
+    lastTickAt: TEN_AM
+  })
+  const simulator = (service as unknown as { simulator: import('../src/simulator').WorldSimulator }).simulator
+  const out = await simulator.stepSingleResident(
+    service.currentWorld()!,
+    service.residentOf('luna')!,
+    TEN_AM + 2 * HOUR,
+    {
+      forceStep: true
+    }
+  )
+  assert.equal(out.activityKind, 'outing')
+  const bought = [...store.items.values()].some((item) => item.ownerPresetId === 'luna' && item.name === '拼图')
+  assert.ok(bought, 'the wish was bought on an outing')
+  assert.equal(service.residentOf('luna')!.life?.wish, undefined)
+  assert.equal(service.residentOf('luna')!.life!.coins, 15, 'the wish was paid for')
+
+  // Without enough pocket money, the simulation does not order takeout.
+  await patchLife(store, service, 'sora', { coins: 0 })
+  await store.saveCharacter({
+    ...service.residentOf('sora')!,
+    needs: { ...service.residentOf('sora')!.needs, hunger: 10 },
+    activityUntil: 0,
+    lastTickAt: TEN_AM
+  })
+  for (let i = 0; i < 12; i += 1) {
+    // The daily allowance would pay for a takeout by the next morning, so keep the purse empty.
+    await patchLife(store, service, 'sora', { coins: 0 })
+    await service.tick(TEN_AM + (i + 1) * 20 * 60_000, {
+      allowAutonomous: false,
+      allowSocialLlm: false,
+      forceStep: true
+    })
+  }
+  assert.equal(
+    service.residentOf('sora')!.life?.coins === 0 ? service.residentOf('sora')!.activeDelivery : undefined,
+    undefined
+  )
+  assert.equal(
+    (await service.orderDelivery({ presetId: 'sora', dish: '拉面', orderedBy: 'resident', now: TEN_AM })).ok,
+    false
+  )
+  await ctx.fiber.dispose()
+})
+
+const pickWishOwned = [
+  '暖黄色小夜灯',
+  '一套新颜料',
+  '手冲咖啡壶',
+  '毛茸茸的靠垫',
+  '拼图一千片',
+  '小音箱',
+  '想看很久的画集'
+]
+
+async function patchLife(store: WorldStore, service: CharacterWorldService, id: string, patch: Partial<ResidentLife>) {
+  const char = service.residentOf(id)!
+  await store.saveCharacter({ ...char, life: { ...char.life, ...patch } })
+}
+
+test('a promise lives in the chat it was made in, shows up when due, and is forgotten once settled', async () => {
+  const { ctx, service } = await createWorld()
+  const made = await service.addPromise(
+    'luna',
+    { conversationKey: 'dm:alice', text: '周末带你去看展', due: 'tomorrow' },
+    TEN_AM
+  )
+  await service.addPromise('luna', { conversationKey: 'dm:alice', text: '答应请喝奶茶' }, TEN_AM)
+  await service.addPromise('luna', { conversationKey: 'group:1', text: '群里约了一起看球' }, TEN_AM)
+  await assert.rejects(() => service.addPromise('luna', { conversationKey: 'dm:alice', text: 'x', due: '-2d' }, TEN_AM))
+  const tomorrow = '2026-12-19'
+  assert.equal(made.due, tomorrow)
+  assert.deepEqual(
+    promisesDue(service.residentOf('luna')!.promises, 'dm:alice', '2026-12-18', TEN_AM).map((p) => p.text),
+    ['周末带你去看展', '答应请喝奶茶']
+  )
+  assert.equal(promisesDue(service.residentOf('luna')!.promises, 'dm:bob', '2026-12-18', TEN_AM).length, 0)
+  assert.equal(describeDue(made.due, '2026-12-18'), '明天')
+  assert.equal(describeDue('2026-12-18', '2026-12-18'), '今天')
+  assert.equal(describeDue(undefined, '2026-12-18'), '没说哪天')
+  // Never due again in another chat, and the other chat cannot settle it.
+  await assert.rejects(() => service.settlePromise('luna', made.id, 'group:1'))
+  await service.settlePromise('luna', made.id, 'dm:alice')
+  assert.equal(service.residentOf('luna')!.promises!.length, 2)
+  assert.deepEqual(
+    service.residentOf('luna')!.promises!.map((p) => p.text),
+    ['群里约了一起看球', '答应请喝奶茶']
+  )
+  // A long past due date is dropped from view.
+  assert.equal(promisesDue([{ ...made, due: '2026-12-01' }], 'dm:alice', '2026-12-18', TEN_AM).length, 0)
+  assert.equal(service.residentOf('luna')!.promises!.length, 2)
+  await ctx.fiber.dispose()
+})
+
+test('someone nobody talks to stops receiving new interest, and chat clears the worry', async () => {
+  const { ctx, service, store } = await createWorld()
+  const old = TEN_AM - 3 * 24 * HOUR
+  await store.saveCharacter({ ...service.residentOf('luna')!, lastChatAt: old, lastTickAt: TEN_AM - HOUR })
+  for (let now = TEN_AM; now <= TEN_AM + 8 * HOUR; now += HOUR)
+    await service.tick(now, { allowAutonomous: false, allowSocialLlm: false })
+  assert.ok(service.residentOf('luna')!.thoughts.some((th) => th.source === 'missing' && th.label.includes('3 天')))
+  await service.recordChatInteraction('luna', TEN_AM + 8 * HOUR, [], 'dm:alice')
+  assert.ok(!service.residentOf('luna')!.thoughts.some((th) => th.source === 'missing'))
+  assert.equal(service.residentOf('luna')!.life!.contacts?.['dm:alice'], TEN_AM + 8 * HOUR)
+  const chat = service.lifeContext('luna')!
+  assert.ok(chat.coins > 0 && chat.coins <= 70, `coins ${chat.coins}`)
+  assert.ok(Array.isArray(chat.skills))
+  await ctx.fiber.dispose()
+})
+
+test('affinity rises slower the closer two people are, and drifts back down only when neglected', () => {
+  assert.equal(affinityAfter(40, 4), 41.44)
+  assert.equal(affinityAfter(90, 4), 90.04)
+  assert.equal(affinityAfter(100, 4), 100)
+  assert.equal(affinityAfter(60, -4), 56)
+  const day = 24 * HOUR
+  assert.equal(driftApart(80, TEN_AM, TEN_AM + day, 1), 80, 'a day apart is nothing')
+  assert.equal(driftApart(80, TEN_AM, TEN_AM + 4 * day, 4), 76)
+  assert.equal(driftApart(50, TEN_AM, TEN_AM + 9 * day, 9), 45)
+  assert.equal(driftApart(45, TEN_AM, TEN_AM + 9 * day, 9), 45)
+  assert.equal(driftApart(20, TEN_AM, TEN_AM + 9 * day, 9), 20)
+})
+
+test('the shared home gets messy, chores restore it, and the plant grows and is harvested', () => {
+  let plant: WorldPlant = { name: '薄荷', growth: 90, moisture: 80, plantedDay: 'd' }
+  plant = growPlant(plant, 1)
+  assert.equal(plant.growth, 100)
+  assert.equal(plant.moisture, 50)
+  const dry = growPlant({ name: '薄荷', growth: 30, moisture: 10, plantedDay: 'd' }, 2)
+  assert.ok(dry.growth < 30, 'a dry plant wilts')
+  assert.equal(nextOnDuty(['luna', 'sora'], undefined), 'luna')
+  assert.equal(nextOnDuty(['luna', 'sora'], 'luna'), 'sora')
+  assert.equal(nextOnDuty(['luna', 'sora'], 'sora'), 'luna')
+  assert.equal(nextOnDuty(['luna'], 'sora'), 'luna')
+
+  const quiet = Array.from({ length: 200 }, (_, i) => incidentFor('world', `day-${i}`))
+  const kinds = new Set(quiet.filter(Boolean).map((hit) => hit!.spec.kind))
+  assert.ok([...kinds].length >= 3, 'several kinds of surprises')
+  {
+    const incident = { kind: 'power' as const, label: '停电了', since: TEN_AM, until: TEN_AM + 2 * HOUR }
+    const kitchen = { pluginKind: 'furniture', affordances: [{ id: 'cook_meal' }] } as never
+    const computer = { pluginKind: 'computer', affordances: [{ id: 'browse_curiosity' }] } as never
+    const sofa = { pluginKind: 'furniture', affordances: [{ id: 'lounge_chat' }] } as never
+    assert.equal(blockedBy(incident, kitchen, { id: 'cook_meal' } as never), true)
+    assert.equal(blockedBy(incident, computer, { id: 'browse_curiosity' } as never), true)
+    assert.equal(blockedBy(incident, sofa, { id: 'lounge_chat' } as never), false)
+    const water = { ...incident, kind: 'water' as const }
+    assert.equal(blockedBy(water, computer, { id: 'browse_curiosity' } as never), false)
+    assert.equal(blockedBy(water, kitchen, { id: 'make_snack' } as never), true)
+    assert.equal(
+      activeIncident(
+        { household: { tidiness: 80, notes: [], incident: { ...incident, until: TEN_AM - 1 } } } as never,
+        TEN_AM
+      ),
+      undefined
+    )
+  }
+})
+
+test('chores, the plant and fridge notes run in the shared home and across restarts', async () => {
+  const namespace = installNamespace(new Context())
+  await namespace.use(Fs, { baseUrl: 'file:///' })
+  await namespace.use(NodeFs)
+  await namespace.use(Database)
+  await namespace.use(Sqlite, { path: ':memory:' })
+  const service = new CharacterWorldService(namespace, {
+    defaultMode: 'deterministic',
+    tickMinutes: 60,
+    idleFreezeDays: 3,
+    dailyLlmBudget: 6,
+    model: '@chat',
+    smallModel: '@small'
+  })
+  const draft = await service.generateDraft({
+    template: 'shared_apartment',
+    presetIds: ['luna', 'sora'],
+    useLlm: false,
+    mode: 'deterministic'
+  })
+  await service.commitDraft(draft, TEN_AM)
+  const store = (service as unknown as { store: WorldStore }).store
+  for (const rel of [...store.relations.values()]) await store.saveRelation({ ...rel, conflict: undefined })
+
+  await store.saveWorld({
+    ...store.world!,
+    household: {
+      ...store.world!.household!,
+      tidiness: 30,
+      settledDay: '2026-12-18',
+      duty: { presetId: 'luna', done: false },
+      plant: { name: '薄荷', growth: 20, moisture: 10, plantedDay: '2026-12-18' },
+      notes: []
+    }
+  })
+  assert.equal(service.household().tidiness, 30)
+  const tidy = await service.tidyHome('luna', TEN_AM)
+  assert.equal(tidy.ok, true, tidy.message)
+  assert.equal(service.household().tidiness, 75)
+  assert.equal(service.household().duty?.done, true)
+  const covered = householdOf(store.world)
+  await store.saveWorld({
+    ...store.world!,
+    household: { ...covered, duty: { presetId: 'sora', done: false }, tidiness: 40 }
+  })
+  const helping = await service.tidyHome('luna', TEN_AM)
+  assert.ok(helping.ok && helping.message.includes('替'), helping.message)
+  assert.equal(service.household().duty?.done, true, 'doing someone else’s turn completes it')
+  const watered = await service.waterPlant('sora', TEN_AM)
+  assert.equal(watered.ok, true)
+  assert.equal(service.household().plant!.moisture, 100)
+  assert.equal((await service.waterPlant('sora', TEN_AM)).ok, false, 'not twice')
+
+  const note = await service.leaveNote({ from: 'user', to: 'luna', text: '牛奶快过期了' }, TEN_AM)
+  await service.leaveNote({ from: 'sora', text: '今晚我做饭' }, TEN_AM)
+  assert.equal(service.household().notes.length, 2)
+  assert.equal(note.from, 'user')
+
+  // A restart reads the shared home back, and the notes are read once per resident at home.
+  store.world = undefined
+  ;(store as unknown as { loaded: boolean }).loaded = false
+  await store.load()
+  assert.equal(service.household().notes.length, 2)
+  assert.equal(service.household().tidiness, 85)
+
+  const awake = {
+    ...service.residentOf('luna')!,
+    sleep: askSleep,
+    activityKind: 'free' as const,
+    activityUntil: 0,
+    lastTickAt: TEN_AM
+  }
+  await store.saveCharacter(awake)
+  await store.saveCharacter({
+    ...service.residentOf('sora')!,
+    sleep: askSleep,
+    activityKind: 'free',
+    activityUntil: 0,
+    lastTickAt: TEN_AM
+  })
+  const tickAt = TEN_AM + 15 * 60_000
+  await service.tick(tickAt, { allowAutonomous: false, allowSocialLlm: false })
+  const readBy = service.household().notes
+  assert.ok(readBy.find((n) => n.id === note.id)?.readBy.includes('luna'), 'luna read the note meant for her')
+  assert.ok(!readBy.find((n) => n.id === note.id)?.readBy.includes('sora'), 'sora did not read luna’s note')
+  assert.ok(service.residentOf('luna')!.pendingShares.some((s) => s.summary.includes('牛奶快过期了')))
+  const shared = readBy.find((n) => n.text === '今晚我做饭')!
+  assert.ok(shared.readBy.includes('luna') && !shared.readBy.includes('sora'), 'only others read a note')
+  // Read only once.
+  await service.tick(tickAt + 15 * 60_000, { allowAutonomous: false, allowSocialLlm: false })
+  assert.equal(service.residentOf('luna')!.pendingShares.filter((s) => s.summary.includes('牛奶快过期了')).length, 1)
+  await service.removeNote(note.id)
+  assert.equal(service.household().notes.length, 1)
+  await namespace.fiber.dispose()
+})
+
+const askSleep = { state: 'awake' as const, grumpiness: 0, disturbedCount: 0 }
+
+test('chat tools cover the home, wishes and promises, and the notice shows money, skills, home and promises', async () => {
+  type Run = (args: Record<string, unknown>, call: unknown) => Promise<Record<string, unknown>>
+  const tools = new Map<string, Run>()
+  const { ctx, service, store, patch } = await createWorld()
+  const provide = (name: string, value: unknown) => {
+    ctx.provide(name as never)
+    ctx.set(name as never, value as never)
+  }
+  let mount: ((scope: Context, config: unknown) => void) | undefined
+  provide('tools', {
+    list: () => [],
+    define: (tool: { name: string; run: Run }) => (tools.set(tool.name, tool.run), () => {})
+  })
+  provide('chatluna:character', { allowTool: () => {}, variable: () => {} })
+  provide('engines', {
+    presetOf: () => 'luna',
+    extend: (_id: string, extension: { apply: typeof mount }) => (mount = extension.apply)
+  })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  const agent = { options: { presetId: 'luna' } }
+  const asLuna = { agent }
+  await patch('luna', {
+    life: {
+      ...service.residentOf('luna')!.life,
+      skills: { cooking: 10 },
+      coins: 120,
+      wish: { name: '拼图', price: 80, since: '2026-12-18', source: 'chosen' }
+    }
+  })
+  await store.saveWorld({
+    ...store.world!,
+    household: {
+      ...store.world!.household!,
+      tidiness: 20,
+      settledDay: '2026-12-18',
+      duty: { presetId: 'luna', done: false },
+      plant: { name: '薄荷', growth: 50, moisture: 20, plantedDay: '2026-12-18' },
+      notes: []
+    }
+  })
+  assert.equal((await tools.get('world_home')!({ action: 'note', text: '记得买酱油' }, asLuna))['ok'], true)
+  assert.equal(service.household().notes[0]!.text, '记得买酱油')
+  assert.equal(Array.isArray((await tools.get('world_home')!({ action: 'look' }, asLuna))['notes']), true)
+  const wish = await tools.get('world_wish')!({ action: 'set', name: '耳机', price: 99, tags: ['music'] }, asLuna)
+  assert.equal(wish['ok'], true)
+  assert.equal(service.residentOf('luna')!.life!.wish!.source, 'chosen')
+  assert.equal(
+    (await tools.get('world_promise')!({ action: 'add', text: '明天带你吃火锅' }, asLuna))['ok'],
+    false,
+    'needs a conversation'
+  )
+  // Outside a conversation the tool refuses; inside one the notice and the tool both see the chat's promises.
+  const scope = ctx.extend({ [Symbol.for('chatluna.agent')]: agent } as never)
+  mount!(scope, { enabled: true, injectLogs: true, logLimit: 3, directTriggers: [] })
+  const turn = { now: Date.now(), agent, conversationKey: 'dm:alice', input: [], data: { sections: [] as string[] } }
+  await (ctx as unknown as { parallel(name: string, turn: unknown): Promise<void> }).parallel('character/prepare', turn)
+  const added = await tools.get('world_promise')!(
+    { action: 'add', text: '小明说周末带我看展', due: 'tomorrow' },
+    { agent, caller: scope }
+  )
+  assert.equal(added['ok'], true)
+  const settled = await tools.get('world_promise')!(
+    { action: 'settle', id: (added['promise'] as { id: string }).id },
+    { agent, caller: scope }
+  )
+  assert.equal(settled['ok'], true)
+  await tools.get('world_promise')!(
+    { action: 'add', text: '小明说周末带我看展', due: 'tomorrow' },
+    { agent, caller: scope }
+  )
+  const turn2 = {
+    now: Date.now() + 60_000,
+    agent,
+    conversationKey: 'dm:alice',
+    input: [],
+    data: { sections: [] as string[] }
+  }
+  await (ctx as unknown as { parallel(name: string, turn: unknown): Promise<void> }).parallel(
+    'character/prepare',
+    turn2
+  )
+  const notice = [turn.data.sections.join('\n'), turn2.data.sections.join('\n')].join('\n')
+  for (const part of [
+    'home_state="messy"',
+    'chore_today="your turn to tidy up"',
+    'good_at="做饭（拿手）"',
+    'saving_for="耳机 120/99"',
+    'coins="120"',
+    '<promise ',
+    '小明说周末带我看展'
   ])
     assert.ok(notice.includes(part), `${part} missing from ${notice}`)
   await ctx.fiber.dispose()

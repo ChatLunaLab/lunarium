@@ -1,4 +1,5 @@
-import { activePhases, describePhase } from './life'
+import { activePhases, describePhase, lifeOf } from './life'
+import { coinsOf, MISS_AFTER_MS, spend, TAKEOUT_COST } from './personal'
 import { addDaysToKey, formatCalendarPromptContext, listOccurrencesInRange } from './calendar'
 import { exploreChannelsForResident, isCharacterRecentlyActive, isResidentMuted } from './groups'
 import { advanceStoryThread, dayContextFor, extractBurnedTopics, formatBurnedTopicsHint, isRuminating } from './novelty'
@@ -251,7 +252,10 @@ export class AutonomousHeartbeat {
       .slice(0, 16)
     const canDraw = world.settings.allowAutonomousDraw
     const canOrderDelivery =
-      world.settings.allowAutonomousDelivery !== false && !char.activeDelivery && char.needs.hunger < 70
+      world.settings.allowAutonomousDelivery !== false &&
+      !char.activeDelivery &&
+      char.needs.hunger < 70 &&
+      coinsOf(lifeOf(char)) >= TAKEOUT_COST
     const canBrowseGroups = world.settings.allowAutonomousGroupBrowse !== false
     const groupPreview = canBrowseGroups
       ? await exploreChannelsForResident(this.ctx, world, char, { advanceCursor: false, now })
@@ -308,6 +312,9 @@ export class AutonomousHeartbeat {
       `Gift recipients: ${neighbors.map((r) => `${r.presetId}:${r.displayName}`).join(', ')}; owned items: ${ownItems.map((i) => `${i.id}:${i.name}`).join(', ')}`,
       phases.length > 0 ? `Current life phase: ${phases.map((phase) => describePhase(phase, day)).join('; ')}` : '',
       char.life?.illness ? `You are unwell (${char.life.illness.label}); take it easy.` : '',
+      now - char.lastChatAt >= MISS_AFTER_MS
+        ? `Nobody has talked to you for ${Math.floor((now - char.lastChatAt) / 86_400_000)} days; it is on your mind.`
+        : '',
       char.life?.insights?.length ? `On your mind from last week: ${char.life.insights.join('; ')}` : '',
       `Traits: ${char.personaProfile.traits.join(', ') || 'natural'}`,
       `Voice style: ${char.personaProfile.voiceHint}`,
@@ -464,6 +471,7 @@ export class AutonomousHeartbeat {
             activityDetail: outcome.event.content.slice(0, 140)
           }),
       activeDelivery: current.activeDelivery ?? outcome.delivery,
+      ...(outcome.delivery && !current.activeDelivery ? { life: spend(lifeOf(current), TAKEOUT_COST) } : {}),
       needs,
       thoughts,
       mood: deriveMoodLabel(needs, thoughts, now, currentSleep),

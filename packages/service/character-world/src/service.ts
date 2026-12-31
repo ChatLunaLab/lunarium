@@ -48,6 +48,18 @@ import {
 } from './needs'
 import { arrangeObjects, instantiateObject } from './objects'
 import { activePhases, describePhase, lifeOf, MAX_PHASES, MAX_WARDROBE, wearing } from './life'
+import { activeIncident, householdOf } from './household'
+import {
+  coinsOf,
+  knownSkills,
+  MAX_PROMISES,
+  MAX_WISH_PRICE,
+  openPromises,
+  promisesDue,
+  rememberContact,
+  spend,
+  TAKEOUT_COST
+} from './personal'
 import { appendPendingShare } from './recall'
 import { type PlanInput, ScheduleManager } from './schedule'
 import { WorldSimulator } from './simulator'
@@ -68,17 +80,21 @@ import {
   type WorldDeliveryOrder,
   type WorldDraft,
   type WorldEvent,
+  type WorldHousehold,
   type WorldItem,
   type WorldLifePhase,
+  type WorldNote,
   type WorldObject,
   type WorldObjectAdapter,
   type WorldObjectBinding,
   type WorldObjectDriver,
+  type WorldPromise,
   type WorldRecord,
   type WorldRoom,
   type WorldScheduleRecord,
   type WorldSettings,
-  type WorldSnapshot
+  type WorldSnapshot,
+  type WorldWish
 } from './types'
 
 export default class CharacterWorldService extends Service {
@@ -595,6 +611,10 @@ export default class CharacterWorldService extends Service {
       illness: resident.life?.illness?.label,
       sleepDebtMin: resident.life?.sleepDebtMin ?? 0,
       phases: activePhases(resident, day).map((phase) => describePhase(phase, day)),
+      skills: knownSkills(lifeOf(resident)).map((skill) => skill.id),
+      coins: coinsOf(lifeOf(resident)),
+      wish: resident.life?.wish && { name: resident.life.wish.name, price: resident.life.wish.price },
+      incident: activeIncident(world, now)?.label,
       weather: world.weatherDetail || weatherLabelFor(world.weather, new Date(now).getHours()),
       season: dayContextFor(world, now).season,
       now: block?.current,
@@ -612,9 +632,9 @@ export default class CharacterWorldService extends Service {
   private async changeLife(
     presetId: string,
     reason: string,
-    change: (life: ResidentLife, day: string) => ResidentLife
+    change: (life: ResidentLife, day: string) => ResidentLife,
+    now = Date.now()
   ) {
-    const now = Date.now()
     return this.advance(async () => {
       await this.ready()
       const world = this.store.world
@@ -692,6 +712,137 @@ export default class CharacterWorldService extends Service {
       if (phases.length === (life.phases ?? []).length) throw new Error('Unknown life phase')
       return { ...life, phases }
     })
+  }
+
+  /** Chores, plant, notes and incidents at home. */
+  household(): WorldHousehold {
+    return householdOf(this.store.world)
+  }
+
+  async tidyHome(presetId: string, now = Date.now()): Promise<{ ok: boolean; message: string }> {
+    return this.atHome(presetId, 'household:tidied', () => this.simulator.household.tidy(presetId, now))
+  }
+
+  async waterPlant(presetId: string, now = Date.now()): Promise<{ ok: boolean; message: string }> {
+    return this.atHome(presetId, 'household:watered', () => this.simulator.household.water(presetId, now))
+  }
+
+  private async atHome<T>(presetId: string, reason: string, run: () => Promise<T>): Promise<T> {
+    return this.advance(async () => {
+      await this.ready()
+      if (!this.store.world || !this.residentOf(presetId)) throw new Error('Unknown resident')
+      const result = await run()
+      this.emitChange(reason, presetId)
+      return result
+    })
+  }
+
+  /** Sticks a note on the fridge; `from` is a resident or `user`. Everyone it is meant for reads it once. */
+  async leaveNote(input: { from: string; to?: string; text: string }, now = Date.now()): Promise<WorldNote> {
+    return this.advance(async () => {
+      await this.ready()
+      const text = input.text.trim().slice(0, 120)
+      if (!this.store.world || !text) throw new Error('A note needs a world and some text')
+      if (input.from !== 'user' && !this.residentOf(input.from)) throw new Error('Unknown resident')
+      if (input.to && (!this.residentOf(input.to) || input.to === input.from)) throw new Error('Unknown recipient')
+      const note = await this.simulator.household.leaveNote({ from: input.from, to: input.to, text }, now)
+      this.emitChange('household:note')
+      return note
+    })
+  }
+
+  async removeNote(id: string): Promise<void> {
+    await this.advance(async () => {
+      await this.ready()
+      if (!this.store.world || !(await this.simulator.household.removeNote(id))) throw new Error('Unknown note')
+      this.emitChange('household:note')
+    })
+  }
+
+  /** What a resident saves for; bought on the first outing they can afford it. */
+  async setWish(
+    presetId: string,
+    wish: { name: string; price: number; tags?: readonly string[] } | undefined,
+    now = Date.now()
+  ): Promise<ResidentLife> {
+    const name = wish?.name.trim().slice(0, 40)
+    if (wish && (!name || !Number.isFinite(wish.price) || wish.price < 1 || wish.price > MAX_WISH_PRICE))
+      throw new Error(`A wish needs a name and a price between 1 and ${MAX_WISH_PRICE}`)
+    return this.changeLife(
+      presetId,
+      'resident:wish',
+      (life, day) => {
+        const next: WorldWish | undefined = wish && {
+          name: name!,
+          price: Math.round(wish.price),
+          tags: (wish.tags ?? [])
+            .map((tag) => tag.trim().slice(0, 24))
+            .filter(Boolean)
+            .slice(0, 6),
+          since: day,
+          source: 'chosen'
+        }
+        return { ...life, wish: next }
+      },
+      now
+    )
+  }
+
+  /** Remembers a promise made in a chat. It is only ever shown again in that conversation. */
+  async addPromise(
+    presetId: string,
+    input: { conversationKey: string; text: string; by?: WorldPromise['by']; due?: string },
+    now = Date.now()
+  ): Promise<WorldPromise> {
+    const text = input.text.trim().slice(0, 80)
+    if (!text || !input.conversationKey) throw new Error('A promise needs a text and a conversation')
+    return this.advance(async () => {
+      await this.ready()
+      const world = this.store.world
+      const resident = this.residentOf(presetId)
+      if (!world || !resident) throw new Error('Unknown resident')
+      const day = logicalDayKey(now, world.settings.dayStartHour)
+      const due = input.due ? normalizeCalendarDate(input.due, day) : undefined
+      if (due && (!parseDayKey(due) || due < day)) throw new Error('The due date must be a day from today on')
+      const promise: WorldPromise = {
+        id: `promise_${randomUUID().slice(0, 8)}`,
+        text,
+        by: input.by ?? 'them',
+        conversationKey: input.conversationKey,
+        due,
+        createdAt: now
+      }
+      const others = openPromises(resident.promises, day, now).filter(
+        (item) => item.text !== text || item.conversationKey !== input.conversationKey
+      )
+      await this.store.saveCharacter({ ...resident, promises: [promise, ...others].slice(0, MAX_PROMISES) })
+      this.emitChange('resident:promise', presetId)
+      return promise
+    })
+  }
+
+  /** Forgets a promise once it was kept or called off; a conversation can only settle its own. */
+  async settlePromise(presetId: string, id: string, conversationKey?: string): Promise<void> {
+    await this.advance(async () => {
+      await this.ready()
+      const resident = this.residentOf(presetId)
+      if (!resident) throw new Error('Unknown resident')
+      const before = resident.promises ?? []
+      const after = before.filter(
+        (item) => item.id !== id || (conversationKey !== undefined && item.conversationKey !== conversationKey)
+      )
+      if (after.length === before.length) throw new Error('Unknown promise')
+      await this.store.saveCharacter({ ...resident, promises: after })
+      this.emitChange('resident:promise', presetId)
+    })
+  }
+
+  /** A resident's promises worth remembering right now, for one conversation only. */
+  promisesIn(presetId: string, conversationKey: string, now = Date.now()): WorldPromise[] {
+    const resident = this.residentOf(presetId)
+    const world = this.store.world
+    if (!resident || !world) return []
+    return promisesDue(resident.promises, conversationKey, logicalDayKey(now, world.settings.dayStartHour), now)
   }
 
   /** Invites another resident; the plan lands on both days or on neither. */
@@ -1248,6 +1399,8 @@ export default class CharacterWorldService extends Service {
     if (!dish) return { ok: false, message: '请填写外卖菜品名称' }
     const etaMin = Math.max(5, Math.min(60, Math.round(input.etaMin ?? 22)))
     const orderedBy = input.orderedBy ?? 'user'
+    if (orderedBy === 'resident' && coinsOf(lifeOf(resident)) < TAKEOUT_COST)
+      return { ok: false, message: '零花钱不够点外卖了，先在家做点吃的吧' }
 
     const order: WorldDeliveryOrder = {
       id: `ord_${randomUUID().slice(0, 6)}`,
@@ -1288,6 +1441,7 @@ export default class CharacterWorldService extends Service {
     const updated: WorldCharacter = {
       ...latest,
       activeDelivery: order,
+      ...(orderedBy === 'resident' ? { life: spend(lifeOf(latest), TAKEOUT_COST) } : {}),
       thoughts,
       mood: deriveMoodLabel(latest.needs, thoughts, now, latest.sleep)
     }
@@ -1844,7 +1998,12 @@ export default class CharacterWorldService extends Service {
     this.emitChange('item:deleted')
   }
 
-  async recordChatInteraction(presetId: string, now: number, sharedIds: readonly string[]): Promise<void> {
+  async recordChatInteraction(
+    presetId: string,
+    now: number,
+    sharedIds: readonly string[],
+    conversationKey?: string
+  ): Promise<void> {
     const resident = this.store.characters.get(presetId)
     if (!resident) return
     const sharedSet = new Set(sharedIds)
@@ -1852,6 +2011,7 @@ export default class CharacterWorldService extends Service {
       sharedSet.has(share.id) && !share.sharedAt ? { ...share, sharedAt: now } : share
     )
     const needs = applyNeedEffects(resident.needs, { social: 10, mood: 5 }, 15)
+    const thoughts = resident.thoughts.filter((thought) => thought.source !== 'missing')
     let sleep = normalizeSleepInfo(resident.sleep)
     // Keep active groggy conversation alive for a short rolling grace window
     if (sleep.state === 'groggy' && sleep.awakeUntil) {
@@ -1861,9 +2021,12 @@ export default class CharacterWorldService extends Service {
     await this.store.saveCharacter({
       ...resident,
       lastChatAt: now,
+      thoughts,
+      feltMissing: false,
+      ...(conversationKey ? { life: rememberContact(lifeOf(resident), conversationKey, now) } : {}),
       needs,
       sleep,
-      mood: deriveMoodLabel(needs, resident.thoughts, now, sleep),
+      mood: deriveMoodLabel(needs, thoughts, now, sleep),
       pendingShares
     })
   }

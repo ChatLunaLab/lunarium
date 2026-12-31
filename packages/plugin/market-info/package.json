@@ -1,7 +1,7 @@
 {
   "name": "chatluna-plugin-market-info",
   "description": "ChatLuna 插件市场信息查询与订阅",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
@@ -38,7 +38,7 @@
   },
   "homepage": "https://github.com/ChatLunaLab/lunarium/tree/main/packages/plugin/market-info#readme",
   "dependencies": {
-    "@chatluna/market": "^2.0.0-alpha.0",
+    "@chatluna/market": "^2.0.0-alpha.4",
     "@chatluna/schema": "^2.0.0-alpha.0",
     "@chatluna/utils": "^2.0.0-alpha.0"
   },
@@ -57,7 +57,7 @@
     "yakumo-tsc": "^6.0.0"
   },
   "peerDependencies": {
-    "chatluna": "^2.0.0-alpha.0",
+    "chatluna": "^2.0.0-alpha.4",
     "cordis": "4.0.0-rc.16"
   },
   "engines": {

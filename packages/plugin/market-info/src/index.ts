@@ -39,14 +39,14 @@ export const Config: Schema<Config> = Schema.object({
   showDescription: Schema.boolean().default(false).description('是否显示插件描述。')
 })
 
-export function apply(ctx: Context, config: Config) {
+export async function apply(ctx: Context, config: Config) {
   // Reading a snapshot warms the market service, which is what starts its own refresh timer.
-  const initial = ctx.chatluna.market.snapshot()
+  const initial = await ctx.chatluna.market.snapshot()
   // A cold cache leaves the first populated snapshot as the baseline; diffing against nothing would announce the whole catalog.
   let previous = initial.objects.length ? dictOf(initial.objects, config.sources) : undefined
 
-  ctx.on('chatluna/market-change', () => {
-    const { loading, objects } = ctx.chatluna.market.snapshot()
+  ctx.on('chatluna/market-change', async () => {
+    const { loading, objects } = await ctx.chatluna.market.snapshot()
     if (loading) return
     const current = dictOf(objects, config.sources)
     const diff = previous && diffOf(previous, current, config)
@@ -72,7 +72,8 @@ export function apply(ctx: Context, config: Config) {
         await ctx.chatluna.market.refresh(true)
         return '已请求刷新插件市场。'
       }
-      const entries = dictOf(ctx.chatluna.market.snapshot().objects, config.sources)
+      const { objects } = await ctx.chatluna.market.snapshot()
+      const entries = dictOf(objects, config.sources)
       if (!name) return `当前共有 ${Object.keys(entries).length} 个插件。`
       const entry = entries[name] ?? Object.values(entries).find((item) => item.shortname === name)
       if (!entry) return `未找到插件 ${name}。`

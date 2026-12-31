@@ -15,6 +15,10 @@ These packages are focused, self-contained extensions co-maintained by the ChatL
 
 - [ClawBot (`chatluna-plugin-adapter-clawbot`)](./packages/adapter/clawbot) — Satori adapter for ClawBot over the iLink HTTP API
 
+### Model providers
+
+- [NovelAI (`chatluna-plugin-provider-novelai`)](./packages/provider/novelai) — NovelAI image generation with V5, V4.5, and V4 models, vibe transfer, and precise reference
+
 ### Services
 
 - [Currency (`chatluna-plugin-currency`)](./packages/service/currency) — Two-phase currency ledger, currency groups, scopes, atomic transfer/exchange, and per-command pricing

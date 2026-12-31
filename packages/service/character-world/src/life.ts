@@ -253,10 +253,10 @@ const RECONCILE_AFTER_MS = 3 * HOUR_MS
 const RECONCILE_BY_MS = 48 * HOUR_MS
 
 /** Worn-out people snap more easily; content ones hardly ever do. */
-export function quarrels(a: WorldCharacter, b: WorldCharacter, seed: number): boolean {
+export function quarrels(a: WorldCharacter, b: WorldCharacter, seed: number, messyHome = false): boolean {
   const edgy = (char: WorldCharacter) =>
     char.needs.mood < 40 || char.needs.energy < 25 || (char.life?.sleepDebtMin ?? 0) >= SLEEP_DEBT_NOTICE_MIN
-  const chance = 0.02 + (edgy(a) ? 0.08 : 0) + (edgy(b) ? 0.08 : 0)
+  const chance = 0.02 + (edgy(a) ? 0.08 : 0) + (edgy(b) ? 0.08 : 0) + (messyHome ? 0.04 : 0)
   return createRng(seed)() < chance
 }
 

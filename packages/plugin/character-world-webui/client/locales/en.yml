@@ -69,7 +69,7 @@ wizard:
   removeRoom: Remove room
   removeObject: Remove furniture
   itemPlaceholder: Add a small item…
-  itemDefaultDescription: 'A small item in {name}''s room'
+  itemDefaultDescription: "A small item in {name}'s room"
 room:
   tickBtn: Step Simulation
   giftBtn: Place / Gift Item
@@ -142,6 +142,7 @@ layers:
   explore: Exploring
   diary: Diary
   social: Visits
+  home: Home
   plan: Plans
   gift: Items
 residents:
@@ -185,6 +186,28 @@ inspector:
   sleepDebtValue: 'About {hours} h owed'
   phase: Current phase
   upsetWith: At odds with
+  coins: Pocket money
+  savingFor: Saving for
+  skills: Getting good at
+  houses: The shared home
+  tidiness: Tidiness
+  plant: Plant
+  plantValue: '{name} · {growth}% grown, water {moisture}%'
+  noPlant: Nothing growing right now
+  onDuty: On duty today
+  incident: Happening now
+  fridgeNotes: Fridge notes
+  noNotes: No notes
+  noteText: Write something on the fridge...
+  tidy: Tidy up
+  water: Water it
+  remove: Remove note
+  skillNames:
+    cooking: cooking
+    drawing: drawing
+    writing: writing
+    music: music
+    study: studying
   close: Back to resident
   interactDone: Interaction done
   bindingSaved: 'Saved the driver for "{name}"'
@@ -222,6 +245,8 @@ inspector:
   nobody: Nobody
   contents: Contents
   contentsValue: '{objects} furniture · {items} items'
+  notePin: Pin note
+  busyHome: Tidying…
   regenRoom: Rearrange room
   roomObjects: Objects
   blockTitle: Edit block

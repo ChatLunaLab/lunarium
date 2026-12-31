@@ -142,6 +142,7 @@ layers:
   explore: 探索搜索
   diary: 日记
   social: 串门
+  home: 家里
   plan: 日程
   gift: 物品
 residents:
@@ -185,6 +186,28 @@ inspector:
   sleepDebtValue: '欠了约 {hours} 小时'
   phase: 近期阶段
   upsetWith: 正闹别扭
+  coins: 零花钱
+  savingFor: 正在攒钱买
+  skills: 拿手的本事
+  houses: 家里的公共区域
+  tidiness: 整洁度
+  plant: 养的植物
+  plantValue: '{name} · 长到 {growth}%，水分 {moisture}%'
+  noPlant: 现在没有养植物
+  onDuty: 今天值日
+  incident: 正在发生
+  fridgeNotes: 冰箱便签
+  noNotes: 还没有便签
+  noteText: 在冰箱上贴张便签……
+  tidy: 打扫
+  water: 浇水
+  remove: 删除便签
+  skillNames:
+    cooking: 做饭
+    drawing: 画画
+    writing: 写作
+    music: 唱歌
+    study: 专注学习
   close: 返回角色概览
   interactDone: 互动完成
   bindingSaved: '已保存「{name}」的驱动配置'
@@ -222,6 +245,8 @@ inspector:
   nobody: 无人
   contents: 物件
   contentsValue: '{objects} 件家具 · {items} 件小物'
+  notePin: 贴上
+  busyHome: 正在忙活…
   regenRoom: 重新布置此房间
   roomObjects: 房间物件
   blockTitle: 编辑时段

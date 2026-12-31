@@ -1,6 +1,6 @@
 {
   "name": "chatluna-plugin-character-world-pack",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "All-in-one Character World pack: multi-character living world simulation service plus interactive 2D room, onboarding wizard, and unified calendar WebUI.",
   "type": "module",
   "license": "MIT",

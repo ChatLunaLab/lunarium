@@ -26,6 +26,7 @@ export interface WorldSettingsFormValue {
   allowDreams: boolean
   allowIllness: boolean
   allowGossip: boolean
+  allowIncidents: boolean
   allowGroupObserver: boolean
   antiRepetitionWindowDays: number
   calendarLeadDays: number
@@ -64,6 +65,7 @@ export function settingsToFormValue(s: WorldSettings): WorldSettingsFormValue {
     allowDreams: s.allowDreams ?? true,
     allowIllness: s.allowIllness ?? true,
     allowGossip: s.allowGossip ?? true,
+    allowIncidents: s.allowIncidents ?? true,
     allowGroupObserver: s.allowGroupObserver ?? true,
     antiRepetitionWindowDays: s.antiRepetitionWindowDays ?? 4,
     calendarLeadDays: s.calendarLeadDays ?? 5,
@@ -130,6 +132,7 @@ export function formValueToSettingsPatch(raw: Record<string, unknown>): Partial<
     ...(bool('allowDreams') !== undefined ? { allowDreams: bool('allowDreams') } : {}),
     ...(bool('allowIllness') !== undefined ? { allowIllness: bool('allowIllness') } : {}),
     ...(bool('allowGossip') !== undefined ? { allowGossip: bool('allowGossip') } : {}),
+    ...(bool('allowIncidents') !== undefined ? { allowIncidents: bool('allowIncidents') } : {}),
     ...(bool('allowGroupObserver') !== undefined ? { allowGroupObserver: bool('allowGroupObserver') } : {}),
     ...(num('antiRepetitionWindowDays') !== undefined
       ? { antiRepetitionWindowDays: clampInt(num('antiRepetitionWindowDays')!, 1, 14, 4) }
@@ -290,6 +293,7 @@ export function buildWorldSettingsSchema(
     allowDreams: Schema.boolean().default(true),
     allowIllness: Schema.boolean().default(true),
     allowGossip: Schema.boolean().default(true),
+    allowIncidents: Schema.boolean().default(true),
     allowGroupObserver: Schema.boolean().default(true),
     antiRepetitionWindowDays: Schema.natural().min(1).max(14).default(4),
     calendarLeadDays: Schema.natural().min(1).max(14).default(5),
@@ -338,6 +342,7 @@ export function buildWorldSettingsSchema(
       allowDreams: { $label: '清晨梦境' },
       allowIllness: { $label: '淋雨着凉', $desc: '雨天没带伞出门可能感冒几天' },
       allowGossip: { $label: '室友闲聊传话', $desc: '见面时转述彼此的外出见闻、梦境与画作' },
+      allowIncidents: { $label: '家里的突发小事', $desc: '偶尔停电停水、断网，或邻居送点心、小猫来做客' },
       allowGroupObserver: { $label: '群聊观察器' },
       antiRepetitionWindowDays: { $label: '翻篇窗口 (d)' },
       calendarLeadDays: { $label: '日历预告 (d)' },
@@ -357,6 +362,10 @@ export function buildWorldSettingsSchema(
       allowDreams: { $label: 'Morning Dreams' },
       allowIllness: { $label: 'Colds', $desc: 'Rainy outings without an umbrella can end in a cold' },
       allowGossip: { $label: 'Roommate News', $desc: 'Residents retell each other’s outings, dreams and drawings' },
+      allowIncidents: {
+        $label: 'Home Mishaps',
+        $desc: 'Now and then a power cut, a visiting cat or a neighbour’s treats'
+      },
       allowGroupObserver: { $label: 'Group Observer' },
       antiRepetitionWindowDays: { $label: 'Novelty Window (d)' },
       calendarLeadDays: { $label: 'Calendar Lead (d)' },

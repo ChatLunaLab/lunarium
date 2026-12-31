@@ -1,0 +1,35 @@
+_settings:
+  basic:
+    $desc: 基础设置
+    baseURL: { $label: 接口地址, $desc: 默认使用 NovelAI 官方接口，也可填写兼容 NovelAI 的中转地址。 }
+    apiKey:
+      {
+        $label: API 密钥,
+        $desc: 填写 pst- 开头的 Persistent Token。多个密钥用逗号分隔，遇到失效、余额不足或并发占用时自动切换。
+      }
+    timeout: { $label: 超时时间, $desc: 单次绘图调用的最长等待时间，包含参考图编码（单位：秒）。 }
+  generation:
+    $desc: 默认绘图参数
+    size: { $label: 默认尺寸, $desc: 调用方未指定尺寸时使用。 }
+    negativePrompt: { $label: 负面提示词, $desc: 附加在负面词预设之外。 }
+    steps: { $label: 步数, $desc: 留空使用模型默认值。V5 Medium Effort 固定为 14 步。 }
+    scale: { $label: 提示词引导强度, $desc: 即 CFG，留空使用模型默认值。 }
+    sampler: { $label: 采样器, $desc: 留空使用 k_euler_ancestral。V5 Medium Effort 不可更改。 }
+    ucPreset: { $label: 负面词预设, $desc: NovelAI 内置的负面词预设。 }
+    qualityToggle: { $label: 添加质量词, $desc: 在提示词前加入模型推荐的质量词。 }
+    noiseSchedule: { $label: 噪声调度 }
+    cfgRescale: { $label: CFG Rescale, $desc: V5 Medium Effort 不支持，会自动忽略。 }
+    transparent: { $label: 透明背景, $desc: 仅 V5 模型支持，其他模型会忽略。 }
+  reference:
+    $desc: 参考图
+    referenceMode:
+      {
+        $label: 参考图用途,
+        $desc: vibe 为氛围参考（V4 / V4.5），character 为角色参考（仅 V4.5），off 为拒绝参考图。V5 暂不支持参考图。
+      }
+    referenceStrength: { $label: 参考强度 }
+    referenceFidelity: { $label: 角色保真度, $desc: 仅用于角色参考。 }
+  display:
+    $desc: 显示
+    displayName: { $label: 显示名称, $desc: 留空使用默认名称。 }
+    description: { $label: 显示描述, $desc: 留空使用默认描述。 }

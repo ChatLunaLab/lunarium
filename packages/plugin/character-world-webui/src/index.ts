@@ -149,7 +149,13 @@ const EventKindSchema = Schema.union([
   'thread_progress',
   'hearsay',
   'health',
-  'recap'
+  'recap',
+  'chore',
+  'garden',
+  'incident',
+  'note',
+  'gathering',
+  'wish'
 ] as const)
 
 export const TimelineQuerySchema = Schema.object({
@@ -160,7 +166,7 @@ export const TimelineQuerySchema = Schema.object({
   toDay: Schema.string().optional(),
   search: Schema.string().max(200).optional(),
   kind: EventKindSchema.optional(),
-  kinds: Schema.array(EventKindSchema).max(28).optional(),
+  kinds: Schema.array(EventKindSchema).max(34).optional(),
   offset: Schema.natural().default(0),
   limit: Schema.natural().min(1).max(200).default(80)
 })
@@ -627,6 +633,50 @@ export function apply(ctx: Context): void {
       })
     },
     async (input) => worldSvc.planTogether(input.presetId, input.recipientPresetId, input)
+  )
+
+  webui.action(
+    'character-world.home.tidy',
+    { input: Schema.object({ presetId: Schema.string().min(1).required() }) },
+    async (input) => worldSvc.tidyHome(input.presetId)
+  )
+  webui.action(
+    'character-world.home.water',
+    { input: Schema.object({ presetId: Schema.string().min(1).required() }) },
+    async (input) => worldSvc.waterPlant(input.presetId)
+  )
+  webui.action(
+    'character-world.home.note',
+    {
+      input: Schema.object({
+        from: Schema.string().min(1).required(),
+        to: Schema.string().optional(),
+        text: Schema.string().min(1).max(120).required()
+      })
+    },
+    async (input) => worldSvc.leaveNote(input)
+  )
+  webui.action(
+    'character-world.home.note.remove',
+    { input: Schema.object({ id: Schema.string().min(1).required() }) },
+    async (input) => {
+      await worldSvc.removeNote(input.id)
+      return { ok: true }
+    }
+  )
+  webui.action(
+    'character-world.resident.wish',
+    {
+      input: Schema.object({
+        presetId: Schema.string().min(1).required(),
+        wish: Schema.object({
+          name: Schema.string().min(1).max(40).required(),
+          price: Schema.number().min(1).max(300).required(),
+          tags: Schema.array(Schema.string().max(24)).max(6).optional()
+        }).optional()
+      })
+    },
+    async (input) => worldSvc.setWish(input.presetId, input.wish)
   )
 
   webui.action('character-world.weather.refresh', { input: Schema.object({}) }, async () => {

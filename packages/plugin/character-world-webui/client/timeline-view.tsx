@@ -50,7 +50,7 @@ const KIND_TINT: Record<ActivityKind, string> = {
 }
 
 const PLAN_KINDS = ['free', 'busy', 'outing', 'sleep'] as const
-const LOG_LAYERS = ['all', 'food', 'group_lurk', 'explore', 'diary', 'social', 'plan', 'gift'] as const
+const LOG_LAYERS = ['all', 'food', 'group_lurk', 'explore', 'diary', 'social', 'home', 'plan', 'gift'] as const
 const OVERVIEW_TICKS = [0, 6, 12, 18] as const
 
 type LogLayer = (typeof LOG_LAYERS)[number]
@@ -125,6 +125,8 @@ export function ScheduleView({ state, presetId, selectedBlockIndex, onSelectBloc
       if (layer === 'all') return true
       if (layer === 'food') return evt.kind === 'meal' || evt.kind === 'delivery'
       if (layer === 'explore') return evt.kind === 'search' || evt.kind === 'discovery' || evt.kind === 'custom_heartbeat'
+      if (layer === 'home')
+        return ['chore', 'garden', 'incident', 'note', 'gathering'].includes(evt.kind)
       if (layer === 'social') return evt.kind === 'social' || evt.kind === 'visit' || evt.kind === 'hearsay'
       return evt.kind === layer
     })

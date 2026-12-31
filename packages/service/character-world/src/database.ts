@@ -47,6 +47,7 @@ export function defineWorldTables(ctx: Context): void {
       weatherDetail: 'string(160)',
       weatherUpdatedAt: 'double',
       settings: 'json',
+      household: 'json',
       createdAt: 'double',
       updatedAt: 'double'
     },
@@ -119,6 +120,8 @@ export function defineWorldTables(ctx: Context): void {
       personaProfile: 'json',
       recentAffordanceIds: 'json',
       pendingShares: 'json',
+      promises: 'json',
+      feltMissing: 'boolean',
       lastChatAt: 'double',
       lastTickAt: 'double',
       lastAutonomousAt: 'double',
@@ -242,7 +245,11 @@ const ROUTINE_EVENT_KINDS: WorldEvent['kind'][] = [
   'schedule_fire',
   'channel_pulse',
   'hearsay',
-  'health'
+  'health',
+  'chore',
+  'garden',
+  'incident',
+  'note'
 ]
 
 /** The driver skips `undefined`, which would leave the old value of a cleared field in place. */
@@ -250,9 +257,36 @@ function clearedToNull(row: object): object {
   return Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value === undefined ? null : value]))
 }
 
+/** A `json` column that is empty reads back as `{}`; these fields are lists, so give them their shape back. */
+const LIST_COLUMNS: Partial<Record<keyof WorldRows, readonly string[]>> = {
+  chatluna_world_room: ['tags', 'connectedRoomIds'],
+  chatluna_world_object: ['toolNames', 'affordances'],
+  chatluna_world_character: [
+    'thoughts',
+    'recentAffordanceIds',
+    'pendingShares',
+    'promises',
+    'recentActions',
+    'storyThreads'
+  ],
+  chatluna_world_item: ['tags'],
+  chatluna_world_schedule: ['blocks', 'calendarBaseBlocks', 'changes', 'pending'],
+  chatluna_world_relation: ['sharedMemories'],
+  chatluna_world_calendar: ['tags']
+}
+
 /** Empty columns come back as `null`; the rest of the service only knows unset fields. */
-function nullToUnset<T extends object>(row: T): T {
-  return Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null)) as T
+function nullToUnset<T extends object>(row: T, table?: keyof WorldRows): T {
+  const lists = table ? LIST_COLUMNS[table] : undefined
+  return Object.fromEntries(
+    Object.entries(row)
+      .filter(([, value]) => value !== null)
+      .map(([key, value]) => {
+        if (!lists?.includes(key)) return [key, value]
+        if (Array.isArray(value)) return [key, value]
+        return [key, value && typeof value === 'object' ? Object.values(value) : []]
+      })
+  ) as T
 }
 
 interface WorldRows {
@@ -364,7 +398,7 @@ export class WorldStore {
       return
     }
     this.world = {
-      ...nullToUnset(primary),
+      ...nullToUnset(primary, 'chatluna_world'),
       settings: { ...DEFAULT_WORLD_SETTINGS, ...primary.settings }
     }
     const worldId = primary.id
@@ -379,27 +413,27 @@ export class WorldStore {
       db.get('chatluna_world_event', { worldId }, { sort: { createdAt: 'desc' }, limit: MAX_EVENTS_IN_MEMORY })
     ])
     this.rooms.clear()
-    for (const room of rooms) this.rooms.set(room.id, nullToUnset(room))
+    for (const room of rooms) this.rooms.set(room.id, nullToUnset(room, 'chatluna_world_room'))
     this.objects.clear()
-    for (const obj of objects) this.objects.set(obj.id, nullToUnset(obj))
+    for (const obj of objects) this.objects.set(obj.id, nullToUnset(obj, 'chatluna_world_object'))
     this.characters.clear()
     for (const char of characters) {
       this.characters.set(char.presetId, {
-        ...nullToUnset(char),
+        ...nullToUnset(char, 'chatluna_world_character'),
         needs: normalizeNeeds(char.needs),
         sleep: normalizeSleepInfo(char.sleep),
         activeDelivery: isValidDelivery(char.activeDelivery) ? char.activeDelivery : undefined
       })
     }
     this.items.clear()
-    for (const item of items) this.items.set(item.id, nullToUnset(item))
+    for (const item of items) this.items.set(item.id, nullToUnset(item, 'chatluna_world_item'))
     this.schedules.clear()
-    for (const schedule of schedules) this.schedules.set(schedule.id, nullToUnset(schedule))
+    for (const schedule of schedules) this.schedules.set(schedule.id, nullToUnset(schedule, 'chatluna_world_schedule'))
     this.relations.clear()
-    for (const rel of relations) this.relations.set(rel.id, nullToUnset(rel))
+    for (const rel of relations) this.relations.set(rel.id, nullToUnset(rel, 'chatluna_world_relation'))
     this.calendarEntries.clear()
-    for (const entry of calendar) this.calendarEntries.set(entry.id, nullToUnset(entry))
-    this.events = events.map(nullToUnset)
+    for (const entry of calendar) this.calendarEntries.set(entry.id, nullToUnset(entry, 'chatluna_world_calendar'))
+    this.events = events.map((evt) => nullToUnset(evt, 'chatluna_world_event'))
     this.loaded = true
   }
 
@@ -659,7 +693,7 @@ export class WorldStore {
       { worldId: world.id, createdAt: { $gte: from, $lt: to } },
       { sort: { createdAt: 'desc' } }
     )
-    return rows.map(nullToUnset)
+    return rows.map((evt) => nullToUnset(evt, 'chatluna_world_event'))
   }
 
   async saveRelation(relation: WorldRelation): Promise<void> {
