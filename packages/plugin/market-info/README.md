@@ -6,7 +6,7 @@ ChatLuna 插件市场信息查询与订阅。
 （MIT，Copyright (c) 2020-present Shigma）重写，改用 ChatLuna 的插件市场生态：
 
 - 索引来自 `@chatluna/market`（`ctx.chatluna.market`），不再自行请求上游的 `registry.koishi.chat`。
-- 更新推送跟随市场服务自身的刷新（默认 30 分钟），插件不再单独轮询。
+- 更新推送跟随 `@chatluna/market` 的刷新周期（默认 30 分钟），并在空闲回收后按该周期自动触发非强制刷新。
 - 订阅关系写回插件配置（`rules`）并通过 `ctx.fiber.update` 落盘，重启后保留；该字段在 WebUI 中隐藏，只由指令维护。
 - 支持**源选择**：`sources` 配置市场源名称，留空表示监听全部源。
 

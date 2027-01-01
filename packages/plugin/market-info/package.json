@@ -43,6 +43,7 @@
     "@chatluna/utils": "^2.0.0-alpha.0"
   },
   "devDependencies": {
+    "@cordisjs/timer": "2.0.0-rc.2",
     "@dingyi222666/yakumo-rolldown": "^2.1.0",
     "@oxc-node/core": "^1.2.1",
     "@satorijs/core": "^4.6.1",
@@ -82,6 +83,9 @@
         "koishi",
         "satori",
         "chatluna:market"
+      ],
+      "optional": [
+        "std:timer"
       ]
     }
   },
